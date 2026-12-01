@@ -126,13 +126,8 @@ async fn run(args: Args) -> Result<(), String> {
     // open in an editor beside it, and a reload that needs a restart turns a
     // two-second loop into a ten-second one.
     if settings.watch {
-        let inputs = watch::Inputs {
-            paths: paths.clone(),
-            journeys: settings.journeys.clone(),
-            evidence: settings.evidence.clone(),
-            code: settings.code.clone(),
-        };
-        match watch::watch(inputs, settings.allium.clone(), state.clone()) {
+        // The roots, not the specs found under them: a reload searches again.
+        match watch::watch(watch::Inputs::from(&settings), settings.allium.clone(), state.clone()) {
             Ok(_handle) => println!("watching for changes"),
             // Not fatal. A machine whose watcher limit is exhausted, or a
             // filesystem that does not support notifications, is a reason to
