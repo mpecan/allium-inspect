@@ -76,14 +76,13 @@ pub(super) fn member(whole: &Expr, object: &Expr, field: &Ident, env: &Env<'_>) 
         };
     }
 
+    let optional = matches!(whole, Expr::OptionalAccess { .. });
     match &base.value {
         // `badge?.colour` with no badge: the language says `?.` short-circuits
         // to `null`. Read as `.`, it was a read from a null, and a step the
         // spec settles came back undecided (issue #40). `.` on a null is left
         // to the arm below, which declines it and says why.
-        Value::Null if matches!(whole, Expr::OptionalAccess { .. }) => {
-            Evaluation { value: Value::Null, unresolved }
-        }
+        Value::Null if optional => Evaluation { value: Value::Null, unresolved },
         Value::Ref(id) => match env.instance(id) {
             Err(removal) => removed_here(id, removal, whole, env).carrying(unresolved),
             Ok(Some(instance)) => {
@@ -122,18 +121,46 @@ pub(super) fn member(whole: &Expr, object: &Expr, field: &Ident, env: &Env<'_>) 
         },
         // A field read across a collection is a projection: `receipts.reporter`
         // is every reporter, not an error.
+        //
+        // `?.` across a collection: a null member reads as null, as `?.` on a
+        // lone null does (issue #40); under `.` it is a read from a null, kept
+        // undecided and said. A member that is not in the world is undecided
+        // and said too. Each reason is said once however many members share
+        // it, in the order first met, so a set of fifty nulls is one note.
         Value::Set(items) => {
             let mut projected = Vec::with_capacity(items.len());
+            let mut said: Vec<String> = Vec::new();
             for item in items {
                 projected.push(match item {
                     Value::Ref(id) => match env.instance(id) {
                         Err(removal) => {
                             return removed_here(id, removal, whole, env).carrying(unresolved);
                         }
-                        Ok(found) => found.map_or(Value::Unknown, |instance| instance.field(field)),
+                        Ok(Some(instance)) => instance.field(field),
+                        Ok(None) => {
+                            said.push(format!("`{id}` is not in this world"));
+                            Value::Unknown
+                        }
                     },
-                    _ => Value::Unknown,
+                    Value::Null if optional => Value::Null,
+                    other => {
+                        said.push(format!(
+                            "`{field}` was read from {}, which has no fields",
+                            other.described()
+                        ));
+                        Value::Unknown
+                    }
                 });
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for reason in said {
+                if seen.insert(reason.clone()) {
+                    unresolved.push(told::anchored_at(
+                        Unresolved { reason, expression: None, span: None },
+                        whole,
+                        env.source,
+                    ));
+                }
             }
             Evaluation { value: Value::Set(projected), unresolved }
         }

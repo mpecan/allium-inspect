@@ -952,6 +952,12 @@ fn every_undecided_result_carries_at_least_one_reason() {
         ("a string plus an unbound name", arithmetic(text("a"), "Add", ident("nobody"))),
         ("a string plus a silent name", arithmetic(text("a"), "Add", ident("silent"))),
         ("a string plus a number", arithmetic(text("a"), "Add", number("1"))),
+        // A projection holding an unknown is not itself `is_unknown()`, so the
+        // check below never saw it; membership over one is where it surfaces.
+        (
+            "membership in a projection through a null",
+            within(text("x"), field(set_of(vec![null()]), "name")),
+        ),
     ];
     for (described, node) in cases {
         let evaluated = eval(&node, &env);
@@ -3791,6 +3797,88 @@ fn optional_navigation_on_null_is_null_and_plain_navigation_is_not() {
     let plain = field(ident("x"), "colour");
     assert_eq!(value_of(&plain, &here), Value::Unknown);
     assert!(reasons(&plain, &here).iter().any(|it| it.contains("from a null")));
+}
+
+/// Two orders, one assigned to Ada and one to nobody, bound as `orders`.
+fn orders_one_unassigned() -> (World, Value) {
+    let mut world = World::new();
+    let ada = world.create("Member", "m");
+    world.set_field(&ada, "name", Value::Str("Ada".to_owned()));
+    let assigned = world.create("Order", "m");
+    world.set_field(&assigned, "assignee", Value::Ref(ada));
+    let unassigned = world.create("Order", "m");
+    world.set_field(&unassigned, "assignee", Value::Null);
+    (world, Value::Set(vec![Value::Ref(assigned), Value::Ref(unassigned)]))
+}
+
+/// `orders.assignee?.name`.
+fn optional_names() -> Expr {
+    Expr::OptionalAccess {
+        span: NOWHERE,
+        object: Box::new(field(ident("orders"), "assignee")),
+        field: Ident { span: NOWHERE, name: "name".to_owned() },
+    }
+}
+
+/// `?.` across a collection reads a null member as null, as it does a lone
+/// null (issue #40), rather than as an unknown nothing explains.
+#[test]
+fn optional_navigation_across_a_collection_is_null_for_its_null_members() {
+    let (world, orders) = orders_one_unassigned();
+    let here = env(&world, "m").bind("orders", orders);
+    let node = optional_names();
+    assert_eq!(value_of(&node, &here), Value::Set(vec![Value::Str("Ada".to_owned()), Value::Null]));
+    assert!(reasons(&node, &here).is_empty());
+}
+
+/// The symptom a reader meets: `"Bob" in orders.assignee?.name` is settled.
+#[test]
+fn membership_in_an_optional_projection_is_decided() {
+    let (world, orders) = orders_one_unassigned();
+    let here = env(&world, "m").bind("orders", orders);
+    assert_eq!(truth_of(&within(text("Bob"), optional_names()), &here), Truth::False);
+    assert_eq!(truth_of(&within(text("Ada"), optional_names()), &here), Truth::True);
+    assert!(reasons(&within(text("Bob"), optional_names()), &here).is_empty());
+}
+
+/// `.` is not quietly `?.`: across a collection, a null member is still a read
+/// from a null — undecided, and now saying so, once.
+#[test]
+fn plain_navigation_across_a_collection_says_which_member_was_null() {
+    let (world, orders) = orders_one_unassigned();
+    let here = env(&world, "m").bind("orders", orders);
+    let node = field(field(ident("orders"), "assignee"), "name");
+    assert_eq!(
+        value_of(&node, &here),
+        Value::Set(vec![Value::Str("Ada".to_owned()), Value::Unknown])
+    );
+    let said = reasons(&node, &here);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("from a null"), "{said:?}");
+
+    let asked = within(text("Bob"), node);
+    assert_eq!(truth_of(&asked, &here), Truth::Unknown);
+    assert!(!reasons(&asked, &here).is_empty());
+}
+
+/// Many null members under `.` give one note, not one each.
+#[test]
+fn plain_navigation_across_many_null_members_says_it_once() {
+    let world = World::new();
+    let here = env(&world, "m").bind("xs", Value::Set(vec![Value::Null, Value::Null, Value::Null]));
+    let said = reasons(&field(ident("xs"), "name"), &here);
+    assert_eq!(said.len(), 1, "{said:?}");
+}
+
+/// A member of a collection that is not in the world says so.
+#[test]
+fn a_projection_across_a_reference_to_something_absent_says_so() {
+    let world = World::new();
+    let here =
+        env(&world, "m").bind("xs", Value::Set(vec![Value::Ref(EntityId::new("Order", 99))]));
+    let node = field(ident("xs"), "name");
+    assert_eq!(value_of(&node, &here), Value::Set(vec![Value::Unknown]));
+    assert_eq!(reasons(&node, &here), ["`Order#99` is not in this world"]);
 }
 
 // --- a config default in calendar units (issue #41) ----------------------------
