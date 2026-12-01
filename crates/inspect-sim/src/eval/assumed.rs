@@ -120,4 +120,17 @@ mod tests {
         assert_eq!(notes.take(), [said("b"), said("a")]);
         assert!(shared.take().is_empty());
     }
+
+    #[test]
+    fn showing_a_sink_shows_what_it_holds_and_keeps_it() {
+        // Debug has to take the list out of the Cell to look at it. Showing it
+        // must put it back: a sink that empties when somebody logs it loses the
+        // notes a reader was owed.
+        let notes = Notes::default();
+        notes.note(said("a"));
+        let shown = format!("{notes:?}");
+        assert!(shown.starts_with("Notes("), "{shown}");
+        assert!(shown.contains("\"a\""), "{shown}");
+        assert_eq!(notes.take(), [said("a")], "showing it kept it");
+    }
 }

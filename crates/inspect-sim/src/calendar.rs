@@ -128,11 +128,11 @@ impl Duration {
         match (self.months, self.millis) {
             (0, millis) => render_millis(millis),
             (months, 0) => render_months(months),
-            (months, millis) => match millis.checked_neg() {
-                Some(less) if millis < 0 => {
-                    format!("{} - {}", render_months(months), render_millis(less))
-                }
-                _ => format!("{} + {}", render_months(months), render_millis(millis)),
+            // Zero is taken by the arm above, so the sign is all that is left
+            // to ask. `i64::MIN` has no positive form and keeps the `+`.
+            (months, millis) => match millis.checked_neg().filter(|_| millis.is_negative()) {
+                Some(less) => format!("{} - {}", render_months(months), render_millis(less)),
+                None => format!("{} + {}", render_months(months), render_millis(millis)),
             },
         }
     }
@@ -400,5 +400,34 @@ mod tests {
         assert_eq!(Duration::of_months(i64::MIN).negated(), None);
         assert_eq!(Duration::of_millis(i64::MAX).checked_add(Duration::of_millis(1)), None);
         assert_eq!(Duration::of_months(i64::MIN).checked_sub(Duration::of_months(1)), None);
+    }
+
+    #[test]
+    fn every_day_of_a_whole_era_reads_back_as_itself() {
+        // The century corrections in civil_from_days only matter near the end
+        // of February in a century year, which no single-date test reaches by
+        // accident. One whole 400-year era, every day, both directions, and the
+        // dates on each side of the three kinds of century boundary by name.
+        let start = days_from_civil(1600, 3, 1);
+        let mut previous = civil_from_days(start - 1);
+        for day in start..start + 146_097 {
+            let (y, m, d) = civil_from_days(day);
+            assert!((1..=12).contains(&m) && d >= 1 && d <= days_in(y, m), "{day}: {y}-{m}-{d}");
+            assert_eq!(days_from_civil(y, m, d), day, "{y}-{m}-{d}");
+            assert!((y, m, d) > previous, "{day} does not follow {previous:?}");
+            previous = (y, m, d);
+        }
+        for (y, m, d) in [
+            (1900, 2, 28),
+            (1900, 3, 1),
+            (2000, 2, 29),
+            (2000, 3, 1),
+            (2100, 2, 28),
+            (2100, 3, 1),
+            (2400, 2, 29),
+            (1999, 12, 31),
+        ] {
+            assert_eq!(civil_from_days(days_from_civil(y, m, d)), (y, m, d));
+        }
     }
 }
