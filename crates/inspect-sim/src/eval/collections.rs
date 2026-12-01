@@ -13,7 +13,7 @@
 
 use std::ops::Not;
 
-use allium_parser::ast::{BinaryOp, Expr, ForBinding, JoinField};
+use allium_parser::ast::{Expr, ForBinding, JoinField};
 
 use super::{
     Env, Evaluation, Unresolved, ast::truth_value, bare_name, eval, lambdas, span_of, unresolved_at,
@@ -176,47 +176,6 @@ pub(super) fn join_lookup(
     // meant, so the deferred reasons are dropped rather than reported against
     // an answer they had no part in.
     Evaluation { value: Value::Null, unresolved }
-}
-
-/// A qualified join lookup, which the parser hands over as a division.
-///
-/// `exists membership/Membership{group: g}` should be an `Exists` over a
-/// `JoinLookup` whose entity is a `QualifiedName`. `allium-parser` (3.5.3 through 3.6.1) reads
-/// the `/` as division instead and produces
-///
-/// ```text
-/// BinaryOp {
-///     left:  Exists(Ident "membership"),
-///     op:    Div,
-///     right: JoinLookup { entity: Ident "Membership", … },
-/// }
-/// ```
-///
-/// which this crate then reported, faithfully and uselessly, as "nothing is
-/// bound to `membership`" — sending a reader to look for a cast member that was
-/// never missing. The same qualified name in *type* position parses correctly,
-/// so it is this path alone.
-///
-/// Recovered rather than reported, because the shape is unambiguous: dividing
-/// an `exists` — a boolean — by a set is not an expression any specification
-/// means, and the source text at that span says exactly what was intended.
-///
-/// `tests/upstream.rs` asserts the misparse still happens, so the day it is
-/// fixed this becomes dead code loudly rather than quietly.
-pub(super) fn misparsed_qualified_lookup<'a>(
-    left: &'a Expr,
-    op: BinaryOp,
-    right: &'a Expr,
-) -> Option<&'a Expr> {
-    if op != BinaryOp::Div || !matches!(right, Expr::JoinLookup { .. }) {
-        return None;
-    }
-    let Expr::Exists { operand, .. } = left else { return None };
-    // A module name, which is lower case in every spec the language admits.
-    match operand.as_ref() {
-        Expr::Ident(ident) if ident.name.starts_with(char::is_lowercase) => Some(right),
-        _ => None,
-    }
 }
 
 /// The entity a join lookup is over: `Membership`, or `membership/Membership`.

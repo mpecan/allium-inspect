@@ -103,9 +103,9 @@ dependencies = [
 
 [[package]]
 name = "allium-parser"
-version = "3.6.1"
+version = "3.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa87b037acd9637b1dd36e9032ad8a830654456d3d3e200e6cdca9ef47e5a842"
+checksum = "f20bf1ffda7e2fd213d9034ba7e5324110a1d1b11517a7c794c8cd3c0e748ee6"
 dependencies = [
  "regex-lite",
  "serde",
