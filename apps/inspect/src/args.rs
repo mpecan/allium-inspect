@@ -1,9 +1,6 @@
 //! What the binary accepts, and how spec files are found.
 
-use std::{
-    collections::BTreeSet,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use clap::Parser;
 
@@ -11,7 +8,7 @@ use clap::Parser;
 #[derive(Debug, Parser)]
 #[command(name = "allium-inspect", version, about, long_about = None)]
 pub struct Args {
-    /// Spec files, or directories to search for them.
+    /// Spec files, or directories to search (recursively) for them.
     ///
     /// No clap default: empty has to mean *nothing was given*, so that a
     /// `.allium-inspect.toml` can say `specs = "specs/"` and be heard. The
@@ -57,7 +54,8 @@ pub struct Args {
     #[arg(long)]
     pub print_graph: bool,
 
-    /// Journeys to walk against the spec: a `.journey` file, or a directory.
+    /// Journeys to walk against the spec: a `.journey` file, or a directory to
+    /// search (recursively) for them.
     ///
     /// Journeys are the demand written first, so a step naming something the
     /// spec does not have is reported as a requirement rather than refused.
@@ -129,87 +127,22 @@ fn either(yes: bool, no: bool) -> Option<bool> {
 
 /// Every `.journey` file under `path`, sorted.
 ///
-/// Recursive, by the same rules as the spec search: see [`resolve`].
+/// Recursive, by the same rules as the spec search: see
+/// [`inspect_model::discover()`].
 #[must_use]
 pub fn journeys(path: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    collect(path, "journey", &mut found, &mut BTreeSet::new(), 0);
-    found.sort();
-    found.dedup();
-    found
+    inspect_model::discover(&[path.to_owned()]).journeys
 }
 
 /// Every `.allium` file under `paths`, sorted.
 ///
-/// Directories are searched recursively, the way `allium check` searches
-/// them, so one path works for every tool: a repository that keeps a spec set
-/// per area under `specs/` names `specs/`, and a new area is not silently
-/// left out until somebody edits the configuration (issue #42). This was one
-/// level deep, so that pointing the tool at a checkout did not sweep in
-/// vendored copies and build output; that is now what [`SKIPPED`] is for.
-///
-/// Sorted because the ingestion order decides nothing but the graph is compared
-/// between runs, and an unsorted directory read is a different order on a
-/// different machine.
+/// Directories are searched recursively, skipping build output, installed
+/// packages and dot-directories unless named outright. The walk is
+/// [`inspect_model::discover()`], shared with `allium-journey` so one path is
+/// one set whichever command is typed.
 #[must_use]
 pub fn resolve(paths: &[PathBuf]) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut seen = BTreeSet::new();
-    for path in paths {
-        collect(path, "allium", &mut found, &mut seen, 0);
-    }
-    found.sort();
-    found.dedup();
-    found
-}
-
-/// Directories a search does not descend into: build output and installed
-/// packages, which hold copies of specs rather than the specs themselves.
-/// Directories whose name starts with `.` are skipped as well — `.git`, a
-/// `.venv`. Each is still searched when it is the path given: being named is
-/// being asked for.
-const SKIPPED: &[&str] = &["target", "node_modules"];
-
-/// How deep a search goes: a backstop for a link to one of its own parents,
-/// not a limit any spec set reaches. `seen` stops the cycle; this stops a tree
-/// that is merely very deep from running out of stack.
-const DEEPEST: usize = 64;
-
-fn collect(
-    path: &Path,
-    extension: &str,
-    into: &mut Vec<PathBuf>,
-    seen: &mut BTreeSet<PathBuf>,
-    depth: usize,
-) {
-    if path.is_dir() {
-        if depth >= DEEPEST {
-            return;
-        }
-        // Canonicalised, so a directory reached twice by different routes —
-        // a link, or `specs/` beside `specs/shop/` — is read once.
-        let Ok(real) = path.canonicalize() else { return };
-        if !seen.insert(real) {
-            return;
-        }
-        let Ok(entries) = std::fs::read_dir(path) else { return };
-        for entry in entries.flatten() {
-            let candidate = entry.path();
-            if candidate.is_dir() && skipped(&candidate) {
-                continue;
-            }
-            collect(&candidate, extension, into, seen, depth + 1);
-        }
-    } else if path.is_file() && path.extension().is_some_and(|it| it == extension) {
-        into.push(path.to_owned());
-    }
-}
-
-fn skipped(directory: &Path) -> bool {
-    directory
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with('.') || SKIPPED.contains(&name))
+    inspect_model::discover(paths).specs
 }
 
 #[cfg(test)]
@@ -259,36 +192,15 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    /// `specs/shop/shop.allium` is found from `specs/`, as `allium check`
-    /// finds it (issue #42).
+    /// `specs/shop/shop.allium` is found from `specs/` (issue #42), and a
+    /// vendored copy beside it is not: the walk is the shared one.
     #[test]
-    fn the_search_recurses() {
+    fn a_nested_spec_is_found_and_a_vendored_copy_is_not() {
         let dir = tree("nested", &["a.allium", "nested/deep.allium"]);
+        fs::create_dir_all(dir.join("node_modules/pkg")).expect("scratch dir");
+        fs::write(dir.join("node_modules/pkg/deep.allium"), "-- allium: 3\n").expect("write");
         let found = resolve(std::slice::from_ref(&dir));
         assert_eq!(found, [dir.join("a.allium"), dir.join("nested/deep.allium")]);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    /// Build output, installed packages and hidden directories hold copies,
-    /// and are not descended into.
-    #[test]
-    fn the_search_skips_build_output_packages_and_hidden_directories() {
-        let dir = tree("skipped", &["a.allium"]);
-        for skipped in ["target/debug", "node_modules/pkg", ".git"] {
-            fs::create_dir_all(dir.join(skipped)).expect("scratch dir");
-            fs::write(dir.join(skipped).join("copy.allium"), "-- allium: 3\n").expect("write");
-        }
-        assert_eq!(resolve(std::slice::from_ref(&dir)), [dir.join("a.allium")]);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    /// A skipped name is still searched when it is the path given.
-    #[test]
-    fn a_skipped_directory_named_outright_is_searched() {
-        let dir = tree("named-hidden", &[]);
-        fs::create_dir_all(dir.join(".specs")).expect("scratch dir");
-        fs::write(dir.join(".specs/a.allium"), "-- allium: 3\n").expect("write");
-        assert_eq!(resolve(&[dir.join(".specs")]), [dir.join(".specs/a.allium")]);
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -298,46 +210,6 @@ mod tests {
         let dir = tree("journeys", &["a.journey", "nested/b.journey", "nested/c.allium"]);
         assert_eq!(journeys(&dir), [dir.join("a.journey"), dir.join("nested/b.journey")]);
         assert_eq!(journeys(&dir.join("a.journey")), [dir.join("a.journey")]);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    /// A tree deeper than the cap stops there rather than running out of
-    /// stack: the shallow spec is found and the one past the cap is not.
-    #[test]
-    fn a_tree_deeper_than_the_cap_stops() {
-        let dir = tree("deep", &["shallow.allium"]);
-        let mut deep = dir.clone();
-        for level in 0..(DEEPEST + 2) {
-            deep = deep.join(format!("l{level}"));
-        }
-        fs::create_dir_all(&deep).expect("a deep tree");
-        fs::write(deep.join("buried.allium"), "-- allium: 3\n").expect("write");
-        assert_eq!(resolve(std::slice::from_ref(&dir)), [dir.join("shallow.allium")]);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    /// A directory that links to its own parent is read once, not forever.
-    #[cfg(unix)]
-    #[test]
-    fn a_link_to_a_parent_does_not_recurse_forever() {
-        let dir = tree("cycle", &["a.allium"]);
-        std::os::unix::fs::symlink(&dir, dir.join("nested/up")).expect("symlink");
-        assert_eq!(resolve(std::slice::from_ref(&dir)), [dir.join("a.allium")]);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn the_same_file_named_twice_is_read_once() {
-        let dir = tree("dupes", &["a.allium"]);
-        let file = dir.join("a.allium");
-        assert_eq!(resolve(&[file.clone(), file.clone()]), [file]);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_directory_and_a_file_inside_it_do_not_double_up() {
-        let dir = tree("overlap", &["a.allium"]);
-        assert_eq!(resolve(&[dir.clone(), dir.join("a.allium")]).len(), 1);
         let _ = fs::remove_dir_all(dir);
     }
 
