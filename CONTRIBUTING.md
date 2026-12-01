@@ -114,6 +114,12 @@ the same sources and count from there. Only an exact match survives the merge:
 refresh both receipts after the last Rust change on a branch, or main goes red.
 The gates print a `NOTE` while HEAD's Rust differs from a receipt's.
 
+A branch merged after main moved on has no exact match: its change lands on top
+of others. Receipts written on a branch therefore also record where it left main
+and an id for the Rust change measured, and the gates find where that change
+landed and add whatever reached main before it to the drift. A merge that
+changed the measured change (a conflict resolution) still fails.
+
 ## Stipulations
 
 `CLAUDE.md` holds eight decisions everything else rests on. Changing one is a

@@ -40,9 +40,10 @@ require_int "$FLOOR" "coverage floor in $FLOOR_FILE"
 
 # The fingerprint is optional so a receipt written before it existed is still
 # read — and, with no fingerprint to search by, still fails on a missing commit.
-read -r sha pct measured_at fingerprint extra <<<"$(receipt_line "$RECEIPT")"
-[ -n "${sha:-}" ] && [ -n "${pct:-}" ] && [ -n "${measured_at:-}" ] && [ -z "${extra:-}" ] ||
+read -r sha pct measured_at fingerprint anchor delta extra <<<"$(receipt_line "$RECEIPT")"
+[ -n "${sha:-}" ] && [ -n "${pct:-}" ] && [ -n "${measured_at:-}" ] ||
     fail "coverage receipt $RECEIPT is malformed — run 'just coverage-check'"
+require_anchor_fields "${anchor:-}" "${delta:-}" "${extra:-}" "coverage receipt $RECEIPT" "just coverage-check"
 require_int "$pct" "coverage receipt percentage"
 require_sha "$sha" "coverage receipt commit"
 [ -z "${fingerprint:-}" ] || require_fingerprint "$fingerprint" "coverage receipt Rust fingerprint"
@@ -55,9 +56,10 @@ require_sha "$sha" "coverage receipt commit"
 [ "$pct" -ge "$FLOOR" ] ||
     fail "coverage receipt records ${pct}%, below the current ${FLOOR}% floor — run 'just coverage-check'"
 
-resolve_measured_commit "$sha" "${fingerprint:-}" "coverage receipt" "just coverage-check"
+resolve_measured_commit "$sha" "${fingerprint:-}" "coverage receipt" "just coverage-check" \
+    "${anchor:-}" "${delta:-}"
 
-drift="$(rust_commits_since "$measured_from")"
+drift="$(( $(rust_commits_since "$measured_from") + $(rust_commits_in_extra) ))"
 if [ "$drift" -gt "$MAX_COMMITS" ]; then
     fail "coverage was last measured $drift Rust-touching commits ago (limit $MAX_COMMITS)
        Receipt: ${pct}% at ${sha:0:12}$measured_note on $measured_at

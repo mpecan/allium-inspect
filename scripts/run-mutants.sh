@@ -102,8 +102,11 @@ else
         # The same resolution the debt gate makes, so after a squash-merge the
         # pass is scoped against the commit the gate is counting from.
         resolve_measured_commit "$receipt_sha" "$receipt_fp" "mutation receipt" \
-            "INSPECT_MUTANTS_FULL=1 just mutants (or INSPECT_MUTANTS_BASE=<the commit this work started from> just mutants)"
-        base="$measured_from"
+            "INSPECT_MUTANTS_FULL=1 just mutants (or INSPECT_MUTANTS_BASE=<the commit this work started from> just mutants)" \
+            "$receipt_anchor" "$receipt_delta"
+        # From the anchor when the measured change landed after others: those
+        # never ran with it, so the pass covers them as well as everything since.
+        base="${measured_extra_from:-$measured_from}"
         from_receipt=1
     fi
     if [ -n "$base" ]; then

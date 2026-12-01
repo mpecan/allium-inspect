@@ -260,6 +260,20 @@ sources survives. So the receipts must be refreshed *after the last Rust change*
 before merging — a review fix after them turns main red. While HEAD's Rust
 differs from a receipt's, the gate prints a `NOTE` saying so.
 
+**A branch merged after main moved on lands as sources main never had** — its
+change on top of someone else's — so the fingerprint finds nothing. For that, a
+receipt written on a branch also records an *anchor* (its merge-base with
+`INSPECT_MAIN_REF`, default `origin/main`) and a *delta id* (`git patch-id` of
+the zero-context Rust diff from the anchor). On main the gates then find the
+commit after the anchor whose own Rust change has that id, and count drift from
+it **plus everything between the anchor and it**: the other PRs that landed
+first and were never measured with this one. Nothing measured is lost, nothing
+unmeasured is forgiven, and a squash whose change differs from what was measured
+(a conflict resolved while merging) matches nothing and still fails. After such
+a merge `just mutants` scopes its pass from the anchor, so the unmeasured range
+is mutated too. This was added after #52 landed behind #53 and #55 and main went
+red with a receipt for sources that no longer existed anywhere.
+
 `just mutants` with no Rust changed since a 0-survivor receipt has nothing to
 mutate, and re-stamps the receipt onto HEAD if nothing else the run depended on
 changed either (`MUTATION_INPUTS` in `scripts/run-mutants.sh`: the crates, the
