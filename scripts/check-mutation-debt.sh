@@ -50,12 +50,15 @@ sha="$receipt_sha" score="$receipt_score" survivors="$receipt_survivors"
 measured_at="$receipt_measured_at"
 
 # The named commit, or — after a squash-merge dropped it — the oldest commit in
-# HEAD's first-parent history with the same Rust sources. Both counters below
-# measure from whichever it is.
-resolve_measured_commit "$sha" "$receipt_fp" "mutation receipt" "just mutants"
+# HEAD's first-parent history with the same Rust sources, or the commit where
+# the measured change landed after main had moved on. Both counters below
+# measure from whichever it is, plus, in the last case, what landed on main
+# beside it unmeasured.
+resolve_measured_commit "$sha" "$receipt_fp" "mutation receipt" "just mutants" \
+    "$receipt_anchor" "$receipt_delta"
 
-lines="$(rust_lines_changed_since "$measured_from")"
-commits="$(rust_commits_since "$measured_from")"
+lines="$(( $(rust_lines_changed_since "$measured_from") + $(rust_lines_in_extra) ))"
+commits="$(( $(rust_commits_since "$measured_from") + $(rust_commits_in_extra) ))"
 require_int "$lines" "computed line delta"
 
 summary="last run: $score caught, $survivors survivors at ${sha:0:12}$measured_note on $measured_at"

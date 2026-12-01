@@ -10,6 +10,16 @@ allium-inspect specs/
 Or write the paths down once in a [`.allium-inspect.toml`](#a-file-so-nobody-types-that-twice)
 and run `allium-inspect` on its own.
 
+A directory is searched recursively, as `allium check` searches it, so
+`specs/shop/shop.allium` is found from `specs/` and a new area under it is read
+without a restart. Unlike `allium check`, the search does not descend into
+`target/`, `node_modules/` or a dot-directory — those hold copies, not the
+specs — unless that directory is the path given, and it stops at a link back to
+one of its own parents. Two specs with the same file name in one set are
+refused, naming both: allium-inspect names a module by its file stem, so the two
+would be merged into one. `allium check` accepts that layout; this tool does not
+yet.
+
 ![The five views, the journey report and the source strip](docs/media/demo.gif)
 
 Reads a spec set, binds a free port, and opens a browser onto five views of it
@@ -395,7 +405,8 @@ allium-journey check specs/ journeys/    # the static half, without a world
 ```
 
 Each `PATH` is a spec, a journey, or a directory holding either — searched
-recursively, told apart by extension. It prints one JSON document per journey
+recursively, skipping `target/`, `node_modules/` and dot-directories unless
+named, exactly as `allium-inspect` searches, and told apart by extension. It prints one JSON document per journey
 file, in the envelope `allium analyse` uses, so anything that already reads
 allium reads this:
 

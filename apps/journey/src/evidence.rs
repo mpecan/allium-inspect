@@ -204,8 +204,8 @@ fn sources_under(paths: &[PathBuf]) -> Vec<(String, String)> {
 /// Directories whose contents nobody wrote.
 const GENERATED: [&str; 4] = ["target", "node_modules", ".git", "dist"];
 
-/// The same backstop as the journey walk, for the same reason: a link that
-/// points at one of its own parents.
+/// The same backstop as [`inspect_model::discover::DEEPEST`], for the same
+/// reason: a link that points at one of its own parents.
 const DEEPEST: usize = 64;
 
 fn gather(path: &Path, into: &mut Vec<(String, String)>, depth: usize) {

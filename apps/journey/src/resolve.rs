@@ -7,14 +7,12 @@
 //! when the journeys live under the spec set, and
 //! `allium-journey walk specs/ journeys/` when they do not.
 //!
-//! Recursive, as allium's own commands are and as `allium-inspect` now is
-//! (issue #42). A command run against named paths is being told where to
-//! look.
+//! The walk is [`inspect_model::discover()`], the one `allium-inspect` uses, so
+//! a path is the same set whichever command is typed: recursive, as allium's
+//! own commands are, but not into `target/`, `node_modules/` or a
+//! dot-directory unless that is the path named.
 
-use std::{
-    collections::BTreeSet,
-    path::{Path, PathBuf},
-};
+use std::path::PathBuf;
 
 /// The spec files and journey files among `paths`.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -47,108 +45,33 @@ impl Found {
 /// Sorted because ingestion order decides nothing but the answer is compared
 /// between runs, and an unsorted directory read is a different order on a
 /// different machine.
+///
+/// A `.allium` or `.journey` file named outright is kept even when it is not
+/// there, so reading it fails and says which file. The shared search drops a
+/// missing path, which is right for a watcher whose spec was deleted, but here
+/// a typo in `walk specs/ journeys/chekout.journey` would otherwise walk every
+/// other journey and never mention the one that was asked for.
 #[must_use]
 pub fn resolve(paths: &[PathBuf]) -> Found {
-    let mut found = Found::default();
-    let mut seen = BTreeSet::new();
-    for path in paths {
-        collect(path, &mut found, &mut seen, 0);
-    }
-    found.specs.sort();
-    found.specs.dedup();
-    found.journeys.sort();
-    found.journeys.dedup();
-    found
-}
-
-/// How deep a spec tree is allowed to be.
-///
-/// Not a real limit for a directory of specs; a backstop for a link that points
-/// at one of its own parents. `is_dir` follows symlinks, so `specs/all -> ..`
-/// used to recurse until the stack ran out — a crash rather than a message,
-/// from a tree somebody may not have made on purpose.
-const DEEPEST: usize = 64;
-
-fn collect(path: &Path, into: &mut Found, seen: &mut BTreeSet<PathBuf>, depth: usize) {
-    if path.is_dir() {
-        if depth >= DEEPEST {
-            return;
+    let inspect_model::discover::Found { mut specs, mut journeys, .. } =
+        inspect_model::discover(paths);
+    for path in paths.iter().filter(|path| !path.exists()) {
+        match path.extension().and_then(|extension| extension.to_str()) {
+            Some("allium") => specs.push(path.clone()),
+            Some("journey") => journeys.push(path.clone()),
+            _ => {}
         }
-        // Canonicalised, so a directory reached twice by different routes is
-        // walked once. A path that will not canonicalise is one we cannot read
-        // anyway, and the `read_dir` below says so by returning nothing.
-        let Ok(real) = path.canonicalize() else { return };
-        if !seen.insert(real) {
-            return;
-        }
-        let Ok(entries) = std::fs::read_dir(path) else { return };
-        for entry in entries.flatten() {
-            collect(&entry.path(), into, seen, depth + 1);
-        }
-        return;
     }
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("allium") => into.specs.push(path.to_owned()),
-        Some("journey") => into.journeys.push(path.to_owned()),
-        // A path named outright that is neither is not an error: `walk .` is
-        // an ordinary thing to type, and most of what is under it is neither.
-        _ => {}
+    for list in [&mut specs, &mut journeys] {
+        list.sort();
+        list.dedup();
     }
+    Found { specs, journeys }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_tree_deeper_than_the_cap_stops_rather_than_running_out_of_stack() {
-        // The other guard. `seen` stops a *cycle*; nothing about a cycle is
-        // involved in a tree that is simply very deep, and a spec set reached
-        // through a long chain of single directories would recurse once per
-        // level. The cap is what makes that stop, and it is only a real guard
-        // if something has been down there to check.
-        let root = std::env::temp_dir().join(format!("allium-journey-deep-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-
-        let mut deep = root.clone();
-        for level in 0..(DEEPEST + 5) {
-            deep = deep.join(format!("level{level}"));
-        }
-        std::fs::create_dir_all(&deep).expect("a deep temp tree");
-        std::fs::write(deep.join("buried.allium"), "entity A {}").expect("a spec");
-        std::fs::write(root.join("shallow.allium"), "entity B {}").expect("a spec");
-
-        let found = resolve(std::slice::from_ref(&root));
-        assert_eq!(
-            found.specs.len(),
-            1,
-            "the shallow spec is found and the one past the cap is not: {:?}",
-            found.specs
-        );
-        assert!(found.specs[0].ends_with("shallow.allium"), "{:?}", found.specs);
-
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_directory_that_links_to_its_own_parent_does_not_recurse_forever() {
-        // `is_dir` follows symlinks, so a link pointing up used to recurse
-        // until the stack ran out. A crash, from a tree somebody may not have
-        // built deliberately — a `latest -> .` in a specs directory is enough.
-        let root =
-            std::env::temp_dir().join(format!("allium-journey-cycle-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("specs")).expect("a temp tree");
-        std::fs::write(root.join("specs/one.allium"), "entity A {}").expect("a spec");
-
-        #[cfg(unix)]
-        std::os::unix::fs::symlink("..", root.join("specs/up")).expect("a symlink");
-
-        let found = resolve(std::slice::from_ref(&root));
-        assert_eq!(found.specs.len(), 1, "the spec is found exactly once: {:?}", found.specs);
-
-        let _ = std::fs::remove_dir_all(&root);
-    }
 
     /// A tree under a directory that removes itself.
     struct Tree(PathBuf);
@@ -192,8 +115,8 @@ mod tests {
 
     #[test]
     fn a_directory_is_searched_recursively() {
-        // What `allium` does, and the reason this differs from
-        // `allium-inspect`: a command given a path is being told where to look.
+        // What `allium` does, and what `allium-inspect` does with the same
+        // path: a command given a path is being told where to look.
         let tree = Tree::of(&["a.allium", "deep/nested/b.journey", "deep/c.allium"]);
         let found = resolve(&[tree.path()]);
         assert_eq!(names(&found.specs), ["a.allium", "c.allium"]);
@@ -256,6 +179,47 @@ mod tests {
         assert_eq!(only_journeys.missing(), "no .allium specs");
 
         assert_eq!(resolve(&[]).missing(), "no .allium specs and no .journey files");
+    }
+
+    /// The same set `allium-inspect` reads from the same path: build output,
+    /// installed packages and hidden directories hold copies, not the specs.
+    #[test]
+    fn a_vendored_copy_or_build_output_is_not_walked() {
+        let tree = Tree::of(&[
+            "a.allium",
+            "node_modules/pkg/x.allium",
+            "target/debug/y.allium",
+            ".git/z.allium",
+            "b.journey",
+            "node_modules/pkg/c.journey",
+        ]);
+        let found = resolve(&[tree.path()]);
+        assert_eq!(names(&found.specs), ["a.allium"]);
+        assert_eq!(names(&found.journeys), ["b.journey"]);
+    }
+
+    /// Named outright, a skipped name is searched: being named is being asked.
+    #[test]
+    fn a_skipped_directory_named_outright_is_searched() {
+        let tree = Tree::of(&[".specs/a.allium", ".specs/b.journey"]);
+        let found = resolve(&[tree.path().join(".specs")]);
+        assert_eq!(names(&found.specs), ["a.allium"]);
+        assert_eq!(names(&found.journeys), ["b.journey"]);
+    }
+
+    /// A file named outright that is not there is kept, so reading it is
+    /// what fails and the message names it. Dropped, a typo would leave the
+    /// journey that was asked for unwalked while the others report as usual.
+    #[test]
+    fn a_named_file_that_is_not_there_is_kept_to_be_reported() {
+        let tree = Tree::of(&["a.allium", "b.journey"]);
+        let typo = tree.path().join("chekout.journey");
+        let gone = tree.path().join("gone.allium");
+        let found = resolve(&[tree.path(), typo.clone(), gone.clone()]);
+        assert!(found.journeys.contains(&typo), "{:?}", found.journeys);
+        assert!(found.specs.contains(&gone), "{:?}", found.specs);
+        assert_eq!(found.journeys.len(), 2, "{:?}", found.journeys);
+        assert_eq!(found.specs.len(), 2, "{:?}", found.specs);
     }
 
     #[test]

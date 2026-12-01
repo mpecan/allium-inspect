@@ -251,31 +251,13 @@ fn body(name: &str, opened: usize, lines: &mut Lines<'_>) -> Result<Journey, Par
         }
 
         match block {
-            Block::Goal | Block::Ends => {
-                // Prose runs on across lines, which means a clause written
-                // before any step would be quietly absorbed into it — and a
-                // journey that runs with fewer assertions than somebody wrote
-                // is the false green this whole design exists to refuse. The
-                // three words below open a clause, so a line starting with one
-                // is refused when it is level with the key, or when it reads
-                // as a clause. Deeper and not a clause, it is the prose
-                // wrapping onto an ordinary English word: "and the desk / then
-                // hands it over" (issue #43).
-                if let Some(word) = trimmed.split_whitespace().next()
-                    && matches!(word, "then" | "after" | "stipulate")
-                    && (indent_of(text) <= key_indent || clause(trimmed, line).is_ok())
-                {
-                    return fail(
-                        line,
-                        format!("`{word}` opens a clause, and a clause belongs under a step"),
-                    );
-                }
-                let into = if matches!(block, Block::Goal) {
-                    &mut journey.goal
-                } else {
-                    &mut journey.ends
-                };
-                push_prose(into, trimmed);
+            Block::Goal => {
+                prose_line(trimmed, line, indent_of(text) > key_indent, "goal")?;
+                push_prose(&mut journey.goal, trimmed);
+            }
+            Block::Ends => {
+                prose_line(trimmed, line, indent_of(text) > key_indent, "ends")?;
+                push_prose(&mut journey.ends, trimmed);
             }
             Block::Cast => journey.cast.push(cast(trimmed, line)?),
             Block::Shows => journey.shows.push(axis(trimmed, line)?),
@@ -354,6 +336,28 @@ fn step_header(text: &str) -> Option<(u32, String)> {
     let number = number.trim().parse::<u32>().ok()?;
     let title = rest.trim();
     if title.is_empty() { None } else { Some((number, title.to_owned())) }
+}
+
+/// Refuses a clause word under `goal:`/`ends:` that is not prose: absorbed, it
+/// would run the journey with fewer assertions than somebody wrote. One reading
+/// as a clause is refused at any depth: move it, or reword it if it is prose
+/// (`then the bell fires`). Otherwise, level with the key it is told to indent;
+/// deeper it is prose (#43) — even a clause with a typo, as nothing tells it
+/// from a wrap.
+fn prose_line(trimmed: &str, line: usize, deeper: bool, key: &str) -> Result<(), ParseError> {
+    let Some(word) = trimmed.split_whitespace().next() else { return Ok(()) };
+    if !matches!(word, "then" | "after" | "stipulate") {
+        return Ok(());
+    }
+    let opens = format!("`{word}` opens a clause, and a clause belongs under a step");
+    if clause(trimmed, line).is_ok() {
+        let how = format!("if it is prose, reword it so the line does not open with `{word}`");
+        return fail(line, format!("{opens}: move it there, or {how}"));
+    }
+    if !deeper {
+        return fail(line, format!("{opens}; if it continues `{key}:`, indent it under the prose"));
+    }
+    Ok(())
 }
 
 fn push_prose(into: &mut Vec<String>, text: &str) {

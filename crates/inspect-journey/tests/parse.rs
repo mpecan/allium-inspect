@@ -499,6 +499,86 @@ fn a_clause_indented_under_the_goal_is_still_refused() {
 fn a_clause_word_level_with_the_goal_is_refused() {
     let error = refuse("journey J {\n    goal: g\n    then hands it over\n}\n");
     assert!(error.contains("belongs under a step"), "{error}");
+    // It may equally be prose the author meant to wrap, so the message says
+    // how to write that too.
+    assert!(error.contains("if it continues `goal:`, indent it under the prose"), "{error}");
+}
+
+/// The same hint for `ends:`, naming the block it is under.
+#[test]
+fn a_clause_word_level_with_ends_gets_the_same_hint() {
+    let error = refuse(
+        "journey J {\n    1. s\n        then a.b = c\n    ends: and somebody\n    after reading it\n}\n",
+    );
+    assert!(error.contains("line 5"), "{error}");
+    assert!(error.contains("belongs under a step"), "{error}");
+    assert!(error.contains("if it continues `ends:`, indent it under the prose"), "{error}");
+}
+
+/// A whole clause already deeper than the key would be refused however far it
+/// were indented, so telling its author to indent it would send them in a
+/// circle: it is told to move instead.
+#[test]
+fn a_whole_clause_under_the_goal_is_told_to_move_not_indent() {
+    let error = refuse("journey J {\n    goal: g\n        then loan.status = open\n}\n");
+    assert!(error.contains("belongs under a step: move it there"), "{error}");
+    assert!(!error.contains("indent"), "{error}");
+}
+
+/// Level with the key, a whole clause is told the same: indenting it would
+/// only reach the refusal above. Which message wins depends on the order the
+/// two checks run in, so this pins it.
+#[test]
+fn a_whole_clause_level_with_the_goal_is_told_to_move_not_indent() {
+    let error = refuse("journey J {\n    goal: g\n    then loan.status = open\n}\n");
+    assert!(error.contains("line 3"), "{error}");
+    assert!(error.contains("belongs under a step: move it there"), "{error}");
+    assert!(!error.contains("indent"), "{error}");
+}
+
+/// A known limit, pinned: prose that happens to read as a clause — `then the
+/// bell fires` parses as an assertion about a rule named `the bell` — is
+/// refused even deeper than the key. Indenting cannot help, so the message
+/// offers the way out that can: rewording the line.
+#[test]
+fn prose_that_reads_as_a_clause_is_told_to_reword() {
+    for wrap in ["then the bell fires", "then hands it in person", "then a < b, roughly"] {
+        let error = refuse(&format!(
+            "journey J {{\n    goal: The member rings, and the desk\n        {wrap}\n}}\n"
+        ));
+        assert!(error.contains("line 3"), "{wrap}: {error}");
+        assert!(
+            error.contains("if it is prose, reword it so the line does not open with `then`"),
+            "{wrap}: {error}"
+        );
+        assert!(!error.contains("move it under a step"), "{wrap}: {error}");
+    }
+}
+
+/// `goal:` alone on its line, with the prose beneath it: a clause word deeper
+/// than the key wraps, as it does after inline prose. This is deliberate and
+/// differs from the triage plan on #43, which asked for this layout to be
+/// refused with a hint; the rule as landed in #44 keys on the key's indent,
+/// not on the prose column, and this layout follows from that.
+#[test]
+fn goal_alone_on_its_line_wraps_onto_then() {
+    let source = "journey J {\n    goal:\n        The member prints a card, and the desk\n        then hands it over.\n}\n";
+    let journeys = parse(source).expect("a goal written beneath its key is prose");
+    assert_eq!(journeys[0].goal, ["The member prints a card, and the desk", "then hands it over."]);
+}
+
+/// A known gap, pinned so it cannot change unnoticed: a line opening with a
+/// clause word, deeper than the key, that does *not* read as a clause is taken
+/// as prose — so a clause with a typo written before any step is absorbed into
+/// the goal rather than refused. No indentation rule can tell it apart from a
+/// hanging indent that wraps onto `then` (see
+/// `ends_wrapping_onto_any_clause_word_is_still_prose`); closing this is a
+/// grammar decision, not a parser fix.
+#[test]
+fn a_malformed_clause_under_the_goal_is_read_as_prose() {
+    let journeys = parse("journey J {\n    goal: g\n        then loan.status open\n}\n")
+        .expect("the gap: a malformed clause deeper than the key is prose");
+    assert_eq!(journeys[0].goal, ["g", "then loan.status open"]);
 }
 
 #[test]

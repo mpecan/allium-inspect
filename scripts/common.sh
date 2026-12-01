@@ -186,10 +186,29 @@ RECEIPT_SEARCH_DEPTH="${INSPECT_RECEIPT_SEARCH_DEPTH:-100}"
 # merge. Said on the fingerprint-match path too, because a branch made from
 # another branch finds its receipt's commit outside its own history, and the
 # warning was silent exactly where the receipt was stalest.
+#
+# The fingerprint only finds a squash-merge of a branch that was up to date with
+# main. A branch merged after main moved on lands as sources no commit on main
+# ever had — its change on top of other people's — and the search above finds
+# nothing. For that, a receipt may also carry an anchor and a delta id (see
+# receipt_anchor), passed as the optional fifth and sixth arguments, and
+# resolve_by_anchor is the last resort before failing.
+#
+#   resolve_measured_commit <sha> <fp-or-empty> <what> <rerun> [<anchor> <delta-id>]
+#
+# It can set two more globals, both empty unless that last resort was taken:
+#
+#   measured_extra_from, measured_extra_to
+#                   a range of main's own history between the anchor and the
+#                   squash, which landed beside the measured change and was
+#                   never measured with it; both counters add it to their drift
 resolve_measured_commit() {
-    local sha="$1" fp="$2" what="$3" rerun="$4" c f actual head_fp why match=""
+    local sha="$1" fp="$2" what="$3" rerun="$4" anchor="${5:-}" delta="${6:-}"
+    local c f actual head_fp why match=""
     measured_from=""
     measured_note=""
+    measured_extra_from=""
+    measured_extra_to=""
     # Validated whether or not it is needed, like every other limit: a bad
     # setting should fail the run that set it, not the one that first searches.
     require_int "$RECEIPT_SEARCH_DEPTH" "INSPECT_RECEIPT_SEARCH_DEPTH"
@@ -231,6 +250,10 @@ resolve_measured_commit() {
             break
         fi
     done < <(git rev-list --reverse --first-parent --max-count="$RECEIPT_SEARCH_DEPTH" HEAD -- "$RUST_PATHSPEC")
+    if [ -z "$match" ] && [ -n "$anchor" ]; then
+        resolve_by_anchor "$sha" "$anchor" "$delta" "$what" "$rerun"
+        return 0
+    fi
     [ -n "$match" ] ||
         fail "$what names commit $sha, which $why, so the measured commit is gone,
        and none of the last $RECEIPT_SEARCH_DEPTH Rust-touching first-parent commits has the Rust sources it measured.
@@ -242,6 +265,88 @@ resolve_measured_commit() {
         echo "NOTE:  HEAD's Rust is not the Rust $what measured, so it will not survive a squash-merge."
         echo "       Run '$rerun' after the last Rust change, before merging."
     fi
+}
+
+# Which main branch a receipt's anchor is taken against. A ref that does not
+# exist — a clone with no remote, the self-test's scratch repositories — means no
+# anchor is recorded, and the receipt behaves exactly as one written before
+# anchors existed.
+MAIN_REF="${INSPECT_MAIN_REF:-origin/main}"
+
+# The Rust change from $1 to $2, as an id that does not depend on where it
+# lands. Zero lines of context, so the same change applied beside someone
+# else's edits elsewhere in the file still has the same id; `patch-id --stable`
+# then ignores line numbers. Empty when there is no Rust change.
+rust_delta_id() {
+    git diff -U0 --no-renames "$1" "$2" -- "$RUST_PATHSPEC" | git patch-id --stable | awk '{ print $1 }'
+}
+
+# "<anchor> <delta-id>" for a receipt about to name commit $1, or nothing.
+#
+# The anchor is where $1 left main: `git merge-base` with MAIN_REF. Unlike $1,
+# it is a commit on main, so it is still there after the branch is squash-merged
+# and deleted. The delta id names the Rust change the run measured on top of it.
+# Nothing is recorded when there is nothing a squash could lose: $1 on main
+# already, or no Rust change from the anchor (its fingerprint is then the
+# anchor's, which the fingerprint search finds).
+receipt_anchor() {
+    local anchor delta
+    git rev-parse --verify --quiet "$MAIN_REF^{commit}" >/dev/null || return 0
+    anchor="$(git merge-base "$1" "$MAIN_REF" 2>/dev/null)" || return 0
+    [ -n "$anchor" ] && [ "$anchor" != "$1" ] || return 0
+    delta="$(rust_delta_id "$anchor" "$1")"
+    [ -n "$delta" ] || return 0
+    echo "$anchor $delta"
+}
+
+# The last resort of resolve_measured_commit: find where the measured change
+# landed on main, and count what landed beside it.
+#
+# The anchor must be in HEAD's history. After it, the first first-parent commit
+# whose own Rust change has the receipt's delta id is the squash-merge of the
+# measured branch. Drift is counted from there, plus everything between the
+# anchor and the squash's parent: other changes that reached main first and
+# that this run never saw. So nothing the run measured is lost and nothing it
+# did not measure is forgiven. A squash whose change differs from the measured
+# one — a conflict resolved while merging, a commit added after the run — has
+# a different id, matches nothing, and fails like any other missing receipt.
+resolve_by_anchor() {
+    local sha="$1" anchor="$2" delta="$3" what="$4" rerun="$5" c squash=""
+    require_sha "$anchor" "$what anchor"
+    require_sha "$delta" "$what delta id"
+    git merge-base --is-ancestor "$anchor" HEAD 2>/dev/null ||
+        fail "$what names commit $sha, which is gone, and its anchor ${anchor:0:12} is not in HEAD's history either.
+       Run '$rerun' to measure these sources."
+    while read -r c; do
+        if [ "$(rust_delta_id "$c^" "$c")" = "$delta" ]; then
+            squash="$c"
+            break
+        fi
+    done < <(git rev-list --reverse --first-parent "$anchor..HEAD" -- "$RUST_PATHSPEC")
+    [ -n "$squash" ] ||
+        fail "$what names commit $sha, which is gone, and no commit since its anchor ${anchor:0:12}
+       carries the Rust change it measured — it landed differently, or has not landed.
+       Run '$rerun' to measure these sources."
+    measured_from="$squash"
+    measured_note=" (not in this history; its change landed as ${squash:0:12})"
+    if [ "$(git rev-parse "$squash^")" != "$anchor" ]; then
+        measured_extra_from="$anchor"
+        measured_extra_to="$squash^"
+        measured_note=" (not in this history; its change landed as ${squash:0:12}, after unmeasured changes since ${anchor:0:12})"
+    fi
+}
+
+# Rust lines between the two ends of resolve_measured_commit's extra range, or 0.
+rust_lines_in_extra() {
+    [ -n "$measured_extra_from" ] || { echo 0; return; }
+    git diff --numstat "$measured_extra_from" "$measured_extra_to" -- "$RUST_PATHSPEC" |
+        awk '$1 != "-" { added += $1; deleted += $2 } END { print added + deleted + 0 }'
+}
+
+# Rust-touching commits in resolve_measured_commit's extra range, or 0.
+rust_commits_in_extra() {
+    [ -n "$measured_extra_from" ] || { echo 0; return; }
+    git rev-list --count "$measured_extra_from..$measured_extra_to" -- "$RUST_PATHSPEC"
 }
 
 # Added + modified Rust lines between a receipt's commit and the working tree.
@@ -278,34 +383,51 @@ rust_lines_changed_since() {
 #
 #   write_mutation_receipt <file> <commit> <caught>/<total> <survivors> <measured-at> <fingerprint> [<restamped-from>]
 write_mutation_receipt() {
+    local anchor
+    anchor="$(receipt_anchor "$2")"
     {
         echo "# Mutation receipt — written by 'just mutants'. Do not hand-edit."
         echo "# Read by scripts/check-mutation-debt.sh, which runs inside 'just check'."
-        echo "# Fields: <commit> <caught>/<total> <survivors> <measured-at> <rust-fingerprint>"
+        echo "# Fields: <commit> <caught>/<total> <survivors> <measured-at> <rust-fingerprint> [<anchor> <delta-id>]"
         echo "# What is certified is the Rust sources <rust-fingerprint> names (see"
         echo "# rust_fingerprint in scripts/common.sh); <commit> is where to find them, and"
         echo "# <measured-at> is when the mutants ran. A 'just mutants' with nothing to mutate"
         echo "# may move <commit> forward onto a later commit with the same inputs, keeping"
         echo "# the time. After a squash-merge drops <commit>, the gate finds the commit on"
-        echo "# main with the same sources. Receipts without a fingerprint are still read."
+        echo "# main with the same sources, or — when main had moved on before the merge —"
+        echo "# the commit where the change <delta-id> names landed after <anchor> (see"
+        echo "# resolve_by_anchor). Receipts without a fingerprint are still read."
         [ -z "${7:-}" ] || echo "# Re-stamped from $7, over the same inputs; the mutants did not run at <commit>."
-        echo "$2 $3 $4 $5 $6"
+        echo "$2 $3 $4 $5 $6${anchor:+ $anchor}"
     } > "$1"
 }
 
+# Validate a receipt's optional anchor fields: both or neither, both full ids.
+require_anchor_fields() {
+    local anchor="$1" delta="$2" extra="$3" what="$4" rerun="$5"
+    [ -z "$extra" ] && { [ -z "$anchor" ] || [ -n "$delta" ]; } ||
+        fail "$what is malformed — run '$rerun'"
+    [ -z "$anchor" ] || require_sha "$anchor" "$what anchor"
+    [ -z "$delta" ] || require_sha "$delta" "$what delta id"
+}
+
 # Read and validate the mutation receipt's data line. Sets receipt_sha,
-# receipt_score, receipt_survivors, receipt_measured_at and receipt_fp (empty for
-# an old-format receipt). One reader for the debt gate and for `just mutants`,
+# receipt_score, receipt_survivors, receipt_measured_at, receipt_fp (empty for
+# an old-format receipt), and receipt_anchor and receipt_delta (both empty for a
+# receipt with no anchor). One reader for the debt gate and for `just mutants`,
 # so neither accepts a receipt the other would refuse.
 read_mutation_receipt() {
     local extra
-    read -r receipt_sha receipt_score receipt_survivors receipt_measured_at receipt_fp extra \
-        <<<"$(receipt_line "$1")"
+    read -r receipt_sha receipt_score receipt_survivors receipt_measured_at receipt_fp \
+        receipt_anchor receipt_delta extra <<<"$(receipt_line "$1")"
     [ -n "${receipt_sha:-}" ] && [ -n "${receipt_score:-}" ] && [ -n "${receipt_survivors:-}" ] &&
-        [ -n "${receipt_measured_at:-}" ] && [ -z "${extra:-}" ] ||
+        [ -n "${receipt_measured_at:-}" ] ||
         fail "mutation receipt $1 is malformed — run 'just mutants'"
     require_sha "$receipt_sha" "mutation receipt commit"
     require_int "$receipt_survivors" "mutation receipt survivor count"
     receipt_fp="${receipt_fp:-}"
     [ -z "$receipt_fp" ] || require_fingerprint "$receipt_fp" "mutation receipt Rust fingerprint"
+    receipt_anchor="${receipt_anchor:-}"
+    receipt_delta="${receipt_delta:-}"
+    require_anchor_fields "$receipt_anchor" "$receipt_delta" "${extra:-}" "mutation receipt $1" "just mutants"
 }
