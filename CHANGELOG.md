@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.7](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.6...allium-inspect-v0.1.7) (2026-12-01)
+
+
+### Features
+
+* **sim:** calendar months on the calendar, and a stated 30-day convention noted where none anchors them ([#51](https://github.com/mpecan/allium-inspect/issues/51)) ([2ddd7f4](https://github.com/mpecan/allium-inspect/commit/2ddd7f4a79fa38cdb5dcb81ce38e94ef764a82ea))
+
+
+### Bug Fixes
+
+* **journey:** say how to fix a clause word written under goal: or ends: ([#53](https://github.com/mpecan/allium-inspect/issues/53)) ([23db0ed](https://github.com/mpecan/allium-inspect/commit/23db0ed51b2959d1cead527f3be8398f00c76c2d))
+* let receipts survive a squash-merge of a branch main had moved past ([#57](https://github.com/mpecan/allium-inspect/issues/57)) ([3ddece9](https://github.com/mpecan/allium-inspect/commit/3ddece94d411ae0cfb993df36e24f0ed0904c003))
+* **sim:** read `?.` across a collection as null for its null members ([#55](https://github.com/mpecan/allium-inspect/issues/55)) ([d157773](https://github.com/mpecan/allium-inspect/commit/d1577732d46bb32570160cbfce80489fc4b79813))
+
+
+### Code Refactoring
+
+* **model:** one directory walk for specs and journeys, and the watcher follows it ([#52](https://github.com/mpecan/allium-inspect/issues/52)) ([e447e33](https://github.com/mpecan/allium-inspect/commit/e447e33c71da4b9579b7b34c92261af23ff9d305))
+
 ## [0.1.6](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.5...allium-inspect-v0.1.6) (2026-11-06)
 
 
