@@ -41,6 +41,27 @@ useless in a tool people use to trust a specification.
 returns `Value::Unknown` must attach an `Unresolved` saying which sub-expression
 and why. `crates/inspect-sim/tests/eval.rs` asserts this as a property.
 
+**A stated, fixed convention may decide, and every use of it is reported.**
+There is one, and it is narrow: when calendar months meet fixed time with no
+date to anchor them — `1.month < 31.days` — they are weighed at 30 days to a
+month and 360 to a year (`calendar::CONVENTION`). The answer is decided, and
+it carries an `Assumption` naming the expression, the same way every unknown
+carries an `Unresolved`; the assumption reaches the rule panel, the journey
+view and `allium-journey walk`. Only an answer that *depends* on the
+convention is noted: `12.months = 1.year` and `2.months + 1.day > 1.month`
+are exact. A date anchoring the months needs no convention at all:
+`closed_at + 13.months` is computed on the calendar, whose origin is fixed —
+`now = 0` is 1970-01-01T00:00Z, proleptic Gregorian, UTC, no time zones.
+`crates/inspect-sim/tests/calendar.rs` asserts the noting as a property.
+
+So there is a third failure mode beside the two above:
+
+- deciding by convention without saying so — a convention nobody reports is
+  a guess with better manners, and a reader cannot tell it from a computed
+  answer.
+
+Adding a second convention is a decision to make here, not in a match arm.
+
 ### 2. Determinism is not negotiable
 
 Ordered maps throughout, monotonic entity ids, and `now` is a field the user

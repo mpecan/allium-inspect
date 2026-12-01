@@ -160,7 +160,8 @@ to a call wherever it is said: in a step's `stipulate` or a `where`, `audience(i
 the value it resolved to, because there the clock and the world have moved since
 the journey began.
 
-Values may be a number (`5`, `2_000_000`), a duration (`21.days`), a string
+Values may be a number (`5`, `2_000_000`), a duration (`21.days`, `13.months`,
+`1.year`), a string
 (`"Ada"`), `true`, `false`, `null`, a set (`{a, b}`), a name the journey cast, or
 a bare word, which is read as a state the spec declares — and is checked
 against the spec before anything runs, see [a word the spec does not
@@ -1191,6 +1192,21 @@ reproduces exactly. Advancing it also runs whatever the new time made true: a
 state-condition rule is not fired by anybody, and a journey that says a fortnight
 passed has already said that whatever became true in it happened.
 
+The clock starts at 1970-01-01T00:00 UTC, and months move on the calendar:
+`after 1.month` from 31 January lands on the last day of February, and `now -
+1.month` from 31 March on 28 February. A deadline `closed_at + 13.months` from
+1 January 1970 falls on 1 February 1971 — day 396, not the 390 thirty-day
+months would say — and nothing about that is assumed:
+
+```
+after 1.month
+after 1.year
+```
+
+The retention fixture's `AMonthFromTheThirtyFirst` walks exactly that: an order
+closed on 31 January and kept `1.month` is not archived on 27 February and is
+on the 28th.
+
 **A `null` deadline is not due.** `when: task: Task.stopped_at + config.ttl <=
 now` asks whether a deadline has passed, and a task whose `stopped_at` is `null`
 has not stopped — there is no deadline yet, so the answer is no and the rule does
@@ -1202,7 +1218,8 @@ passed*:
   `d < now`, `now >= d`, `now > d`, the clock moved or not (`now - 1.day`);
 - the deadline `null`, or `null` moved by durations the world knows —
   `stopped_at`, `stopped_at + config.ttl`, `config.ttl + stopped_at`,
-  `sent_at + a + b`.
+  `sent_at + a + b` — in fixed time or in months: `null + 13.months` is no
+  deadline either.
 
 The comparison is the whole `when`: allium rejects an `and` or an `or` in a
 state trigger (`allium.rule.invalidTrigger`), and a conjunct belongs in
@@ -1293,6 +1310,28 @@ with it: the world the walk reached is one order's. Settle it in the spec — a
 Only an instance the walk removed. A reference to something the world never
 held is not answered this way — it is still undecided, as `` `Delivery#9` is
 not in this world ``.
+
+#### `assumed` — an answer decided by convention
+
+Months weighed against days with no date to anchor them have no answer on any
+calendar, so they are taken at 30 days to a month and 360 to a year. `then
+config.keep = 390.days` over a `13.months` holds; `1.year < 365.days` in a rule
+holds, and `1.year = 365.days` does not. Every such answer — a `then` line's, or
+a rule's condition the step set off — is listed under the step, with what it
+assumed:
+
+```text
+1. a day passes                                     holds
+     assumed  Plan.term < 365.days
+       taken at 30 days to a month and 360 to a year: a length in months has no fixed number of days, and no date anchored this one
+```
+
+It is no part of any verdict: the step above holds, and would read the same
+undecided or refused. Only an answer that depends on the convention is listed —
+`12.months = 1.year` and `2.months + 1.day > 1.month` are exact — and a date
+anchoring the months needs none. In the JSON a step carries `assumed`, and
+`allium-journey walk` emits an `allium.journey.assumed` diagnostic at `info`
+on the step's line.
 
 ### `then` — assert something
 

@@ -195,13 +195,26 @@ the sub-expression and source span that could not be settled. It is also the onl
 verdict on the panel that gets a fill, because it is the only one that needs a
 person.
 
+One stated, fixed convention may decide instead, and it always says so. A
+duration is calendar months and fixed time, kept apart (`1.year` is
+`12.months`). Moved from a date, months are computed on the calendar —
+`closed_at + 1.month` from 31 January is the last day of February — and nothing
+is assumed. Weighed against days with no date to anchor them, they are taken at
+30 days to a month and 360 to a year: `1.month < 31.days` holds and `1.year =
+365.days` does not. Whenever an answer depends on that, it carries an
+**assumed** note naming the expression, shown under the clause it decided, in
+the journey view and in `allium-journey walk`. An answer the convention decides
+and does not report would be a guess.
+
 A state change is checked against the entity's declared lifecycle. `transitions
 status { visible -> tombstoned }` is a claim about what may happen, so an
 assignment the graph does not permit is refused and reported rather than written.
 
 The clock is a field you advance rather than a reading of the system clock, so a
 rule waiting on a due date is something you step *to*, and a run reproduces
-exactly.
+exactly. It starts at `t+0`, which is 1970-01-01T00:00 UTC on the proleptic
+Gregorian calendar, with no time zones; a timestamp is shown with the date it
+falls on, so you can see which month a `+ 1.month` landed in.
 
 ## Options
 
