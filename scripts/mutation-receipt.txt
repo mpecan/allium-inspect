@@ -7,4 +7,5 @@
 # may move <commit> forward onto a later commit with the same inputs, keeping
 # the time. After a squash-merge drops <commit>, the gate finds the commit on
 # main with the same sources. Receipts without a fingerprint are still read.
-5a09abfabc5804b5f7209f04bd0a43edcb1084ee 27/27 0 2026-12-01T11:23:47Z 26a9355cad621cc047d5cc4182950b5bb3a4a0d4
+# Re-stamped from 5a09abfabc5804b5f7209f04bd0a43edcb1084ee, over the same inputs; the mutants did not run at <commit>.
+8286d47dd9915c93e5d5844b7b2722d5f8be155f 27/27 0 2026-12-01T11:23:47Z 26a9355cad621cc047d5cc4182950b5bb3a4a0d4
