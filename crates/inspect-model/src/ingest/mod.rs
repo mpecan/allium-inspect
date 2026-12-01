@@ -84,8 +84,8 @@ pub enum IngestError {
     /// search that recurses makes this an ordinary layout rather than a
     /// contrived one, so it is refused before anything is read.
     #[error(
-        "{} and {} are both module `{name}`: Allium names a module by its file \
-         name, so `use` cannot tell them apart.\n\
+        "{} and {} are both module `{name}`: allium-inspect names a module by \
+         its file stem, so the two would be merged into one.\n\
          Rename one, or point at a narrower directory.",
         first.display(),
         second.display()
@@ -262,18 +262,23 @@ pub fn ingest<R: AlliumRunner, S: SourceReader>(
     Ok(into)
 }
 
-/// `paths` with exact repeats dropped, or the first two that are one module.
+/// `paths` with repeats dropped, or the first two that are one module.
 ///
-/// The same path twice is one file named twice, not a clash with itself, and is
-/// read once. Two different paths with one stem are refused: see
+/// The same file twice is one file named twice, not a clash with itself, and is
+/// read once — whether or not it is spelled the same: `./specs/a.allium` and
+/// `specs/a.allium` are one file, and so is a path through a link. Files are
+/// compared canonicalised, falling back to the spelling for a path that does
+/// not resolve (one held in memory, or one that is not there and will be
+/// reported when read). Two different files with one stem are refused: see
 /// [`IngestError::SameModule`]. Checked before the CLI is asked anything.
 fn distinct(paths: &[PathBuf]) -> Result<Vec<&PathBuf>, IngestError> {
+    let real = |path: &PathBuf| path.canonicalize().unwrap_or_else(|_| path.clone());
     let mut named: std::collections::BTreeMap<String, &PathBuf> = std::collections::BTreeMap::new();
     let mut kept = Vec::with_capacity(paths.len());
     for path in paths {
         let name = module_name(path);
         match named.get(&name) {
-            Some(first) if *first == path => {}
+            Some(first) if *first == path || real(first) == real(path) => {}
             Some(first) => {
                 return Err(IngestError::SameModule {
                     name,
@@ -358,6 +363,24 @@ mod tests {
         let graph = ingest(&minimal_runner(path), &reader, &paths).expect("ingests").graph;
         assert_eq!(graph.modules.len(), 1, "{:?}", graph.modules);
         assert_eq!(graph.nodes.len(), 1, "{:?}", graph.nodes);
+    }
+
+    /// One file under two spellings is one file, not two modules named alike.
+    /// `Path` equality keeps a leading `.` and does not resolve `..`, so
+    /// comparing spellings would tell somebody to rename a file with no twin.
+    #[test]
+    fn one_file_under_two_spellings_is_not_a_collision() {
+        let dir = std::env::temp_dir()
+            .join(format!("inspect-model-distinct-{}", std::process::id()))
+            .join("specs");
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let file = dir.join("shop.allium");
+        std::fs::write(&file, "").expect("a spec");
+        let other = dir.join("..").join("specs").join("shop.allium");
+        assert_ne!(file, other, "the two spellings must differ as paths");
+        let result = distinct(&[file.clone(), other]).map(|kept| kept.len());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap_or(&dir));
+        assert_eq!(result.ok(), Some(1));
     }
 
     #[test]

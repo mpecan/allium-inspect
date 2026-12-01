@@ -65,6 +65,12 @@ pub fn discover(paths: &[PathBuf]) -> Found {
     for list in [&mut found.specs, &mut found.journeys, &mut found.directories] {
         list.sort();
         list.dedup();
+        // One file reached by two spellings — `./specs/a.allium` beside
+        // `specs/a.allium`, or through a link — is one file, kept under the
+        // spelling that sorts first. Path equality keeps a leading `.` and
+        // does not resolve `..`, so the exact-repeat pass above misses these.
+        let mut real = BTreeSet::new();
+        list.retain(|path| real.insert(path.canonicalize().unwrap_or_else(|_| path.clone())));
     }
     found
 }
@@ -82,8 +88,12 @@ fn collect(path: &Path, into: &mut Found, seen: &mut BTreeSet<PathBuf>, depth: u
         }
         let Ok(entries) = std::fs::read_dir(path) else { return };
         into.directories.push(path.to_owned());
-        for entry in entries.flatten() {
-            let candidate = entry.path();
+        // Sorted before descending, not only at the end: when two routes
+        // reach one directory, the first route read is the spelling kept, and
+        // an unsorted read would make that a property of the filesystem.
+        let mut candidates: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+        candidates.sort();
+        for candidate in candidates {
             if candidate.is_dir() && skipped(&candidate) {
                 continue;
             }
@@ -202,7 +212,9 @@ mod tests {
     fn a_tree_deeper_than_the_cap_stops() {
         let tree = Tree::of(&["shallow.allium"]);
         let mut deep = tree.path();
-        for level in 0..(DEEPEST + 2) {
+        // Exactly DEEPEST levels: the first directory the cap refuses, so a
+        // cap that let one more level through would find `buried.allium`.
+        for level in 0..DEEPEST {
             deep = deep.join(format!("l{level}"));
         }
         fs::create_dir_all(&deep).expect("a deep tree");
@@ -249,6 +261,34 @@ mod tests {
         let tree = Tree::of(&["a.allium"]);
         let file = tree.join("a.allium");
         assert_eq!(discover(&[file.clone(), file.clone()]).specs, [file]);
+    }
+
+    /// One file under two spellings is one file. `Path` equality keeps a
+    /// `..` (and a leading `.`), so without this `specs/x.allium` beside
+    /// `./specs/x.allium` would be two modules named alike, and refused.
+    #[test]
+    fn one_file_under_two_spellings_is_read_once() {
+        let tree = Tree::of(&["x/a.allium", "x/b.journey"]);
+        let found = discover(&[
+            tree.join("x/a.allium"),
+            tree.join("x/../x/a.allium"),
+            tree.path(),
+            tree.join("x/../x/b.journey"),
+        ]);
+        assert_eq!(found.specs.len(), 1, "{:?}", found.specs);
+        assert_eq!(found.journeys.len(), 1, "{:?}", found.journeys);
+    }
+
+    /// When a link and its target both lead to one directory, which spelling
+    /// is kept is decided by name, not by the order the filesystem lists
+    /// entries in: `current` sorts before `v2`, so `current/` is the route
+    /// read, on every machine.
+    #[cfg(unix)]
+    #[test]
+    fn the_spelling_kept_for_a_linked_directory_does_not_depend_on_the_filesystem() {
+        let tree = Tree::of(&["v2/shop.allium"]);
+        std::os::unix::fs::symlink("v2", tree.join("current")).expect("symlink");
+        assert_eq!(discover(&[tree.path()]).specs, [tree.join("current/shop.allium")]);
     }
 
     #[test]

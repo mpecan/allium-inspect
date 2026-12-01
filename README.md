@@ -16,8 +16,9 @@ without a restart. Unlike `allium check`, the search does not descend into
 `target/`, `node_modules/` or a dot-directory — those hold copies, not the
 specs — unless that directory is the path given, and it stops at a link back to
 one of its own parents. Two specs with the same file name in one set are
-refused, naming both: Allium names a module by its file, so `use` could not tell
-them apart.
+refused, naming both: allium-inspect names a module by its file stem, so the two
+would be merged into one. `allium check` accepts that layout; this tool does not
+yet.
 
 ![The five views, the journey report and the source strip](docs/media/demo.gif)
 
