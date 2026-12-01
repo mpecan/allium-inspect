@@ -533,7 +533,7 @@ impl Walker<'_> {
                 detail: Some("that is not a length of time".to_owned()),
             };
         };
-        self.world.now = self.world.now.saturating_add(*by);
+        self.world.now = self.world.now.saturating_add(by.millis);
         self.forget();
         self.moved = true;
 

@@ -16,7 +16,11 @@
 
 use inspect_model::{NodeKind, SpecGraph};
 
-use crate::{value::Value, world::World};
+use crate::{
+    calendar::{Duration, Unread},
+    value::Value,
+    world::World,
+};
 
 /// A world with every module's configuration defaults in force.
 #[must_use]
@@ -197,11 +201,11 @@ pub fn literal(text: &str) -> Option<Value> {
         return Some(Value::Int(whole));
     }
 
-    if let Some((amount, unit)) = cleaned.split_once('.') {
-        if let (Ok(amount), Some(millis)) =
-            (amount.parse::<i64>(), inspect_model::units::millis(unit))
-        {
-            return amount.checked_mul(millis).map(Value::Duration);
+    if cleaned.contains('.') {
+        match Duration::parse(&cleaned) {
+            Ok(length) => return Some(Value::Duration(length)),
+            Err(Unread::TooLong) => return None,
+            Err(_) => {}
         }
         // `1.5` is a decimal, not a duration with a unit called `5`.
         if let Ok(decimal) = cleaned.parse::<f64>() {
@@ -266,10 +270,10 @@ mod tests {
 
     #[test]
     fn a_duration_default_keeps_its_kind() {
-        assert_eq!(literal("21.days"), Some(Value::Duration(21 * 86_400_000)));
-        assert_eq!(literal("24.hours"), Some(Value::Duration(86_400_000)));
-        assert_eq!(literal("200.seconds"), Some(Value::Duration(200_000)));
-        assert_eq!(literal("1.day"), Some(Value::Duration(86_400_000)));
+        assert_eq!(literal("21.days"), Some(Value::Duration(Duration::of_millis(21 * 86_400_000))));
+        assert_eq!(literal("24.hours"), Some(Value::Duration(Duration::of_millis(86_400_000))));
+        assert_eq!(literal("200.seconds"), Some(Value::Duration(Duration::of_millis(200_000))));
+        assert_eq!(literal("1.day"), Some(Value::Duration(Duration::of_millis(86_400_000))));
     }
 
     #[test]
@@ -277,12 +281,12 @@ mod tests {
         // The whole set, because a unit that is silently unrecognised does not
         // fail — it leaves the parameter unset, and every rule that reads it
         // comes back undecided for a reason nobody can see.
-        assert_eq!(literal("500.milliseconds"), Some(Value::Duration(500)));
-        assert_eq!(literal("500.ms"), Some(Value::Duration(500)));
-        assert_eq!(literal("30.minutes"), Some(Value::Duration(1_800_000)));
-        assert_eq!(literal("30.min"), Some(Value::Duration(1_800_000)));
-        assert_eq!(literal("2.weeks"), Some(Value::Duration(1_209_600_000)));
-        assert_eq!(literal("1.week"), Some(Value::Duration(604_800_000)));
+        assert_eq!(literal("500.milliseconds"), Some(Value::Duration(Duration::of_millis(500))));
+        assert_eq!(literal("500.ms"), Some(Value::Duration(Duration::of_millis(500))));
+        assert_eq!(literal("30.minutes"), Some(Value::Duration(Duration::of_millis(1_800_000))));
+        assert_eq!(literal("30.min"), Some(Value::Duration(Duration::of_millis(1_800_000))));
+        assert_eq!(literal("2.weeks"), Some(Value::Duration(Duration::of_millis(1_209_600_000))));
+        assert_eq!(literal("1.week"), Some(Value::Duration(Duration::of_millis(604_800_000))));
     }
 
     #[test]
@@ -325,7 +329,10 @@ mod tests {
 
         let world = seed(&spec);
         assert_eq!(world.config("lending", "loan_limit"), Value::Int(5));
-        assert_eq!(world.config("lending", "loan_period"), Value::Duration(21 * 86_400_000));
+        assert_eq!(
+            world.config("lending", "loan_period"),
+            Value::Duration(Duration::of_millis(21 * 86_400_000))
+        );
         assert_eq!(world.config("catalogue", "max_copies"), Value::Int(20));
     }
 
@@ -388,7 +395,10 @@ mod tests {
         );
         assert_eq!(
             world.config("m", "waits"),
-            Value::Set(vec![Value::Duration(86_400_000), Value::Duration(7_200_000)])
+            Value::Set(vec![
+                Value::Duration(Duration::of_millis(86_400_000)),
+                Value::Duration(Duration::of_millis(7_200_000))
+            ])
         );
     }
 

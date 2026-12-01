@@ -157,7 +157,10 @@ mod tests {
         let mut env = Env::new(&world, "m", "");
         env.bindings.insert("stopped".to_owned(), Value::Null);
         env.bindings.insert("started".to_owned(), Value::Timestamp(0));
-        env.bindings.insert("ttl".to_owned(), Value::Duration(3_600_000));
+        env.bindings.insert(
+            "ttl".to_owned(),
+            Value::Duration(crate::calendar::Duration::of_millis(3_600_000)),
+        );
         env.bindings.insert("vague".to_owned(), Value::Unknown);
         env.bindings.insert("stamp".to_owned(), Value::Timestamp(0));
         let evaluated = trigger(condition, &env);

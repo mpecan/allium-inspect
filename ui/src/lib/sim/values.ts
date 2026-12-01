@@ -8,7 +8,12 @@
 //
 // Durations are shown in the units the spec wrote them in wherever that is
 // recoverable, because `1814400000` is not a number anyone reads as three weeks.
+// A duration is calendar months and fixed time, kept apart, because a month is
+// not a number of days; a timestamp is shown with the date it falls on, on the
+// calendar the simulator uses (1970-01-01 is `t+0`, UTC), because which month
+// a `+ 1.month` landed in is the whole question.
 
+import type { Duration } from "../api/Duration";
 import type { Instance } from "../api/Instance";
 import type { Value } from "../api/Value";
 
@@ -37,9 +42,9 @@ export function render(value: Value): Rendered {
     case "enum":
       return { text: value.value, unknown: false };
     case "duration":
-      return { text: duration(value.value), unknown: false };
+      return { text: length(value.value), unknown: false };
     case "timestamp":
-      return { text: `t+${duration(value.value)}`, unknown: false };
+      return { text: `t+${duration(value.value)}${dated(value.value)}`, unknown: false };
     case "ref":
       return { text: value.value, unknown: false };
     case "set":
@@ -53,6 +58,22 @@ export function render(value: Value): Rendered {
         unknown: value.value.some((item) => render(item).unknown),
       };
   }
+}
+
+/** Calendar months and fixed time: `13 months`, `1 year`, `1 month + 1 day`. */
+export function length({ months, millis }: Duration): string {
+  if (months === 0) {
+    return duration(millis);
+  }
+  const [count, unit] = months % 12 === 0 ? [months / 12, "year"] : [months, "month"];
+  const calendar = `${count} ${unit}${Math.abs(count) === 1 ? "" : "s"}`;
+  return millis === 0 ? calendar : `${calendar} + ${duration(millis)}`;
+}
+
+/** ` (YYYY-MM-DD)`: the date `millis` falls on, or nothing past the calendar's end. */
+function dated(millis: number): string {
+  const at = new Date(millis);
+  return Number.isNaN(at.getTime()) ? "" : ` (${at.toISOString().slice(0, 10)})`;
 }
 
 /** Milliseconds in the largest unit that divides them exactly. */
@@ -111,6 +132,11 @@ export function parse(text: string, states: string[] = []): Value {
     return { kind: "float", value: Number(trimmed) };
   }
 
+  const calendar = /^(-?\d+)\.(month|year)s?$/.exec(trimmed);
+  if (calendar) {
+    const months = Number(calendar[1]) * (calendar[2] === "year" ? 12 : 1);
+    return { kind: "duration", value: { months, millis: 0 } };
+  }
   const spelled = /^(-?\d+)\.(millisecond|second|minute|hour|day|week)s?$/.exec(trimmed);
   if (spelled) {
     const sizes: Record<string, number> = {
@@ -121,7 +147,8 @@ export function parse(text: string, states: string[] = []): Value {
       day: 86_400_000,
       week: 604_800_000,
     };
-    return { kind: "duration", value: Number(spelled[1]) * (sizes[spelled[2] ?? ""] ?? 1) };
+    const millis = Number(spelled[1]) * (sizes[spelled[2] ?? ""] ?? 1);
+    return { kind: "duration", value: { months: 0, millis } };
   }
 
   return { kind: "str", value: trimmed.replace(/^"|"$/g, "") };

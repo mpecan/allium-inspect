@@ -18,6 +18,7 @@
 
 pub mod apply;
 mod binding;
+pub mod calendar;
 pub mod creation;
 mod due;
 pub mod eval;
@@ -34,6 +35,7 @@ pub mod value;
 pub mod world;
 
 pub use apply::{Against, Application, Applied, Effect};
+pub use calendar::Duration;
 pub use creation::reactions;
 pub use eval::{Env, Evaluation, Unresolved, eval};
 pub use seed::seed;

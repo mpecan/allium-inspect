@@ -250,7 +250,10 @@ mod tests {
         assert!(admits(&parameter("Decimal"), &Value::Int(2)).is_ok());
         assert!(admits(&parameter("Decimal"), &Value::Float(0.5)).is_ok());
         assert!(admits(&parameter("String"), &Value::Str("x".to_owned())).is_ok());
-        assert!(admits(&parameter("Duration"), &Value::Duration(1)).is_ok());
+        assert!(
+            admits(&parameter("Duration"), &Value::Duration(inspect_sim::Duration::of_millis(1)))
+                .is_ok()
+        );
         assert!(admits(&parameter("Timestamp"), &Value::Timestamp(1)).is_ok());
         assert!(admits(&parameter("Boolean"), &Value::Unknown).is_ok());
         assert!(admits(&parameter("Integer?"), &Value::Null).is_ok());
@@ -267,7 +270,7 @@ mod tests {
             ("Decimal", Value::Str("1".to_owned())),
             ("String", Value::Int(1)),
             ("Duration", Value::Int(1)),
-            ("Timestamp", Value::Duration(1)),
+            ("Timestamp", Value::Duration(inspect_sim::Duration::of_millis(1))),
             ("Integer", Value::Null),
         ] {
             let refused = admits(&parameter(type_expr), &value).unwrap_err();

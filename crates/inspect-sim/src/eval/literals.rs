@@ -16,7 +16,11 @@
 use allium_parser::ast::Expr;
 
 use super::Evaluation;
-use crate::{eval::Env, value::Value};
+use crate::{
+    calendar::{Duration, Unread},
+    eval::Env,
+    value::Value,
+};
 
 /// `20`, `2_000_000_000`, `1.5`.
 #[must_use]
@@ -42,26 +46,19 @@ pub fn number(written: &str, at: &Expr, env: &Env<'_>) -> Evaluation {
 /// quietly answered.
 #[must_use]
 pub fn duration(raw: &str, at: &Expr, env: &Env<'_>) -> Evaluation {
-    let Some((amount, unit)) = raw.split_once('.') else {
-        return Evaluation::unknown(format!("`{raw}` is not a duration"), at, env.source);
-    };
-    let Ok(amount) = amount.replace('_', "").parse::<i64>() else {
-        return Evaluation::unknown(format!("`{raw}` has no amount"), at, env.source);
-    };
-    let Some(millis) = inspect_model::units::millis(unit) else {
-        if inspect_model::units::is_calendar(unit) {
-            return Evaluation::unknown(format!("`{raw}` {CALENDAR}"), at, env.source);
-        }
-        return Evaluation::unknown(
-            format!("`{unit}` is not a unit of time this evaluator knows"),
-            at,
-            env.source,
-        );
-    };
-    match amount.checked_mul(millis) {
-        Some(total) => Evaluation::known(Value::Duration(total)),
-        None => Evaluation::unknown(format!("`{raw}` is too long to measure"), at, env.source),
+    if let Some((_, unit)) = raw.split_once('.')
+        && inspect_model::units::is_calendar(unit)
+    {
+        return Evaluation::unknown(format!("`{raw}` {CALENDAR}"), at, env.source);
     }
+    let reason = match Duration::parse(raw) {
+        Ok(length) => return Evaluation::known(Value::Duration(length)),
+        Err(Unread::NotADuration) => format!("`{raw}` is not a duration"),
+        Err(Unread::NoAmount) => format!("`{raw}` has no amount"),
+        Err(Unread::Unit(unit)) => format!("`{unit}` is not a unit of time this evaluator knows"),
+        Err(Unread::TooLong) => format!("`{raw}` is too long to measure"),
+    };
+    Evaluation::unknown(reason, at, env.source)
 }
 
 /// Why a duration in calendar units is undecided, said of something already
@@ -201,7 +198,7 @@ mod tests {
         for (written, millis) in table {
             assert_eq!(
                 evaluate("DurationLiteral", written).value,
-                Value::Duration(millis),
+                Value::Duration(Duration::of_millis(millis)),
                 "{written}"
             );
         }
@@ -209,7 +206,10 @@ mod tests {
 
     #[test]
     fn a_singular_unit_reads_the_same_as_a_plural() {
-        assert_eq!(evaluate("DurationLiteral", "1.day").value, Value::Duration(86_400_000));
+        assert_eq!(
+            evaluate("DurationLiteral", "1.day").value,
+            Value::Duration(Duration::of_millis(86_400_000))
+        );
     }
 
     #[test]
@@ -232,7 +232,10 @@ mod tests {
     /// config default's copy of the table had the guard and this one did not.
     #[test]
     fn milliseconds_are_a_unit_in_a_rule_too() {
-        assert_eq!(evaluate("DurationLiteral", "250.ms").value, Value::Duration(250));
+        assert_eq!(
+            evaluate("DurationLiteral", "250.ms").value,
+            Value::Duration(Duration::of_millis(250))
+        );
     }
 
     /// A calendar unit is not unrecognised; it is unmeasured, and says so.

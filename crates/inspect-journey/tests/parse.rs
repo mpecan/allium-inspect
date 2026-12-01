@@ -114,7 +114,7 @@ fn the_clock_advances_by_a_duration_and_keeps_the_words() {
     let Clause::After { duration, text, .. } = &journeys[1].steps[1].clauses[0] else {
         panic!("expected the clock to move");
     };
-    assert_eq!(*duration, Value::Duration(21 * 86_400_000));
+    assert_eq!(*duration, Value::Duration(inspect_sim::Duration::of_millis(21 * 86_400_000)));
     assert_eq!(text, "21.days");
 }
 
@@ -588,7 +588,7 @@ fn a_written_literal_is_still_a_literal() {
     for (written, expected) in [
         ("\"Ada\"", Value::Str("Ada".to_owned())),
         ("5", Value::Int(5)),
-        ("21.days", Value::Duration(21 * 86_400_000)),
+        ("21.days", Value::Duration(inspect_sim::Duration::of_millis(21 * 86_400_000))),
         ("true", Value::Bool(true)),
         ("null", Value::Null),
     ] {

@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{eval::Unresolved, truth::Truth};
+use crate::{calendar::Duration, eval::Unresolved, truth::Truth};
 
 /// The identity of one entity instance in a world.
 ///
@@ -73,12 +73,13 @@ pub enum Value {
     Str(String),
     /// A member of an enumeration, or a state of a status field.
     Enum(String),
-    /// Milliseconds. A duration is not an integer: `21.days` and `21` are
-    /// different things and comparing them is a spec error worth surfacing.
-    Duration(#[ts(type = "number")] i64),
-    /// Milliseconds since an arbitrary origin. The simulator's clock has no
-    /// calendar — `now` is a number the user advances, and nothing here needs
-    /// to know what year it is.
+    /// Calendar months and fixed time, kept apart: see [`Duration`]. A
+    /// duration is not an integer: `21.days` and `21` are different things
+    /// and comparing them is a spec error worth surfacing.
+    Duration(Duration),
+    /// Milliseconds since 1970-01-01T00:00Z, on the calendar the `calendar`
+    /// module describes. `now` is a number the user advances from `0`, never
+    /// a reading of the system clock.
     Timestamp(#[ts(type = "number")] i64),
     /// A reference to another instance.
     Ref(EntityId),
@@ -142,7 +143,7 @@ impl Value {
             Value::Float(value) => value.to_string(),
             Value::Str(value) => format!("\"{value}\""),
             Value::Enum(value) => value.clone(),
-            Value::Duration(millis) => render_duration(*millis),
+            Value::Duration(length) => length.render(),
             Value::Timestamp(millis) => format!("t+{millis}"),
             Value::Ref(id) => id.as_str().to_owned(),
             Value::Set(items) => {
@@ -275,8 +276,8 @@ impl Value {
         use std::cmp::Ordering;
         match (self, other) {
             (Value::Int(left), Value::Int(right)) => Some(left.cmp(right)),
-            (Value::Duration(left), Value::Duration(right))
-            | (Value::Timestamp(left), Value::Timestamp(right)) => Some(left.cmp(right)),
+            (Value::Duration(left), Value::Duration(right)) => Some(left.millis.cmp(&right.millis)),
+            (Value::Timestamp(left), Value::Timestamp(right)) => Some(left.cmp(right)),
             (Value::Float(left), Value::Float(right)) => {
                 if close(*left, *right) {
                     Some(Ordering::Equal)
@@ -308,27 +309,6 @@ impl Value {
             _ => None,
         }
     }
-}
-
-/// A duration in the largest unit that divides it exactly.
-fn render_duration(millis: i64) -> String {
-    const UNITS: [(i64, &str); 6] = [
-        (604_800_000, "weeks"),
-        (86_400_000, "days"),
-        (3_600_000, "hours"),
-        (60_000, "minutes"),
-        (1_000, "seconds"),
-        (1, "milliseconds"),
-    ];
-    for (size, name) in UNITS {
-        if millis != 0 && millis % size == 0 {
-            let count = millis / size;
-            // `1.day` rather than `1.days`, because that is how a spec writes it.
-            let unit = if count == 1 { name.trim_end_matches('s') } else { name };
-            return format!("{count}.{unit}");
-        }
-    }
-    format!("{millis}.milliseconds")
 }
 
 /// How many members of `items` are settled and definitely distinct from each
@@ -498,17 +478,17 @@ mod tests {
 
     #[test]
     fn a_duration_renders_in_the_largest_unit_that_divides_it() {
-        assert_eq!(Value::Duration(2 * 3_600_000).render(), "2.hours");
-        assert_eq!(Value::Duration(30 * 86_400_000).render(), "30.days");
-        assert_eq!(Value::Duration(1_500).render(), "1500.milliseconds");
-        assert_eq!(Value::Duration(0).render(), "0.milliseconds");
+        assert_eq!(Value::Duration(Duration::of_millis(2 * 3_600_000)).render(), "2.hours");
+        assert_eq!(Value::Duration(Duration::of_millis(30 * 86_400_000)).render(), "30.days");
+        assert_eq!(Value::Duration(Duration::of_millis(1_500)).render(), "1500.milliseconds");
+        assert_eq!(Value::Duration(Duration::of_millis(0)).render(), "0.milliseconds");
     }
 
     #[test]
     fn one_of_something_is_singular() {
         // `1.days` is not how a spec writes it.
-        assert_eq!(Value::Duration(86_400_000).render(), "1.day");
-        assert_eq!(Value::Duration(604_800_000).render(), "1.week");
+        assert_eq!(Value::Duration(Duration::of_millis(86_400_000)).render(), "1.day");
+        assert_eq!(Value::Duration(Duration::of_millis(604_800_000)).render(), "1.week");
     }
 
     #[test]
@@ -517,8 +497,8 @@ mod tests {
         // picks the larger unit and is honest about it in its doc rather than
         // guessing which one somebody typed — anywhere the spelling matters, the
         // text is kept beside the value.
-        assert_eq!(Value::Duration(21 * 86_400_000).render(), "3.weeks");
-        assert_eq!(Value::Duration(24 * 3_600_000).render(), "1.day");
+        assert_eq!(Value::Duration(Duration::of_millis(21 * 86_400_000)).render(), "3.weeks");
+        assert_eq!(Value::Duration(Duration::of_millis(24 * 3_600_000)).render(), "1.day");
     }
 
     #[test]
@@ -567,7 +547,7 @@ mod tests {
             Truth::False
         );
         assert_eq!(Value::Int(1).equals(&Value::Bool(true)), Truth::False);
-        assert_eq!(Value::Duration(1).equals(&Value::Int(1)), Truth::False);
+        assert_eq!(Value::Duration(Duration::of_millis(1)).equals(&Value::Int(1)), Truth::False);
     }
 
     #[test]
@@ -677,7 +657,11 @@ mod tests {
     fn ordering_works_within_a_kind() {
         use std::cmp::Ordering;
         assert_eq!(Value::Int(1).compare(&Value::Int(2)), Some(Ordering::Less));
-        assert_eq!(Value::Duration(5).compare(&Value::Duration(5)), Some(Ordering::Equal));
+        assert_eq!(
+            Value::Duration(Duration::of_millis(5))
+                .compare(&Value::Duration(Duration::of_millis(5))),
+            Some(Ordering::Equal)
+        );
         assert_eq!(Value::Timestamp(9).compare(&Value::Timestamp(2)), Some(Ordering::Greater));
         assert_eq!(
             Value::Str("a".to_owned()).compare(&Value::Str("b".to_owned())),
@@ -689,8 +673,11 @@ mod tests {
     fn ordering_across_incomparable_kinds_has_no_answer() {
         // Not "false": the question has no answer, and the caller reports it as
         // undecided rather than as a definite no.
-        assert_eq!(Value::Str("a".to_owned()).compare(&Value::Duration(1)), None);
-        assert_eq!(Value::Duration(1).compare(&Value::Timestamp(1)), None);
+        assert_eq!(
+            Value::Str("a".to_owned()).compare(&Value::Duration(Duration::of_millis(1))),
+            None
+        );
+        assert_eq!(Value::Duration(Duration::of_millis(1)).compare(&Value::Timestamp(1)), None);
         assert_eq!(Value::Unknown.compare(&Value::Int(1)), None);
         assert_eq!(Value::Null.compare(&Value::Int(1)), None);
     }
@@ -730,7 +717,7 @@ mod tests {
         // that makes a reader distrust everything else on the panel.
         assert_eq!(Value::Unknown.described(), "an unknown");
         assert_eq!(Value::Int(0).described(), "an integer");
-        assert_eq!(Value::Duration(0).described(), "a duration");
+        assert_eq!(Value::Duration(Duration::of_millis(0)).described(), "a duration");
         assert_eq!(Value::Str(String::new()).described(), "a string");
         assert_eq!(Value::Enum(String::new()).described(), "a state");
         assert_eq!(Value::Ref(EntityId::new("E", 1)).described(), "a reference");
@@ -745,7 +732,7 @@ mod tests {
             Value::Float(0.0),
             Value::Str(String::new()),
             Value::Enum(String::new()),
-            Value::Duration(0),
+            Value::Duration(Duration::of_millis(0)),
             Value::Timestamp(0),
             Value::Ref(EntityId::new("E", 1)),
             Value::Set(Vec::new()),
@@ -841,7 +828,7 @@ mod tests {
             Value::Int(-3),
             Value::Str("hello".to_owned()),
             Value::Enum("visible".to_owned()),
-            Value::Duration(1000),
+            Value::Duration(Duration::of_millis(1000)),
             Value::Timestamp(42),
             Value::Ref(EntityId::new("Message", 2)),
             Value::Set(vec![Value::Int(1)]),

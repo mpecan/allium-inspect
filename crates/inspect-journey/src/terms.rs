@@ -107,7 +107,7 @@ fn clock(text: &str, line: usize) -> Result<Option<Term>, ParseError> {
         _ => return fail(line, format!("expected `now`, `now + …` or `now - …`, found `{text}`")),
     };
 
-    let Some(Value::Duration(millis)) = seed::literal(amount) else {
+    let Some(Value::Duration(inspect_sim::Duration { millis, .. })) = seed::literal(amount) else {
         return fail(
             line,
             format!("`{amount}` is not a duration — expected something like `1.day`"),

@@ -41,7 +41,7 @@ use super::{
     ast::{bare_name, span_of, truth_value},
     eval,
 };
-use crate::{truth::Truth, value::Value};
+use crate::{calendar::Duration, truth::Truth, value::Value};
 
 /// `left <op> right`.
 ///
@@ -206,14 +206,15 @@ pub fn arithmetic(
     let computed = match (&left.value, operator, &right.value) {
         // A timestamp plus a duration is a timestamp; the units are the point.
         (Value::Timestamp(at), BinaryOp::Add, Value::Duration(by)) => {
-            at.checked_add(*by).map(Value::Timestamp).ok_or(Fault::Overflow)
+            at.checked_add(by.millis).map(Value::Timestamp).ok_or(Fault::Overflow)
         }
         (Value::Timestamp(at), BinaryOp::Sub, Value::Duration(by)) => {
-            at.checked_sub(*by).map(Value::Timestamp).ok_or(Fault::Overflow)
+            at.checked_sub(by.millis).map(Value::Timestamp).ok_or(Fault::Overflow)
         }
-        (Value::Timestamp(later), BinaryOp::Sub, Value::Timestamp(earlier)) => {
-            later.checked_sub(*earlier).map(Value::Duration).ok_or(Fault::Overflow)
-        }
+        (Value::Timestamp(later), BinaryOp::Sub, Value::Timestamp(earlier)) => later
+            .checked_sub(*earlier)
+            .map(|millis| Value::Duration(Duration::of_millis(millis)))
+            .ok_or(Fault::Overflow),
         (Value::Duration(left), BinaryOp::Add, Value::Duration(right)) => {
             left.checked_add(*right).map(Value::Duration).ok_or(Fault::Overflow)
         }
