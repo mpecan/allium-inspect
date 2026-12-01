@@ -45,7 +45,8 @@
     type ModuleState,
   } from "./lib/detail";
   import type { Span } from "./lib/api/Span";
-  import { standing, wantsLoad, type Trouble } from "./lib/reload";
+  import { move, standing, type Trouble } from "./lib/reload";
+  import { stillAsked, type AskedSpan } from "./lib/panels/source";
   import {
     fieldLinks,
     positionOf,
@@ -88,10 +89,9 @@
   let sourceOpen = $state(false);
   /**
    * A span the reader asked to see in place of the declaration — an
-   * obligation's expression — and the selection it was asked under. A new
-   * selection shows its own declaration again.
+   * obligation's expression. See `stillAsked` for when it stops applying.
    */
-  let spanAsked = $state.raw<{ for: string | null; module: string; span: Span } | null>(null);
+  let spanAsked = $state.raw<AskedSpan | null>(null);
   // The construct the reader double-clicked, shown on its own. Null is the
   // ordinary state: the canvas behind it never moves.
   let focused = $state<string | null>(null);
@@ -184,12 +184,21 @@
         trouble = state.trouble;
         const wanted = reloadWanted;
         reloadWanted = false;
-        if (wantsLoad(state, graph?.digest ?? null, health, wanted)) {
+        const next = move(state, graph?.digest ?? null, health, wanted);
+        if (next.load) {
           await load(state.revision, controller.signal);
-        } else if (wanted) {
+        }
+        if (next.refresh) {
+          // The spec on screen is still the spec: keep it, and every detail
+          // and source read from it. Only the journeys may have changed.
+          shown = state.revision;
+          void loadJourneys(controller.signal);
+        }
+        if (next.retry) {
           // Refused, and yet the server is at the version on screen: it was
           // re-read and came back to the same text. Ask again.
           retries += 1;
+          moduleRetries += 1;
         }
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -357,7 +366,7 @@
   );
   /** What the source strip shows: an asked-for span, or the declaration. */
   const strip = $derived.by(() => {
-    const wanted = spanAsked !== null && spanAsked.for === selectedId ? spanAsked : null;
+    const wanted = stillAsked(spanAsked, selectedId, graph?.digest ?? null);
     const module = wanted?.module ?? selected?.module ?? null;
     return {
       module,
@@ -369,7 +378,7 @@
 
   /** Show `span` of `module` in the source strip, for the current selection. */
   function showSpan(module: string, span: Span) {
-    spanAsked = { for: selectedId, module, span };
+    spanAsked = { for: selectedId, digest: graph?.digest ?? null, module, span };
   }
   const selectedPosition = $derived(
     selected && selectedSource ? positionOf(selectedSource, selected.span) : null,
@@ -392,11 +401,10 @@
     void client
       .source(module, digest)
       .then((loaded) => {
+        // The server answers 200 only at the digest asked for (a 409
+        // otherwise, caught below), so the outline on screen moving is the
+        // one thing left to check.
         if (graph?.digest !== digest) {
-          return;
-        }
-        if (loaded.digest !== digest) {
-          wake();
           return;
         }
         sources = new Map(sources).set(module, loaded);

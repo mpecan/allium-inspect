@@ -52,8 +52,23 @@ export function standing(known: number | null, health: Health): Standing {
   };
 }
 
+/** What a poll does with what `/api/health` said. */
+export interface Move {
+  /** Fetch the outline: the server holds another version of the spec. */
+  load: boolean;
+  /**
+   * The revision moved and the spec did not — a save that failed to parse, or
+   * an edited journey. The outline on screen is kept, with every cached
+   * detail and source read from it; the journeys are asked again, since their
+   * files are not covered by the digest.
+   */
+  refresh: boolean;
+  /** A refused answer, with the server at the version on screen: ask again. */
+  retry: boolean;
+}
+
 /**
- * Whether the poll should fetch the outline again.
+ * What the poll should do.
  *
  * The poll is the only caller of `load`, so two outlines can never arrive out
  * of order. A detail or source answer refused as belonging to another version
@@ -61,13 +76,21 @@ export function standing(known: number | null, health: Health): Standing {
  * poll, which loads only if the server's digest really differs from the one on
  * screen. `shown` is the outline's digest, or null before the first one.
  */
-export function wantsLoad(
+export function move(
   standing: Standing,
   shown: string | null,
   health: Health,
   wanted: boolean,
-): boolean {
-  return shown === null || standing.stale || (wanted && health.digest !== shown);
+): Move {
+  if (shown === null) {
+    return { load: true, refresh: false, retry: false };
+  }
+  const elsewhere = health.digest !== shown;
+  return {
+    load: (standing.stale || wanted) && elsewhere,
+    refresh: standing.stale && !elsewhere,
+    retry: wanted && !elsewhere,
+  };
 }
 
 /**
