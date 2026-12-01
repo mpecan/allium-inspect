@@ -15,7 +15,7 @@
   import type { Instance } from "../api/Instance";
   import type { World } from "../api/World";
   import { whyUndecided } from "./unsettled";
-  import { duration, edited, parse, render } from "./values";
+  import { edited, parse, render } from "./values";
 
   interface Props {
     world: World;
@@ -94,7 +94,7 @@
 <aside class="world" aria-label="The simulated world">
   <section class="clock">
     <h3>Now</h3>
-    <p class="value">t+{duration(world.now)}</p>
+    <p class="value">{render({ kind: "timestamp", value: world.now }).text}</p>
     <div class="advance">
       {#each [["1 hour", 3_600_000], ["1 day", 86_400_000], ["1 week", 604_800_000]] as [label, by] (label)}
         <button type="button" onclick={() => advanceClock(by as number)}>+{label}</button>
