@@ -67,7 +67,11 @@ export function length({ months, millis }: Duration): string {
   }
   const [count, unit] = months % 12 === 0 ? [months / 12, "year"] : [months, "month"];
   const calendar = `${count} ${unit}${Math.abs(count) === 1 ? "" : "s"}`;
-  return millis === 0 ? calendar : `${calendar} + ${duration(millis)}`;
+  if (millis === 0) {
+    return calendar;
+  }
+  // `13 months - 1 day`, rather than `+ -1 day`, which nobody writes.
+  return millis < 0 ? `${calendar} - ${duration(-millis)}` : `${calendar} + ${duration(millis)}`;
 }
 
 /** ` (YYYY-MM-DD)`: the date `millis` falls on, or nothing past the calendar's end. */

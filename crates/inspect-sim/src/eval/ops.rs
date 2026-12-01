@@ -90,25 +90,27 @@ pub fn compare(
     let mut unresolved = left.unresolved;
     unresolved.extend(right.unresolved);
 
+    // `now - closed_at >= config.keep` is `closed_at + config.keep <= now`:
+    // the difference is counted from a date, so it is weighed on the
+    // calendar, exactly, and the two spellings fall on the same day.
+    let anchored = on_the_calendar(left_node, &right.value, env)
+        .or_else(|| on_the_calendar(right_node, &left.value, env).map(std::cmp::Ordering::reverse));
+
     // Two lengths no date anchors are decided at 30 days to a month, and the
     // comparison says so: see `calendar::order`.
     let mut relied = false;
-    let truth = match operator {
-        ComparisonOp::Eq | ComparisonOp::NotEq => {
+    let truth = match (operator, anchored) {
+        (_, Some(ordering)) => Truth::from_bool(holds(operator, ordering)),
+        (ComparisonOp::Eq | ComparisonOp::NotEq, None) => {
             let (equal, convention) = left.value.equals_noting(&right.value);
             relied = convention;
             if operator == ComparisonOp::Eq { equal } else { equal.not() }
         }
-        ordering_op => match left.value.compare_noting(&right.value) {
-            (Some(ordering), convention) => Truth::from_bool({
+        (ordering_op, None) => match left.value.compare_noting(&right.value) {
+            (Some(ordering), convention) => {
                 relied = convention;
-                match ordering_op {
-                    ComparisonOp::Lt => ordering.is_lt(),
-                    ComparisonOp::LtEq => ordering.is_le(),
-                    ComparisonOp::Gt => ordering.is_gt(),
-                    _ => ordering.is_ge(),
-                }
-            }),
+                Truth::from_bool(holds(ordering_op, ordering))
+            }
             (None, _) => {
                 unresolved.push(unorderable(&left.value, &right.value, left_node, right_node, env));
                 Truth::Unknown
@@ -120,6 +122,43 @@ pub fn compare(
     }
 
     Evaluation { value: truth_value(truth), unresolved }
+}
+
+/// Whether `operator` holds between two sides that order as `ordering`.
+fn holds(operator: ComparisonOp, ordering: std::cmp::Ordering) -> bool {
+    match operator {
+        ComparisonOp::Eq => ordering.is_eq(),
+        ComparisonOp::NotEq => ordering.is_ne(),
+        ComparisonOp::Lt => ordering.is_lt(),
+        ComparisonOp::LtEq => ordering.is_le(),
+        ComparisonOp::Gt => ordering.is_gt(),
+        ComparisonOp::GtEq => ordering.is_ge(),
+    }
+}
+
+/// `later - earlier` weighed against `length` on the calendar, when the
+/// difference is of two timestamps and the length has months: how `later`
+/// orders against `earlier` moved by `length`, which is exact.
+///
+/// A difference of two dates is a number of milliseconds, and against
+/// `13.months` that has no answer until a date says which months — and here
+/// one does, the earlier of the two. Weighed by the convention instead,
+/// `now - closed_at >= config.keep` fired days before `closed_at +
+/// config.keep <= now` did. `None` for anything else, which is compared as
+/// two lengths; a difference bound by a `let` arrives as a length alone and
+/// is one of those.
+fn on_the_calendar(difference: &Expr, length: &Value, env: &Env<'_>) -> Option<std::cmp::Ordering> {
+    let Value::Duration(length) = length else { return None };
+    let Expr::BinaryOp { left, op: BinaryOp::Sub, right, .. } = difference else { return None };
+    if length.months == 0 {
+        return None;
+    }
+    let (Value::Timestamp(later), Value::Timestamp(earlier)) =
+        (eval(left, env).value, eval(right, env).value)
+    else {
+        return None;
+    };
+    Some(later.cmp(&calendar::shift(earlier, *length)?))
 }
 
 /// Why two values could not be ordered, quoting the pair.

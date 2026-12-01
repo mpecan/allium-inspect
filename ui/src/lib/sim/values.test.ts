@@ -49,6 +49,11 @@ describe("render", () => {
       "1 month + 1 day",
     );
     expect(render({ kind: "duration", value: { months: 0, millis: 0 } }).text).toBe("0");
+    // Less fixed time is taken away, the way a spec writes it.
+    expect(render({ kind: "duration", value: { months: 13, millis: -86_400_000 } }).text).toBe(
+      "13 months - 1 day",
+    );
+    expect(render({ kind: "duration", value: { months: -1, millis: 0 } }).text).toBe("-1 month");
   });
 
   it("marks a timestamp as an offset, with the date the calendar puts it on", () => {

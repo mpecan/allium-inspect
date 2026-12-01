@@ -52,6 +52,10 @@ convention is noted: `12.months = 1.year` and `2.months + 1.day > 1.month`
 are exact. A date anchoring the months needs no convention at all:
 `closed_at + 13.months` is computed on the calendar, whose origin is fixed —
 `now = 0` is 1970-01-01T00:00Z, proleptic Gregorian, UTC, no time zones.
+So does a difference of two dates weighed against months: `now - closed_at
+>= config.keep` is `closed_at + config.keep <= now`, on the calendar, and the
+two spellings fall on the same day. A difference bound by a `let` arrives as
+a length alone, and is weighed by the convention, noted.
 `crates/inspect-sim/tests/calendar.rs` asserts the noting as a property.
 
 So there is a third failure mode beside the two above:

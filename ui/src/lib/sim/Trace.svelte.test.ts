@@ -10,7 +10,7 @@ import Trace from "./Trace.svelte";
 // A plan whose term is `1.year`, under 365 days at 360 to a year (issue #41).
 const CONVENTION =
   "taken at 30 days to a month and 360 to a year: a length in months has no fixed number " +
-  "of days, and no date anchored this one";
+  "of days, and this comparison counted it from no date";
 
 function assumed(expression: string): Assumption {
   return { convention: CONVENTION, expression, span: null };

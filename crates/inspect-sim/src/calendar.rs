@@ -36,7 +36,8 @@ pub const DAY: i64 = 86_400_000;
 /// anchor them. One fixed sentence, so the same comparison says the same
 /// thing every time.
 pub const CONVENTION: &str = "taken at 30 days to a month and 360 to a year: a length in months \
-                              has no fixed number of days, and no date anchored this one";
+                              has no fixed number of days, and this comparison counted it from \
+                              no date";
 
 /// A length of time: whole calendar months, and fixed time beside them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
@@ -120,13 +121,19 @@ impl Duration {
     }
 
     /// The length as a spec would write it: `13.months`, `1.year`, `3.weeks`,
-    /// and `1.month + 1.day` when it has both.
+    /// and `1.month + 1.day` when it has both — `13.months - 1.day` when the
+    /// fixed time is less, rather than `+ -1.day`, which no spec writes.
     #[must_use]
     pub fn render(self) -> String {
         match (self.months, self.millis) {
             (0, millis) => render_millis(millis),
             (months, 0) => render_months(months),
-            (months, millis) => format!("{} + {}", render_months(months), render_millis(millis)),
+            (months, millis) => match millis.checked_neg() {
+                Some(less) if millis < 0 => {
+                    format!("{} - {}", render_months(months), render_millis(less))
+                }
+                _ => format!("{} + {}", render_months(months), render_millis(millis)),
+            },
         }
     }
 }
@@ -134,7 +141,7 @@ impl Duration {
 /// Whole months as a spec writes them: in years when they divide.
 fn render_months(months: i64) -> String {
     let (count, unit) = if months % 12 == 0 { (months / 12, "year") } else { (months, "month") };
-    let plural = if count == 1 { "" } else { "s" };
+    let plural = if count.abs() == 1 { "" } else { "s" };
     format!("{count}.{unit}{plural}")
 }
 
@@ -152,7 +159,7 @@ fn render_millis(millis: i64) -> String {
         if millis != 0 && millis % size == 0 {
             let count = millis / size;
             // `1.day` rather than `1.days`, because that is how a spec writes it.
-            let unit = if count == 1 { name.trim_end_matches('s') } else { name };
+            let unit = if count.abs() == 1 { name.trim_end_matches('s') } else { name };
             return format!("{count}.{unit}");
         }
     }
@@ -300,6 +307,19 @@ mod tests {
     }
 
     #[test]
+    fn a_century_is_a_leap_year_only_every_four_hundred_years() {
+        let month = Duration::of_months(1);
+        assert_eq!(shift(on(2000, 1, 31), month), Some(on(2000, 2, 29)));
+        assert_eq!(shift(on(1900, 1, 31), month), Some(on(1900, 2, 28)));
+        assert_eq!(shift(on(2100, 1, 31), month), Some(on(2100, 2, 28)));
+        for (year, month) in [(1900, 2), (2000, 2), (2100, 2), (2024, 2), (2025, 4), (2025, 12)] {
+            let next = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+            let counted = days_from_civil(next.0, next.1, 1) - days_from_civil(year, month, 1);
+            assert_eq!(i128::from(days_in(year, month)), counted, "{year}-{month}");
+        }
+    }
+
+    #[test]
     fn the_time_of_day_is_kept_and_months_move_first() {
         let noon = on(2025, 1, 31) + DAY / 2;
         assert_eq!(shift(noon, Duration::of_months(1)), Some(on(2025, 2, 28) + DAY / 2));
@@ -360,6 +380,12 @@ mod tests {
         assert_eq!(days(1).render(), "1.day");
         assert_eq!(Duration { months: 1, millis: DAY }.render(), "1.month + 1.day");
         assert_eq!(Duration::default().render(), "0.milliseconds");
+        // Less fixed time is taken away, and one month back is still one.
+        assert_eq!(Duration { months: 13, millis: -DAY }.render(), "13.months - 1.day");
+        assert_eq!(Duration { months: -1, millis: -DAY }.render(), "-1.month - 1.day");
+        assert_eq!(Duration::of_months(-1).render(), "-1.month");
+        assert_eq!(Duration::of_months(-12).render(), "-1.year");
+        assert_eq!(days(-1).render(), "-1.day");
     }
 
     #[test]

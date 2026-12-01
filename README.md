@@ -199,7 +199,8 @@ One stated, fixed convention may decide instead, and it always says so. A
 duration is calendar months and fixed time, kept apart (`1.year` is
 `12.months`). Moved from a date, months are computed on the calendar —
 `closed_at + 1.month` from 31 January is the last day of February — and nothing
-is assumed. Weighed against days with no date to anchor them, they are taken at
+is assumed; `now - closed_at >= 1.month` is weighed from `closed_at` the same
+way. Weighed against days with no date to anchor them, they are taken at
 30 days to a month and 360 to a year: `1.month < 31.days` holds and `1.year =
 365.days` does not. Whenever an answer depends on that, it carries an
 **assumed** note naming the expression, shown under the clause it decided, in
@@ -213,8 +214,10 @@ assignment the graph does not permit is refused and reported rather than written
 The clock is a field you advance rather than a reading of the system clock, so a
 rule waiting on a due date is something you step *to*, and a run reproduces
 exactly. It starts at `t+0`, which is 1970-01-01T00:00 UTC on the proleptic
-Gregorian calendar, with no time zones; a timestamp is shown with the date it
-falls on, so you can see which month a `+ 1.month` landed in.
+Gregorian calendar, with no time zones; in the browser a timestamp is shown
+with the date it falls on, so you can see which month a `+ 1.month` landed in.
+The journey report and `allium-journey walk` still write it as an offset,
+`t+2592000000`.
 
 ## Options
 

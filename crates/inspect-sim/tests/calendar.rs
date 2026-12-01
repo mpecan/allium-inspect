@@ -44,6 +44,9 @@ rule Probe {
     requires: {1.month, 2.days} - 30.days
     requires: 2.months + 1.day > 1.month
     requires: now - 1.month
+    requires: now - closed_at >= config.keep
+    requires: config.keep <= now - closed_at
+    requires: now - closed_at = 1.month
 }
 ";
 
@@ -180,6 +183,26 @@ fn a_calendar_deadline_falls_on_the_calendar() {
     assert_eq!(read_in(9, &world(deadline)), (Value::Bool(true), Vec::new()));
 }
 
+/// Two timestamps subtracted are counted from the earlier one, so the same
+/// deadline written as a difference falls on the same day, on the calendar,
+/// with nothing assumed: `now - closed_at >= keep` is `closed_at + keep <=
+/// now`. Taken at thirty days a month, the difference fired days early.
+#[test]
+fn a_difference_of_two_dates_is_weighed_on_the_calendar() {
+    let deadline = on(1971, 2, 28);
+    for day in -10..=2 {
+        let now = deadline + day * DAY;
+        let (added, nothing) = read_in(9, &world(now));
+        assert!(nothing.is_empty());
+        assert_eq!(added, Value::Bool(day >= 0), "day {day}");
+        assert_eq!(read_in(14, &world(now)), (added.clone(), Vec::new()), "day {day}");
+        assert_eq!(read_in(15, &world(now)), (added, Vec::new()), "day {day}");
+    }
+    // A month from 31 January 1970 is 28 February, twenty-eight days on.
+    assert_eq!(read_in(16, &world(on(1970, 2, 28))), (Value::Bool(true), Vec::new()));
+    assert_eq!(read_in(16, &world(on(1970, 3, 2))), (Value::Bool(false), Vec::new()));
+}
+
 #[test]
 fn the_same_reading_twice_is_byte_identical() {
     let once = serde_json::to_string(&read(7)).unwrap();
@@ -255,6 +278,17 @@ proptest! {
 
 /// The recorded `retention` fixture, ingested exactly as the server does.
 fn retention() -> (inspect_model::SpecGraph, inspect_model::Program, inspect_sim::Sources) {
+    retention_with("")
+}
+
+/// [`retention`], with `more` written at the end of the spec.
+///
+/// Rules come from `parse`, which is the library's, so a rule added here is
+/// read as the server would read it; the recorded `model` and `plan` still
+/// describe the same entities.
+fn retention_with(
+    more: &str,
+) -> (inspect_model::SpecGraph, inspect_model::Program, inspect_sim::Sources) {
     use inspect_model::{Command, Ingestion, MemoryReader, ingest, runner::MapRunner};
     let root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../inspect-model/tests/fixtures");
@@ -265,7 +299,7 @@ fn retention() -> (inspect_model::SpecGraph, inspect_model::Program, inspect_sim
         let document = read(&root.join(format!("cli/retention.{command}.json")));
         runner = runner.with(command, &path, serde_json::from_str(&document).unwrap());
     }
-    let text = read(&path);
+    let text = read(&path) + more;
     let sources = std::collections::BTreeMap::from([("retention".to_owned(), text.clone())]);
     let reader = MemoryReader::default().with(&path, text);
     let Ingestion { graph, program } = ingest(&runner, &reader, &[path]).unwrap();
@@ -317,4 +351,75 @@ fn a_term_in_days_assumes_nothing() {
     let listed = inspect_sim::enabled(&graph, &program, &sources, &world);
     let shorten = listed.iter().find(|rule| rule.name == "Shorten").expect("listed");
     assert!(shorten.assumed.is_empty());
+}
+
+/// A plan of `1.year`, and the event that wakes every rule on `Plan`.
+fn a_year_plan(
+    graph: &inspect_model::SpecGraph,
+) -> (World, inspect_sim::EntityId, inspect_sim::Event) {
+    let mut world = seed::seed(graph);
+    let plan = world.create("Plan", "retention");
+    world.set_field(&plan, "term", seed::literal("1.year").unwrap());
+    world.set_field(&plan, "short", Value::Bool(true));
+    let mut event = inspect_sim::Event::new("Plan", "retention");
+    event.arguments.insert("plan".to_owned(), Value::Ref(plan.clone()));
+    (world, plan, event)
+}
+
+/// The assumption `expression`, at the span it has in `source`.
+fn quoted_in(source: &str, expression: &str) -> Assumption {
+    let start = source.find(expression).expect("the expression is in the source");
+    Assumption {
+        convention: CONVENTION.to_owned(),
+        expression: Some(expression.to_owned()),
+        span: Some(inspect_model::Span::new(start, start + expression.len())),
+    }
+}
+
+/// What a `let` and an `ensures` decided by the convention is the rule's,
+/// and no precondition's: neither is a reason any clause held.
+#[test]
+fn a_let_and_an_ensures_decided_by_convention_each_say_so() {
+    const MORE: &str = "
+-- \u{2014} a let and an ensures, each weighing months against days.
+rule Reconsider {
+    when: plan: Plan.short
+    let under = plan.term < 364.days
+    requires: under
+    ensures: plan.short = (plan.term < 363.days)
+}
+";
+    let (graph, program, sources) = retention_with(MORE);
+    let (world, plan, event) = a_year_plan(&graph);
+    let outcome = inspect_sim::step(&graph, &program, &sources, &world, &event);
+    let rule = outcome.rules.iter().find(|rule| rule.name == "Reconsider").expect("woken");
+    assert_eq!(rule.disposition, inspect_sim::Disposition::Fired, "{rule:#?}");
+    assert_eq!(outcome.world.instance(&plan).unwrap().fields["short"], Value::Bool(true));
+
+    let source = &sources["retention"];
+    let (from_let, from_ensures) =
+        (quoted_in(source, "plan.term < 364.days"), quoted_in(source, "plan.term < 363.days"));
+    assert!(!source[..from_let.span.unwrap().start].is_ascii(), "a byte span: stipulation 4");
+    assert_eq!(rule.assumed, [from_let, from_ensures], "{rule:#?}");
+    assert!(rule.requires.iter().all(|clause| clause.assumed.is_empty()), "{rule:#?}");
+}
+
+/// A rule whose instance a sibling removed is answered from the world before,
+/// and what that answer assumed is still said.
+#[test]
+fn a_rule_whose_instance_is_gone_still_says_what_it_assumed() {
+    const MORE: &str = "
+rule Discard {
+    when: plan: Plan.term < 366.days
+    ensures: not exists plan
+}
+";
+    let (graph, program, sources) = retention_with(MORE);
+    let (world, plan, event) = a_year_plan(&graph);
+    let outcome = inspect_sim::step(&graph, &program, &sources, &world, &event);
+    assert!(outcome.world.instance(&plan).is_none(), "Discard removed it");
+    let shorten = outcome.rules.iter().find(|rule| rule.name == "Shorten").expect("woken");
+    assert_ne!(shorten.disposition, inspect_sim::Disposition::Fired, "{shorten:#?}");
+    let quoted: Vec<_> = shorten.assumed.iter().filter_map(|it| it.expression.as_deref()).collect();
+    assert_eq!(quoted, ["Plan.term < 365.days"], "{shorten:#?}");
 }

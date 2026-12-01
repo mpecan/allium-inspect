@@ -1317,19 +1317,20 @@ Months weighed against days with no date to anchor them have no answer on any
 calendar, so they are taken at 30 days to a month and 360 to a year. `then
 config.keep = 390.days` over a `13.months` holds; `1.year < 365.days` in a rule
 holds, and `1.year = 365.days` does not. Every such answer — a `then` line's, or
-a rule's condition the step set off — is listed under the step, with what it
-assumed:
+a rule's condition the step set off, whether it fired or was held back — is
+listed under the step, with what it assumed:
 
 ```text
 1. a day passes                                     holds
      assumed  Plan.term < 365.days
-       taken at 30 days to a month and 360 to a year: a length in months has no fixed number of days, and no date anchored this one
+       taken at 30 days to a month and 360 to a year: a length in months has no fixed number of days, and this comparison counted it from no date
 ```
 
 It is no part of any verdict: the step above holds, and would read the same
 undecided or refused. Only an answer that depends on the convention is listed —
 `12.months = 1.year` and `2.months + 1.day > 1.month` are exact — and a date
-anchoring the months needs none. In the JSON a step carries `assumed`, and
+anchoring the months needs none, including `now - closed_at >= 13.months`,
+which is counted from `closed_at` on the calendar. In the JSON a step carries `assumed`, and
 `allium-journey walk` emits an `allium.journey.assumed` diagnostic at `info`
 on the step's line.
 
