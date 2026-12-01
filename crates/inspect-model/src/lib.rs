@@ -17,12 +17,15 @@
 //! Nothing here touches a clock, a socket or a random number generator, and the
 //! CLI itself is reached only through the `AlliumRunner` trait — so the whole
 //! crate is testable against recorded fixtures with no `allium` binary present.
+//! The filesystem is read in two places, both named for it: [`FileReader`]
+//! reads a spec's text, and [`discover()`] finds the specs under a directory.
 
 #![forbid(unsafe_code)]
 
 pub mod binding;
 pub mod cardinality;
 pub mod diagnostic;
+pub mod discover;
 pub mod graph;
 pub mod ingest;
 pub mod listening;
@@ -32,6 +35,7 @@ pub mod span;
 pub mod units;
 
 pub use diagnostic::{Diagnostic, Finding, Location, Severity};
+pub use discover::discover;
 pub use graph::{
     Edge, EdgeKind, Module, Node, NodeDetail, NodeId, NodeKind, Obligation, SpecGraph,
 };

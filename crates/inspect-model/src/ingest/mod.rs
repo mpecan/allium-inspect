@@ -75,6 +75,23 @@ pub enum IngestError {
         source: serde_json::Error,
     },
 
+    /// Two different files would be the same module.
+    ///
+    /// A module is named by its file stem, so `shop/model.allium` and
+    /// `billing/model.allium` are both `model`. Ingested together they would
+    /// fuse: same-named constructs merged, one file's spans sliced from the
+    /// other's text, and a `use` unable to say which it meant. A directory
+    /// search that recurses makes this an ordinary layout rather than a
+    /// contrived one, so it is refused before anything is read.
+    #[error(
+        "{} and {} are both module `{name}`: allium-inspect names a module by \
+         its file stem, so the two would be merged into one.\n\
+         Rename one, or point at a narrower directory.",
+        first.display(),
+        second.display()
+    )]
+    SameModule { name: String, first: PathBuf, second: PathBuf },
+
     /// No spec files were given, or none were found.
     #[error(
         "no .allium files found.\n\
@@ -172,6 +189,7 @@ pub fn ingest<R: AlliumRunner, S: SourceReader>(
     if paths.is_empty() {
         return Err(IngestError::NoSpecs);
     }
+    let paths = distinct(paths)?;
 
     let mut into = Ingestion::empty(runner.version()?);
     let mut sources = std::collections::BTreeMap::new();
@@ -244,6 +262,39 @@ pub fn ingest<R: AlliumRunner, S: SourceReader>(
     Ok(into)
 }
 
+/// `paths` with repeats dropped, or the first two that are one module.
+///
+/// The same file twice is one file named twice, not a clash with itself, and is
+/// read once — whether or not it is spelled the same: `./specs/a.allium` and
+/// `specs/a.allium` are one file, and so is a path through a link. Files are
+/// compared canonicalised, falling back to the spelling for a path that does
+/// not resolve (one held in memory, or one that is not there and will be
+/// reported when read). Two different files with one stem are refused: see
+/// [`IngestError::SameModule`]. Checked before the CLI is asked anything.
+fn distinct(paths: &[PathBuf]) -> Result<Vec<&PathBuf>, IngestError> {
+    let real = |path: &PathBuf| path.canonicalize().unwrap_or_else(|_| path.clone());
+    let mut named: std::collections::BTreeMap<String, &PathBuf> = std::collections::BTreeMap::new();
+    let mut kept = Vec::with_capacity(paths.len());
+    for path in paths {
+        let name = module_name(path);
+        match named.get(&name) {
+            Some(first) if *first == path || real(first) == real(path) => {}
+            Some(first) => {
+                return Err(IngestError::SameModule {
+                    name,
+                    first: (*first).clone(),
+                    second: path.clone(),
+                });
+            }
+            None => {
+                named.insert(name, path);
+                kept.push(path);
+            }
+        }
+    }
+    Ok(kept)
+}
+
 /// A spec file's module name: its file stem.
 ///
 /// The same rule the `use` resolver applies to an import path, so a file and the
@@ -278,6 +329,58 @@ mod tests {
         let error = ingest(&runner, &MemoryReader::default(), &[]).unwrap_err();
         assert!(matches!(error, IngestError::NoSpecs));
         assert!(error.to_string().contains("no .allium files found"));
+    }
+
+    /// Two files with one stem are one module name, so the second would merge
+    /// into the first: same-named constructs fused, the first file's source
+    /// replaced, and `use` unable to say which it meant. Refused, naming both.
+    #[test]
+    fn two_files_with_the_same_stem_are_refused() {
+        let runner = MapRunner::new("v");
+        let reader = MemoryReader::default().with("a/model.allium", "").with("b/model.allium", "");
+        let paths = [PathBuf::from("a/model.allium"), PathBuf::from("b/model.allium")];
+        let error = ingest(&runner, &reader, &paths).unwrap_err();
+        match &error {
+            IngestError::SameModule { name, first, second } => {
+                assert_eq!(name, "model");
+                assert_eq!(first, &PathBuf::from("a/model.allium"));
+                assert_eq!(second, &PathBuf::from("b/model.allium"));
+            }
+            other => panic!("expected a SameModule error, got {other}"),
+        }
+        let message = error.to_string();
+        assert!(message.contains("a/model.allium"), "{message}");
+        assert!(message.contains("b/model.allium"), "{message}");
+        assert!(message.contains("`model`"), "{message}");
+    }
+
+    /// One file named twice is not a clash with itself, and is read once.
+    #[test]
+    fn the_same_path_given_twice_is_not_a_collision() {
+        let path = "catalogue.allium";
+        let reader = MemoryReader::default().with(path, "entity Book {}\n");
+        let paths = [PathBuf::from(path), PathBuf::from(path)];
+        let graph = ingest(&minimal_runner(path), &reader, &paths).expect("ingests").graph;
+        assert_eq!(graph.modules.len(), 1, "{:?}", graph.modules);
+        assert_eq!(graph.nodes.len(), 1, "{:?}", graph.nodes);
+    }
+
+    /// One file under two spellings is one file, not two modules named alike.
+    /// `Path` equality keeps a leading `.` and does not resolve `..`, so
+    /// comparing spellings would tell somebody to rename a file with no twin.
+    #[test]
+    fn one_file_under_two_spellings_is_not_a_collision() {
+        let dir = std::env::temp_dir()
+            .join(format!("inspect-model-distinct-{}", std::process::id()))
+            .join("specs");
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let file = dir.join("shop.allium");
+        std::fs::write(&file, "").expect("a spec");
+        let other = dir.join("..").join("specs").join("shop.allium");
+        assert_ne!(file, other, "the two spellings must differ as paths");
+        let result = distinct(&[file.clone(), other]).map(|kept| kept.len());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap_or(&dir));
+        assert_eq!(result.ok(), Some(1));
     }
 
     #[test]
