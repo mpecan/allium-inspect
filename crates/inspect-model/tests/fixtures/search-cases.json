@@ -120,6 +120,18 @@
       "set": "fruit",
       "query": "ÄPF",
       "ids": ["m::entity::Äpfel"]
+    },
+    {
+      "about": "splits on a NEL, which Rust calls whitespace and a JavaScript \\s does not; the browser and the server must see the same terms, or the server's text scope drops what the browser never listed",
+      "set": "spec",
+      "query": "rule\u0085delivery",
+      "ids": ["delivery::rule::QueueOnSend"]
+    },
+    {
+      "about": "splits on a byte-order mark, which a JavaScript \\s calls whitespace and Rust does not",
+      "set": "spec",
+      "query": "rule\ufeffdelivery",
+      "ids": ["delivery::rule::QueueOnSend"]
     }
   ]
 }

@@ -42,13 +42,21 @@ function nameRank(node: OutlineNode, term: string): number {
 }
 
 /**
+ * What separates two terms: what JavaScript's `\s` calls whitespace, and NEL,
+ * which it does not and Rust does. The server splits on the same set
+ * (`symbols.rs`, `between`): a term the two split differently is a construct
+ * the server's text scope leaves to the browser and the browser never lists.
+ */
+const BETWEEN = /[\s\u0085]+/;
+
+/**
  * The constructs matching `query`, best first.
  *
  * An empty query matches nothing rather than everything: a list of every
  * construct is what the canvas is for.
  */
 export function search(nodes: OutlineNode[], query: string): Match[] {
-  const terms = query.toLowerCase().split(/\s+/).filter((term) => term.length > 0);
+  const terms = query.toLowerCase().split(BETWEEN).filter((term) => term.length > 0);
   if (terms.length === 0) {
     return [];
   }

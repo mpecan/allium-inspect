@@ -233,7 +233,7 @@ export class InspectClient {
       throw new ApiError(
         url,
         response.status,
-        detail.trim() || `${url} returned ${response.status}`,
+        messageIn(detail) || `${url} returned ${response.status}`,
       );
     }
 
@@ -243,4 +243,27 @@ export class InspectClient {
       throw new ApiError(url, response.status, `${url} did not return JSON`);
     }
   }
+}
+
+/**
+ * What an error body says. Routes that refuse a parameter answer JSON with a
+ * `message`; showing that JSON raw to a reader would be the shape of the
+ * answer rather than the answer. Anything else is shown as it came.
+ */
+function messageIn(body: string): string {
+  const text = body.trim();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "message" in parsed &&
+      typeof parsed.message === "string"
+    ) {
+      return parsed.message;
+    }
+  } catch {
+    /* Not JSON: a plain-text error, shown as it is. */
+  }
+  return text;
 }

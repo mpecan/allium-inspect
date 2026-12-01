@@ -67,4 +67,18 @@ describe("InspectClient · the spec in two halves", () => {
     expect(failure).not.toBeInstanceOf(StaleAnswer);
     expect((failure as ApiError).message).toContain("no module named");
   });
+
+  it("reads the message out of a JSON error body rather than showing the JSON", async () => {
+    const fetcher = answering(400, {
+      message: "`limit` must be a whole number",
+    });
+    const failure = await new InspectClient(fetcher)
+      .symbols("copy")
+      .catch((e) => e);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(400);
+    expect((failure as ApiError).message).toBe(
+      "`limit` must be a whole number",
+    );
+  });
 });

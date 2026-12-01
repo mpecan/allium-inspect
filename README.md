@@ -134,10 +134,13 @@ written on, so the verdict and the sentence that earned it stay together.
 `/` opens search, which matches a construct's name, its kind or the module it
 is in, and — listed after those, under "Found in text" — the words written in
 it: prose, clauses, conditions, fields, what a surface exposes and guarantees,
-and the obligation expressions found in the file. The server searches the
-words and says where each was found, with the author's text around the match;
-without the server, search still finds names. What `allium plan` wrote rather
-than the author — an obligation's description — is not searched. Opening a
+invariant bodies, enum values, config parameters, and the obligation
+expressions found in the file. The server searches the words and says where
+each was found, with the author's text around the match; without the server,
+search still finds names. What `allium plan` wrote rather than the author — an
+obligation's description — is not searched, and neither yet are trigger and
+operation parameters or a comment inside a clause, so an empty answer names
+the places it looked rather than saying the spec does not contain the words. Opening a
 result clears whatever was in the way, turning its module back on and
 switching to a view that draws it. The same search is `GET
 /api/symbols?q=…&limit=…&scope=all|text`, shaped after the language server's

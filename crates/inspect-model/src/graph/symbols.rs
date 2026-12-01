@@ -25,8 +25,12 @@
 //! # What is searched
 //!
 //! The words the author wrote: prose notes and guidance, clauses, conditions,
-//! fields, what a surface exposes and guarantees, invariant bodies, and the
-//! obligation expressions that were *located* in the file. Not an obligation's
+//! fields, what a surface exposes and guarantees, invariant bodies, enum
+//! values, config parameters, and the obligation expressions that were
+//! *located* in the file. Not yet: trigger and operation parameters, what a
+//! rule creates and emits, or comments inside a clause — which is why the
+//! browser's empty answer names the sites it looked in rather than saying the
+//! spec does not contain the words. Not an obligation's
 //! description, which `allium plan` writes ("Verify provided operations on S"),
 //! so every surface would match "verify"; and not an expression that could not
 //! be located, whose only text is the CLI's.
@@ -157,6 +161,10 @@ pub enum TextSite {
     Surface,
     /// An invariant's body.
     Invariant,
+    /// One of an enum's values.
+    Value,
+    /// A config parameter: its name, type or default.
+    Parameter,
     /// An obligation's expression, as located in the file.
     Obligation,
 }
@@ -210,6 +218,15 @@ pub struct SymbolIndex {
     entries: Vec<Entry>,
 }
 
+/// What separates two terms: Unicode whitespace, as Rust has it, and the
+/// byte-order mark, which JavaScript's `\s` counts and Rust does not. The
+/// browser splits on the same set (`ui/src/lib/search.ts`, `BETWEEN`): a term
+/// the two split differently is a construct the text scope leaves to the
+/// browser and the browser never lists.
+fn between(c: char) -> bool {
+    c.is_whitespace() || c == '\u{feff}'
+}
+
 impl SymbolIndex {
     /// Index `graph`, whose modules' texts are `sources` — `(module, text)`,
     /// used for the line and column a symbol starts at.
@@ -227,9 +244,13 @@ impl SymbolIndex {
             .iter()
             .map(|module| (module.name.as_str(), module.path.as_str()))
             .collect();
-        let mut owed: BTreeMap<&str, Vec<&Obligation>> = BTreeMap::new();
+        // Each obligation under the one node that owns it, as the module
+        // details carry it: a rule's expressions are not also the trigger's.
+        let mut owed: BTreeMap<&NodeId, Vec<&Obligation>> = BTreeMap::new();
         for obligation in &graph.obligations {
-            owed.entry(obligation.module.as_str()).or_default().push(obligation);
+            if let Some(owner) = obligation.owner(&graph.nodes) {
+                owed.entry(&owner.id).or_default().push(obligation);
+            }
         }
 
         let entries = graph
@@ -240,11 +261,7 @@ impl SymbolIndex {
                     .span
                     .zip(lines.get(node.module.as_str()))
                     .map(|(span, (text, index))| index.position(text, span.start));
-                let obligations = owed
-                    .get(node.module.as_str())
-                    .into_iter()
-                    .flatten()
-                    .filter(|obligation| obligation.is_about(node));
+                let obligations = owed.get(&node.id).into_iter().flatten();
                 Entry {
                     id: node.id.clone(),
                     name: node.name.clone(),
@@ -271,7 +288,8 @@ impl SymbolIndex {
     pub fn find(&self, digest: &str, query: &str, scope: Scope, limit: usize) -> Symbols {
         let limit = clamp_limit(limit);
         let terms: Vec<Term> = query
-            .split_whitespace()
+            .split(between)
+            .filter(|term| !term.is_empty())
             .map(|term| Term { name: term.to_lowercase(), text: fold(term) })
             .collect();
         let mut hits: Vec<(u8, &Entry, Why<'_>)> = if terms.is_empty() {
@@ -409,7 +427,19 @@ fn texts<'a>(
                 invariant.expression.iter().map(|text| (TextSite::Invariant, text.as_str())),
             );
         }
-        NodeDetail::Enum(_) | NodeDetail::Config(_) | NodeDetail::None => {}
+        NodeDetail::Enum(values) => {
+            found.extend(values.values.iter().map(|value| (TextSite::Value, value.as_str())));
+        }
+        NodeDetail::Config(config) => {
+            for parameter in &config.parameters {
+                found.push((TextSite::Parameter, &parameter.name));
+                found.push((TextSite::Parameter, &parameter.type_expr));
+                found.extend(
+                    parameter.default_expr.iter().map(|text| (TextSite::Parameter, text.as_str())),
+                );
+            }
+        }
+        NodeDetail::None => {}
     }
     found.extend(
         obligations
@@ -430,9 +460,9 @@ fn texts<'a>(
 mod tests {
     use super::*;
     use crate::graph::{
-        ActorDetail, EntityDetail, EntityField, EntityKind, InvariantDetail, Node,
-        ObligationExpression, RuleClause, RuleDetail, SourcePart, SurfaceDetail, SurfaceOperation,
-        TriggerDetail, TriggerSource,
+        ActorDetail, ConfigDetail, ConfigParameter, EntityDetail, EntityField, EntityKind,
+        EnumDetail, InvariantDetail, Node, ObligationExpression, RuleClause, RuleDetail,
+        SourcePart, SurfaceDetail, SurfaceOperation, TriggerDetail, TriggerSource,
     };
 
     fn rule(module: &str, name: &str, clauses: &[&str]) -> Node {
@@ -706,6 +736,18 @@ mod tests {
                 entities: Vec::new(),
             })),
             rule("m", "R", &["clausetext"]),
+            // Drawn as rows in their boxes on the canvas, so a search that
+            // said the spec's words do not contain them would be contradicted
+            // by the screen.
+            Node::new("m", NodeKind::Enum, "M")
+                .with(NodeDetail::Enum(EnumDetail { values: vec!["enumvalue".to_owned()] })),
+            Node::new("m", NodeKind::Config, "C").with(NodeDetail::Config(ConfigDetail {
+                parameters: vec![ConfigParameter {
+                    name: "paramname".to_owned(),
+                    type_expr: "paramtype".to_owned(),
+                    default_expr: Some("paramdefault".to_owned()),
+                }],
+            })),
         ];
         let index = SymbolIndex::new(&graph(nodes), []);
         let cases = [
@@ -720,6 +762,10 @@ mod tests {
             ("operationguard", "S", TextSite::Surface),
             ("invariantbody", "I", TextSite::Invariant),
             ("clausetext", "R", TextSite::Clause),
+            ("enumvalue", "M", TextSite::Value),
+            ("paramname", "C", TextSite::Parameter),
+            ("paramtype", "C", TextSite::Parameter),
+            ("paramdefault", "C", TextSite::Parameter),
         ];
         for (query, name, expected) in cases {
             let answer = index.find("d", query, Scope::All, 10);

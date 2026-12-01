@@ -1,6 +1,11 @@
 <script module lang="ts">
   /** How long typing has to pause, in milliseconds, before the server is asked. */
   export const PAUSE = 80;
+  /**
+   * How long to wait, in milliseconds, before asking again after an answer
+   * came back from another version of the spec. About one health poll.
+   */
+  export const AGAIN = 1000;
 </script>
 
 <script lang="ts">
@@ -49,6 +54,13 @@
   let active = $state(0);
   let field = $state<HTMLInputElement | null>(null);
   let text = $state.raw<TextState>({ kind: "idle" });
+  /**
+   * Bumped to ask again after a stale answer. The digest alone cannot be
+   * relied on to do it: a spec saved and then reverted reloads to the digest
+   * already on screen, the prop does not change, and the search would wait
+   * forever on an answer nobody is asking for.
+   */
+  let asks = $state(0);
 
   const matches = $derived(search(nodes, query));
   const shown = $derived(matches.slice(0, SHOWN));
@@ -73,12 +85,14 @@
   $effect(() => {
     const asked = query.trim();
     const at = digest;
+    void asks;
     if (!client || asked === "" || at === null) {
       text = { kind: "idle" };
       return;
     }
     text = { kind: "searching" };
     const controller = new AbortController();
+    let again = 0;
     const timer = setTimeout(() => {
       client
         .symbols(asked, { scope: "text", limit: SHOWN }, controller.signal)
@@ -88,9 +102,11 @@
           }
           if (answer.digest !== digest) {
             // Searched in another version of the spec. Its ids may not be on
-            // this canvas; the poll fetches the new outline, and that change
-            // asks again.
+            // this canvas; the poll fetches the new outline, and a new digest
+            // asks again. If none comes — the server went back to the version
+            // on screen — this asks again on its own.
             onstale?.();
+            again = window.setTimeout(() => (asks += 1), AGAIN);
             return;
           }
           text = { kind: "found", answer };
@@ -110,6 +126,7 @@
     }, PAUSE);
     return () => {
       clearTimeout(timer);
+      clearTimeout(again);
       controller.abort();
     };
   });
@@ -123,6 +140,8 @@
     field: "in a field",
     surface: "in what the surface shows",
     invariant: "in the invariant",
+    value: "in a value",
+    parameter: "in a parameter",
     obligation: "in an obligation",
   };
 
@@ -247,7 +266,13 @@
         </p>
       {/if}
     {:else if text.kind === "found" && shown.length === 0}
-      <p class="prose caveat">Nor do the words written in it say that.</p>
+      <!-- Where it looked, not "the words do not say that": some of what the
+           author wrote (a trigger's parameters, a comment inside a clause) is
+           not searched, and a flat no would be contradicted by the screen. -->
+      <p class="prose caveat">
+        Nor does any note, clause, condition, field, surface, invariant, enum value, config parameter
+        or located obligation in it.
+      </p>
     {:else if text.kind === "unreachable"}
       <p class="prose caveat">
         Names only; searching the words written in the spec needs allium-inspect running.

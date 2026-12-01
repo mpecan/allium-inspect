@@ -4,4 +4,4 @@
  * Which of a construct's texts a match was found in, in the order they are
  * tried.
  */
-export type TextSite = "note" | "guidance" | "clause" | "condition" | "field" | "surface" | "invariant" | "obligation";
+export type TextSite = "note" | "guidance" | "clause" | "condition" | "field" | "surface" | "invariant" | "value" | "parameter" | "obligation";

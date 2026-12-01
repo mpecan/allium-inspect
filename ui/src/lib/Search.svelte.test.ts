@@ -8,7 +8,7 @@ import type { OutlineNode } from "./api/OutlineNode";
 import type { Symbol as Found } from "./api/Symbol";
 import type { Symbols } from "./api/Symbols";
 import { ApiError, type InspectClient } from "./client";
-import Search, { PAUSE } from "./Search.svelte";
+import Search, { AGAIN, PAUSE } from "./Search.svelte";
 
 function node(kind: OutlineNode["kind"], name: string, module = "catalogue"): OutlineNode {
   return {
@@ -233,7 +233,7 @@ describe("Search · the words written in the spec", () => {
     await type("zzz");
     const busy = screen.getByText(/Searching the words written in it/);
     expect(busy.getAttribute("aria-busy")).toBe("true");
-    expect(screen.queryByText(/Nor do the words/)).toBeNull();
+    expect(screen.queryByText(/^Nor does any note/)).toBeNull();
   });
 
   it("says when neither the names nor the text match", async () => {
@@ -241,7 +241,13 @@ describe("Search · the words written in the spec", () => {
     await type("zzz");
     await settle();
     expect(screen.getByText(/Nothing in this spec set is called that/)).toBeTruthy();
-    expect(screen.getByText(/Nor do the words written in it say that/)).toBeTruthy();
+    // Not "the words do not say that": some of what the author wrote is not
+    // searched, so the empty answer names where it looked.
+    expect(
+      screen.getByText(
+        "Nor does any note, clause, condition, field, surface, invariant, enum value, config parameter or located obligation in it.",
+      ),
+    ).toBeTruthy();
   });
 
   it("ignores a slow answer to an earlier query that lands after a later one", async () => {
@@ -273,6 +279,28 @@ describe("Search · the words written in the spec", () => {
     expect(listed()).toEqual([]);
     expect(onstale).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Searching the words written in it/)).toBeTruthy();
+  });
+
+  it("asks again after a stale answer even when the digest on screen never moves", async () => {
+    // Saved and reverted between asking and the poll: the outline reloads to
+    // the digest already on screen, so nothing about the props changes.
+    const onstale = vi.fn();
+    let asked = 0;
+    const { type, settle, client } = openWith(
+      async (q) => {
+        asked += 1;
+        return answer(q, [found("Chase")], asked === 1 ? "d2" : "d1");
+      },
+      { onstale },
+    );
+    await type("overdue");
+    await settle();
+    expect(onstale).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(AGAIN);
+    await settle();
+    expect(client.symbols).toHaveBeenCalledTimes(2);
+    expect(listed()).toEqual(["Chase"]);
+    expect(screen.queryByText(/Searching the words written in it/)).toBeNull();
   });
 
   it("still finds names with the server gone, and says text needs it", async () => {

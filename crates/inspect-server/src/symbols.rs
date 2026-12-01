@@ -11,7 +11,7 @@
 
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Query, State, rejection::QueryRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
@@ -39,7 +39,21 @@ fn unusable(message: String) -> Response {
 }
 
 /// `GET /api/symbols`.
-pub async fn symbols(State(state): State<AppState>, Query(asked): Query<Asked>) -> Response {
+pub async fn symbols(
+    State(state): State<AppState>,
+    asked: Result<Query<Asked>, QueryRejection>,
+) -> Response {
+    // Every field is text, so this is a repeated parameter or a malformed
+    // escape; still a JSON 400, as the module doc promises.
+    let Query(asked) = match asked {
+        Ok(asked) => asked,
+        Err(rejection) => {
+            return unusable(format!(
+                "{}; `q`, `limit` and `scope` may each be given once",
+                rejection.body_text()
+            ));
+        }
+    };
     let limit = match asked.limit.as_deref().map(str::parse::<usize>) {
         None => DEFAULT_LIMIT,
         Some(Ok(limit)) => limit,
@@ -172,6 +186,17 @@ mod tests {
         assert_eq!(status, http::StatusCode::BAD_REQUEST);
         let message = json["message"].as_str().unwrap_or_default();
         assert!(message.contains("`scope`") && message.contains("`names`"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn a_query_string_that_does_not_parse_is_a_json_400_too() {
+        // Not one of the parameters checked by hand: the deserialiser itself
+        // refuses a repeated `q`. That is still a JSON body saying so, not
+        // axum's plain-text sentence.
+        let (status, _, json) = get(state(), "/api/symbols?q=copy&q=loan").await;
+        assert_eq!(status, http::StatusCode::BAD_REQUEST);
+        let message = json["message"].as_str().unwrap_or_default();
+        assert!(message.contains("`q`"), "{json}");
     }
 
     #[tokio::test]
