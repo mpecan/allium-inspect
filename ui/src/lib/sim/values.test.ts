@@ -34,11 +34,37 @@ describe("render", () => {
 
   it("shows a duration in units a person reads", () => {
     // `1814400000` is not a number anyone reads as three weeks.
-    expect(render({ kind: "duration", value: 21 * 86_400_000 }).text).toBe("3 weeks");
+    expect(render({ kind: "duration", value: { months: 0, millis: 21 * 86_400_000 } }).text).toBe(
+      "3 weeks",
+    );
   });
 
-  it("marks a timestamp as an offset, since the clock has no calendar", () => {
-    expect(render({ kind: "timestamp", value: 3_600_000 }).text).toBe("t+1 hour");
+  it("shows calendar months as months, and twelve of them as a year", () => {
+    // A month is not a number of days, so it is never shown as one.
+    expect(render({ kind: "duration", value: { months: 13, millis: 0 } }).text).toBe("13 months");
+    expect(render({ kind: "duration", value: { months: 12, millis: 0 } }).text).toBe("1 year");
+    expect(render({ kind: "duration", value: { months: 24, millis: 0 } }).text).toBe("2 years");
+    expect(render({ kind: "duration", value: { months: 1, millis: 0 } }).text).toBe("1 month");
+    expect(render({ kind: "duration", value: { months: 1, millis: 86_400_000 } }).text).toBe(
+      "1 month + 1 day",
+    );
+    expect(render({ kind: "duration", value: { months: 0, millis: 0 } }).text).toBe("0");
+    // Less fixed time is taken away, the way a spec writes it.
+    expect(render({ kind: "duration", value: { months: 13, millis: -86_400_000 } }).text).toBe(
+      "13 months - 1 day",
+    );
+    expect(render({ kind: "duration", value: { months: -1, millis: 0 } }).text).toBe("-1 month");
+  });
+
+  it("marks a timestamp as an offset, with the date the calendar puts it on", () => {
+    // The clock starts at 1970-01-01, UTC. The date is what says which month
+    // a `+ 1.month` landed in.
+    expect(render({ kind: "timestamp", value: 3_600_000 }).text).toBe("t+1 hour (1970-01-01)");
+    expect(render({ kind: "timestamp", value: 59 * 86_400_000 }).text).toBe(
+      "t+59 days (1970-03-01)",
+    );
+    expect(render({ kind: "timestamp", value: 0 }).text).toBe("t+0 (1970-01-01)");
+    expect(render({ kind: "timestamp", value: -86_400_000 }).text).toBe("t+-1 day (1969-12-31)");
   });
 
   it("shows an empty collection as empty rather than as nothing", () => {
@@ -122,8 +148,17 @@ describe("parse", () => {
   });
 
   it("reads a duration written the way the spec writes one", () => {
-    expect(parse("21.days")).toEqual({ kind: "duration", value: 21 * 86_400_000 });
-    expect(parse("1.hour")).toEqual({ kind: "duration", value: 3_600_000 });
+    expect(parse("21.days")).toEqual({
+      kind: "duration",
+      value: { months: 0, millis: 21 * 86_400_000 },
+    });
+    expect(parse("1.hour")).toEqual({ kind: "duration", value: { months: 0, millis: 3_600_000 } });
+  });
+
+  it("reads months and years as calendar months", () => {
+    expect(parse("13.months")).toEqual({ kind: "duration", value: { months: 13, millis: 0 } });
+    expect(parse("1.year")).toEqual({ kind: "duration", value: { months: 12, millis: 0 } });
+    expect(parse("2.years")).toEqual({ kind: "duration", value: { months: 24, millis: 0 } });
   });
 
   it("keeps anything else as a string", () => {
@@ -147,11 +182,13 @@ describe("parse", () => {
       [{ kind: "enum", value: "open" }, ["open"]],
       [{ kind: "ref", value: "Loan#1" }, []],
       [{ kind: "str", value: "Ada" }, []],
-      [{ kind: "duration", value: 21 * 86_400_000 }, []],
+      [{ kind: "duration", value: { months: 0, millis: 21 * 86_400_000 } }, []],
+      [{ kind: "duration", value: { months: 12, millis: 0 } }, []],
     ];
     for (const [value, states] of cases) {
       const shown = render(value).text;
-      const typed = value.kind === "duration" ? "21.days" : shown;
+      // Rendered with a space for reading; typed the way a spec writes it.
+      const typed = value.kind === "duration" ? shown.replace(" ", ".") : shown;
       expect(parse(typed, states)).toEqual(value);
     }
   });

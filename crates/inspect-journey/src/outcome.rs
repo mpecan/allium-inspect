@@ -151,6 +151,7 @@ mod tests {
             effects: Vec::new(),
             unresolved: Vec::new(),
             unapplied: Vec::new(),
+            assumed: Vec::new(),
         }
     }
 

@@ -38,6 +38,7 @@ function fired(name: string, to: string, unapplied: boolean): RuleOutcome {
     effects: [painted(to)],
     unresolved: notes,
     unapplied: notes,
+    assumed: [],
   };
 }
 
@@ -92,5 +93,7 @@ describe("WorldPanel", () => {
       },
     });
     expect(screen.getByText(CLASH)).toBeTruthy();
+    // The clock with the date it reads, so a `+ 1.month` can be followed.
+    expect(screen.getByText("t+0 (1970-01-01)")).toBeTruthy();
   });
 });

@@ -674,14 +674,3 @@ fn only_a_relationship_with_a_singular_name_is_recorded_singular() {
     }
     assert_eq!(singular.len(), 1, "{singular:?}");
 }
-
-/// A config default in calendar units is recorded with its words, and one in
-/// days is not (issue #41).
-#[test]
-fn a_calendar_default_is_recorded_as_written() {
-    let (runner, reader, paths) = replay_of(&["retention", "deadlines"]);
-    let ingested = ingest(&runner, &reader, &paths).expect("ingests");
-    let calendar = &ingested.program.derivations().calendar;
-    assert_eq!(calendar.get("retention.keep").map(String::as_str), Some("13.months"));
-    assert_eq!(calendar.len(), 1, "{calendar:?}");
-}

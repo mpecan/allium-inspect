@@ -175,6 +175,8 @@ pub struct Application<'a> {
     decided: BTreeMap<String, (Value, Vec<Unresolved>)>,
     /// Names bound beside the `when` still meaning that: see `Env::holding`.
     held: std::collections::BTreeSet<String>,
+    /// Where what a clause assumed is recorded: the rule's, when it said.
+    notes: crate::eval::Notes,
 }
 
 impl<'a> Application<'a> {
@@ -193,7 +195,17 @@ impl<'a> Application<'a> {
             removed_here: BTreeMap::new(),
             removed: BTreeMap::new(),
             decided: BTreeMap::new(),
+            notes: crate::eval::Notes::default(),
         }
+    }
+
+    /// The same application, recording what its clauses assume into `notes`
+    /// — the rule's own, so what it ensures is reported beside what it
+    /// required.
+    #[must_use]
+    pub fn noting(mut self, notes: &crate::eval::Notes) -> Self {
+        self.notes = notes.clone();
+        self
     }
 
     /// The same application, knowing why some of its bound names are
@@ -435,7 +447,8 @@ impl<'a> Application<'a> {
     fn scope_in<'s>(&'s self, world: &'s World) -> Env<'s> {
         let mut scope = Env::new(world, self.against.module, self.against.source)
             .deriving(self.against.derived)
-            .quoting(self.against.sources);
+            .quoting(self.against.sources)
+            .noting(&self.notes);
         scope.bindings.clone_from(&self.bindings);
         scope.told.clone_from(&self.told);
         scope

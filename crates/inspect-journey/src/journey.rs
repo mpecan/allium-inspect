@@ -384,8 +384,9 @@ pub enum Term {
     /// integer and a timestamp and is refused, correctly — so before this
     /// existed, every rule with a deadline in it was unreachable in a walk.
     Clock {
-        /// Milliseconds either side of the world's clock. Zero for bare `now`.
-        offset: i64,
+        /// How far either side of the world's clock, months and fixed time:
+        /// `now - 1.month` is a month back on the calendar. Zero for bare `now`.
+        offset: inspect_sim::Duration,
         /// As the author wrote it, for the report.
         written: String,
     },

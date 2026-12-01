@@ -15,7 +15,8 @@ use inspect_sim::{
 
 use crate::{
     check::Verdict,
-    journey::{Assertion, Comparison, Subject},
+    compare::{among, compare},
+    journey::{Assertion, Subject},
     run::{Outcome, Walker},
     standing::Unstood,
 };
@@ -37,8 +38,10 @@ impl Walker<'_> {
                 let (found, why) = self.read_explained(left);
                 let wanted = self.value_of(right);
                 let read = format!("{} is {}", left.as_written(), found.render());
+                let (truth, relied) = compare(&found, *operator, &wanted);
+                self.assumed_if(relied, &about);
                 (
-                    compare(&found, *operator, &wanted),
+                    truth,
                     Some(match why {
                         Some(why) => format!("{read} — {why}"),
                         None => read,
@@ -49,7 +52,11 @@ impl Walker<'_> {
                 let wanted = self.value_of(needle);
                 let (inside, why) = self.read_explained(haystack);
                 let truth = match &inside {
-                    Value::Set(items) => Truth::any(items.iter().map(|item| item.equals(&wanted))),
+                    Value::Set(items) => {
+                        let (truth, relied) = among(items, &wanted);
+                        self.assumed_if(relied, &about);
+                        truth
+                    }
                     _ => Truth::Unknown,
                 };
                 let read = format!("{} is {}", haystack.as_written(), inside.render());
@@ -526,7 +533,8 @@ impl Walker<'_> {
         let source = self.sources.get(module).map_or("", String::as_str);
         let mut env = Env::new(&self.world, module, source)
             .deriving(self.program.derivations())
-            .quoting(self.sources);
+            .quoting(self.sources)
+            .noting(&self.assumed);
         for (name, value) in bindings {
             env = env.bind(name.clone(), value.clone());
         }
@@ -661,27 +669,6 @@ pub(crate) struct Sight<'a> {
     pub(crate) contexts: &'a [String],
     pub(crate) negated: bool,
     pub(crate) line: usize,
-}
-
-/// Compare two values the way the assertion asked.
-fn compare(found: &Value, operator: Comparison, wanted: &Value) -> Truth {
-    use std::ops::Not;
-    match operator {
-        Comparison::Equal => found.equals(wanted),
-        Comparison::NotEqual => found.equals(wanted).not(),
-        _ => match found.compare(wanted) {
-            Some(ordering) => Truth::from_bool(match operator {
-                Comparison::Less => ordering.is_lt(),
-                Comparison::LessOrEqual => ordering.is_le(),
-                Comparison::Greater => ordering.is_gt(),
-                Comparison::GreaterOrEqual => ordering.is_ge(),
-                Comparison::Equal | Comparison::NotEqual => unreachable!("handled above"),
-            }),
-            // Two kinds that do not order is a question with no answer rather
-            // than a question answered no.
-            None => Truth::Unknown,
-        },
-    }
 }
 
 #[cfg(test)]

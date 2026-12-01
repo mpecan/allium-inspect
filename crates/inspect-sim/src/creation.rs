@@ -248,6 +248,7 @@ pub(crate) fn reacting(
             binding: binding.to_owned(),
             undecided: Vec::new(),
             unsettled_over: Vec::new(),
+            assumed: Vec::new(),
         });
     }
     found

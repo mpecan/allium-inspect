@@ -31,6 +31,26 @@ pub fn enabled(
     sources: &Sources,
     world: &World,
 ) -> Vec<Enabled> {
+    enabled_noting(spec, program, sources, world, &crate::eval::Notes::default())
+}
+
+/// [`enabled`], recording into `held_back` what the rules it does not list
+/// relied on a convention for.
+///
+/// A rule whose condition the convention said *no* to, for every instance,
+/// is not listed, so it has no [`Enabled::assumed`] to carry the note. Kept
+/// only on the listed ones, the convention was reported when it made a rule
+/// fire and dropped when it held one back — a *no* a reader would take for a
+/// computed one. Anything acting on the whole listing, as a journey's clock
+/// does, reads both.
+#[must_use]
+pub fn enabled_noting(
+    spec: &SpecGraph,
+    program: &Program,
+    sources: &Sources,
+    world: &World,
+    held_back: &crate::eval::Notes,
+) -> Vec<Enabled> {
     let mut found = Vec::new();
 
     for node in spec.nodes_of(NodeKind::Rule) {
@@ -41,12 +61,14 @@ pub fn enabled(
         let mut over = Vec::new();
         let mut undecided = Vec::new();
         let mut unsettled_over = Vec::new();
+        let notes = crate::eval::Notes::default();
 
         for instance in world.instances_of(entity) {
             let scope = about(
                 Env::new(world, &node.module, source)
                     .deriving(program.derivations())
-                    .quoting(sources),
+                    .quoting(sources)
+                    .noting(&notes),
                 entity,
                 binding,
                 &instance.id,
@@ -66,6 +88,7 @@ pub fn enabled(
             }
         }
 
+        let assumed = notes.take();
         if !over.is_empty() || !undecided.is_empty() {
             found.push(Enabled {
                 rule: node.id.as_str().to_owned(),
@@ -77,7 +100,10 @@ pub fn enabled(
                 binding: binding.to_owned(),
                 undecided,
                 unsettled_over,
+                assumed,
             });
+        } else {
+            held_back.extend(assumed);
         }
     }
 

@@ -46,7 +46,7 @@ pub(crate) fn apply(
     (against, rule): (Against<'_>, &str),
     (world, next): (&World, &mut World),
     (bindings, told): (BTreeMap<String, Value>, Told),
-    ensures: &[Expr],
+    (ensures, notes): (&[Expr], &crate::eval::Notes),
 ) -> Applied {
     let mut own = world.clone();
     own.next_ordinal.clone_from(&next.next_ordinal);
@@ -54,8 +54,10 @@ pub(crate) fn apply(
         crate::removals::removed_by((against, rule), &own, (&bindings, &told), ensures);
     let mut applied = Applied::default();
     {
-        let mut application =
-            Application::new(against, &mut own, bindings).telling(told).removing(removed);
+        let mut application = Application::new(against, &mut own, bindings)
+            .telling(told)
+            .removing(removed)
+            .noting(notes);
         for clause in ensures {
             applied.merge(application.apply(clause));
         }
@@ -262,6 +264,7 @@ mod tests {
             effects,
             unresolved: Vec::new(),
             unapplied: Vec::new(),
+            assumed: Vec::new(),
         }
     }
 

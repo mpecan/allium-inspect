@@ -18,6 +18,7 @@ mod answers;
 mod assert;
 pub mod check;
 mod clauses;
+mod compare;
 mod config;
 mod drive;
 pub mod evidence;

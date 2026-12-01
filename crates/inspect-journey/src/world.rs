@@ -334,7 +334,10 @@ impl Walker<'_> {
             // `now + 1.day` in a `given` means a day after the world started
             // and the same words in a `stipulate` after `after 3.days` mean a
             // day after *that*. Both are what the line says where it is.
-            Term::Clock { offset, .. } => Value::Timestamp(self.world.now + offset),
+            // On the calendar: `now + 1.month` from 31 January is the end
+            // of February. Past the end of the calendar is nothing it holds.
+            Term::Clock { offset, .. } => inspect_sim::calendar::shift(self.world.now, *offset)
+                .map_or(Value::Unknown, Value::Timestamp),
         }
     }
 
@@ -443,7 +446,8 @@ impl Walker<'_> {
         let source = self.sources.get(&instance.module).map_or("", String::as_str);
         let env = Env::new(&self.world, &instance.module, source)
             .deriving(self.program.derivations())
-            .quoting(self.sources);
+            .quoting(self.sources)
+            .noting(&self.assumed);
         field_of(instance, name, &env)
     }
 }

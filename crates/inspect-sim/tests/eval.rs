@@ -472,7 +472,7 @@ fn ordering_across_incomparable_kinds_is_undecided_and_says_why() {
     let world = library();
     let env = env(&world, "lending")
         .bind("name", Value::Str("Ada".to_owned()))
-        .bind("window", Value::Duration(1000));
+        .bind("window", Value::Duration(inspect_sim::Duration::of_millis(1000)));
     let node = compare(ident("name"), "Lt", ident("window"));
     assert_eq!(truth_of(&node, &env), Truth::Unknown);
     assert!(reasons(&node, &env)[0].contains("cannot be ordered"));
@@ -488,7 +488,7 @@ fn an_operator_that_could_not_be_applied_quotes_both_sides() {
     let world = library();
     let env = Env::new(&world, "lending", source)
         .bind("name", Value::Str("Ada".to_owned()))
-        .bind("window", Value::Duration(1000));
+        .bind("window", Value::Duration(inspect_sim::Duration::of_millis(1000)));
 
     let at = |text: &str| {
         let start = source.find(text).expect("present");
@@ -615,7 +615,7 @@ fn two_timestamps_subtract_to_a_duration() {
         .bind("earlier", Value::Timestamp(2_000));
     assert_eq!(
         value_of(&arithmetic(ident("later"), "Sub", ident("earlier")), &env),
-        Value::Duration(3_000)
+        Value::Duration(inspect_sim::Duration::of_millis(3_000))
     );
 }
 
@@ -1264,7 +1264,7 @@ fn a_duration_taken_off_a_timestamp_is_a_timestamp() {
     let world = library();
     let env = env(&world, "lending")
         .bind("at", Value::Timestamp(10_000))
-        .bind("by", Value::Duration(2_500));
+        .bind("by", Value::Duration(inspect_sim::Duration::of_millis(2_500)));
     assert_eq!(
         value_of(&arithmetic(ident("at"), "Sub", ident("by")), &env),
         Value::Timestamp(7_500)
@@ -1279,15 +1279,15 @@ fn a_duration_taken_off_a_timestamp_is_a_timestamp() {
 fn two_durations_add_and_subtract_to_a_duration() {
     let world = library();
     let env = env(&world, "lending")
-        .bind("long", Value::Duration(9_000))
-        .bind("short", Value::Duration(4_000));
+        .bind("long", Value::Duration(inspect_sim::Duration::of_millis(9_000)))
+        .bind("short", Value::Duration(inspect_sim::Duration::of_millis(4_000)));
     assert_eq!(
         value_of(&arithmetic(ident("long"), "Add", ident("short")), &env),
-        Value::Duration(13_000)
+        Value::Duration(inspect_sim::Duration::of_millis(13_000))
     );
     assert_eq!(
         value_of(&arithmetic(ident("long"), "Sub", ident("short")), &env),
-        Value::Duration(5_000)
+        Value::Duration(inspect_sim::Duration::of_millis(5_000))
     );
 }
 
@@ -3968,31 +3968,4 @@ fn a_projections_reasons_are_said_in_the_order_first_met() {
         reasons(&field(ident("xs"), "name"), &here),
         ["`Order#99` is not in this world", "`name` was read from an integer, which has no fields"]
     );
-}
-
-// --- a config default in calendar units (issue #41) ----------------------------
-
-/// Unset, `config.keep` says it is the calendar; set, it is what was set.
-#[test]
-fn a_calendar_default_says_it_is_the_calendar_until_something_sets_it() {
-    let mut derived = inspect_model::Derivations::default();
-    derived.calendar.insert("m.keep".to_owned(), "13.months".to_owned());
-    let node = field(ident("config"), "keep");
-
-    let world = World::new();
-    let here = env(&world, "m").deriving(&derived);
-    assert_eq!(value_of(&node, &here), Value::Unknown);
-    let said = reasons(&node, &here);
-    assert!(
-        said.iter().any(|it| it.contains("defaults to `13.months`, which is in calendar units")),
-        "{said:?}"
-    );
-    // Another module's parameter of the same name is not this one.
-    let elsewhere = env(&world, "other").deriving(&derived);
-    assert!(reasons(&node, &elsewhere).iter().all(|it| !it.contains("calendar")));
-
-    let mut world = World::new();
-    world.set_config("m", "keep", Value::Duration(1));
-    let here = env(&world, "m").deriving(&derived);
-    assert_eq!(value_of(&node, &here), Value::Duration(1));
 }

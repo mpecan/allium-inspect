@@ -169,6 +169,8 @@ fn statically(
                 world: inspect_sim::World::new(),
                 outcomes: outcomes.into_iter().map(as_outcome).collect(),
                 asides: asides.into_iter().map(as_outcome).collect(),
+                // Nothing is evaluated without a walk, so nothing is assumed.
+                assumed: Vec::new(),
             }
         })
         .collect();

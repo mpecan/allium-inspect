@@ -24,7 +24,12 @@
 //! **Arithmetic keeps units.** A timestamp plus a duration is a timestamp; two
 //! timestamps subtract to a duration; a duration plus an integer is nothing at
 //! all. Collapsing them to integers would let `due_at + 21` typecheck its way
-//! to an answer that means nothing.
+//! to an answer that means nothing. Months stay months: a timestamp moved by
+//! `13.months` is moved on the calendar, exactly (see `calendar`).
+//!
+//! **A convention is stated, never silent.** Two lengths no date anchors —
+//! `1.month` against `31.days` — are compared at 30 days to a month, and
+//! every answer that depended on it records an assumption beside it.
 //!
 //! Each operator is one of allium's own closed enums, so none of the three
 //! functions below has a "that is not an operator I know" branch any more. One
@@ -41,7 +46,11 @@ use super::{
     ast::{bare_name, span_of, truth_value},
     eval,
 };
-use crate::{truth::Truth, value::Value};
+use crate::{
+    calendar::{self, CONVENTION, Duration},
+    truth::Truth,
+    value::Value,
+};
 
 /// `left <op> right`.
 ///
@@ -81,24 +90,75 @@ pub fn compare(
     let mut unresolved = left.unresolved;
     unresolved.extend(right.unresolved);
 
-    let truth = match operator {
-        ComparisonOp::Eq => left.value.equals(&right.value),
-        ComparisonOp::NotEq => left.value.equals(&right.value).not(),
-        ordering_op => match left.value.compare(&right.value) {
-            Some(ordering) => Truth::from_bool(match ordering_op {
-                ComparisonOp::Lt => ordering.is_lt(),
-                ComparisonOp::LtEq => ordering.is_le(),
-                ComparisonOp::Gt => ordering.is_gt(),
-                _ => ordering.is_ge(),
-            }),
-            None => {
+    // `now - closed_at >= config.keep` is `closed_at + config.keep <= now`:
+    // the difference is counted from a date, so it is weighed on the
+    // calendar, exactly, and the two spellings fall on the same day.
+    let anchored = on_the_calendar(left_node, &right.value, env)
+        .or_else(|| on_the_calendar(right_node, &left.value, env).map(std::cmp::Ordering::reverse));
+
+    // Two lengths no date anchors are decided at 30 days to a month, and the
+    // comparison says so: see `calendar::order`.
+    let mut relied = false;
+    let truth = match (operator, anchored) {
+        (_, Some(ordering)) => Truth::from_bool(holds(operator, ordering)),
+        (ComparisonOp::Eq | ComparisonOp::NotEq, None) => {
+            let (equal, convention) = left.value.equals_noting(&right.value);
+            relied = convention;
+            if operator == ComparisonOp::Eq { equal } else { equal.not() }
+        }
+        (ordering_op, None) => match left.value.compare_noting(&right.value) {
+            (Some(ordering), convention) => {
+                relied = convention;
+                Truth::from_bool(holds(ordering_op, ordering))
+            }
+            (None, _) => {
                 unresolved.push(unorderable(&left.value, &right.value, left_node, right_node, env));
                 Truth::Unknown
             }
         },
     };
+    if relied {
+        env.assume(CONVENTION, between(left_node, right_node));
+    }
 
     Evaluation { value: truth_value(truth), unresolved }
+}
+
+/// Whether `operator` holds between two sides that order as `ordering`.
+fn holds(operator: ComparisonOp, ordering: std::cmp::Ordering) -> bool {
+    match operator {
+        ComparisonOp::Eq => ordering.is_eq(),
+        ComparisonOp::NotEq => ordering.is_ne(),
+        ComparisonOp::Lt => ordering.is_lt(),
+        ComparisonOp::LtEq => ordering.is_le(),
+        ComparisonOp::Gt => ordering.is_gt(),
+        ComparisonOp::GtEq => ordering.is_ge(),
+    }
+}
+
+/// `later - earlier` weighed against `length` on the calendar, when the
+/// difference is of two timestamps and the length has months: how `later`
+/// orders against `earlier` moved by `length`, which is exact.
+///
+/// A difference of two dates is a number of milliseconds, and against
+/// `13.months` that has no answer until a date says which months — and here
+/// one does, the earlier of the two. Weighed by the convention instead,
+/// `now - closed_at >= config.keep` fired days before `closed_at +
+/// config.keep <= now` did. `None` for anything else, which is compared as
+/// two lengths; a difference bound by a `let` arrives as a length alone and
+/// is one of those.
+fn on_the_calendar(difference: &Expr, length: &Value, env: &Env<'_>) -> Option<std::cmp::Ordering> {
+    let Value::Duration(length) = length else { return None };
+    let Expr::BinaryOp { left, op: BinaryOp::Sub, right, .. } = difference else { return None };
+    if length.months == 0 {
+        return None;
+    }
+    let (Value::Timestamp(later), Value::Timestamp(earlier)) =
+        (eval(left, env).value, eval(right, env).value)
+    else {
+        return None;
+    };
+    Some(later.cmp(&calendar::shift(earlier, *length)?))
 }
 
 /// Why two values could not be ordered, quoting the pair.
@@ -205,15 +265,20 @@ pub fn arithmetic(
     // left doing it raw.
     let computed = match (&left.value, operator, &right.value) {
         // A timestamp plus a duration is a timestamp; the units are the point.
+        // Months on the calendar, exactly: a date anchors them.
         (Value::Timestamp(at), BinaryOp::Add, Value::Duration(by)) => {
-            at.checked_add(*by).map(Value::Timestamp).ok_or(Fault::Overflow)
+            calendar::shift(*at, *by).map(Value::Timestamp).ok_or(Fault::Overflow)
         }
-        (Value::Timestamp(at), BinaryOp::Sub, Value::Duration(by)) => {
-            at.checked_sub(*by).map(Value::Timestamp).ok_or(Fault::Overflow)
-        }
-        (Value::Timestamp(later), BinaryOp::Sub, Value::Timestamp(earlier)) => {
-            later.checked_sub(*earlier).map(Value::Duration).ok_or(Fault::Overflow)
-        }
+        (Value::Timestamp(at), BinaryOp::Sub, Value::Duration(by)) => by
+            .negated()
+            .and_then(|back| calendar::shift(*at, back))
+            .map(Value::Timestamp)
+            .ok_or(Fault::Overflow),
+        (Value::Timestamp(later), BinaryOp::Sub, Value::Timestamp(earlier)) => later
+            .checked_sub(*earlier)
+            .map(|millis| Value::Duration(Duration::of_millis(millis)))
+            .ok_or(Fault::Overflow),
+        // Months and fixed time kept apart, so exact, with no convention.
         (Value::Duration(left), BinaryOp::Add, Value::Duration(right)) => {
             left.checked_add(*right).map(Value::Duration).ok_or(Fault::Overflow)
         }
@@ -225,7 +290,10 @@ pub fn arithmetic(
         // difference. In the order they were added, and never twice, so the
         // same steps give the same set whatever else is in the world.
         (Value::Set(items), BinaryOp::Add | BinaryOp::Sub, other) if !other.is_unknown() => {
-            let (members, unsure) = combined(items, operator, other);
+            let (members, unsure, relied) = combined(items, operator, other);
+            if relied {
+                env.assume(CONVENTION, between(left_node, right_node));
+            }
             if let Some(member) = unsure {
                 let span = between(left_node, right_node);
                 unresolved.push(Unresolved {
@@ -312,24 +380,37 @@ pub fn arithmetic(
 /// Compared as the spec compares values, as [`Value::set_of`] does: `{x} + y`
 /// with both undecided is not one member, and `s - {x}` with `x` undecided
 /// takes away nothing it cannot show is `x` — it keeps the member and says so.
-fn combined(items: &[Value], operator: BinaryOp, other: &Value) -> (Vec<Value>, Option<String>) {
+///
+/// Two lengths no date anchors are weighed by the convention, and the third
+/// half of the answer says whether any was.
+fn combined(
+    items: &[Value],
+    operator: BinaryOp,
+    other: &Value,
+) -> (Vec<Value>, Option<String>, bool) {
     let others: &[Value] = match other {
         Value::Set(more) => more,
         one => std::slice::from_ref(one),
     };
+    let relied = std::cell::Cell::new(false);
+    let equals = |a: &Value, b: &Value| {
+        let (truth, convention) = a.equals_noting(b);
+        relied.set(relied.get() || convention);
+        truth
+    };
     if operator == BinaryOp::Add {
         let mut out = items.to_vec();
         for value in others {
-            if !out.iter().any(|member| member.equals(value) == Truth::True) {
+            if !out.iter().any(|member| equals(member, value) == Truth::True) {
                 out.push(value.clone());
             }
         }
-        (out, None)
+        (out, None, relied.get())
     } else {
         let mut unsure = None;
         let kept = items
             .iter()
-            .filter(|item| match Truth::any(others.iter().map(|other| item.equals(other))) {
+            .filter(|item| match Truth::any(others.iter().map(|other| equals(item, other))) {
                 Truth::True => false,
                 Truth::False => true,
                 Truth::Unknown => {
@@ -339,7 +420,7 @@ fn combined(items: &[Value], operator: BinaryOp, other: &Value) -> (Vec<Value>, 
             })
             .cloned()
             .collect();
-        (kept, unsure)
+        (kept, unsure, relied.get())
     }
 }
 

@@ -25,17 +25,7 @@ pub(super) fn member(whole: &Expr, object: &Expr, field: &Ident, env: &Env<'_>) 
         // would be false on both counts.
         return match env.world.config(env.module, field) {
             Value::Unknown => Evaluation::unknown(
-                match env.calendar_default(field) {
-                    Some(written) => format!(
-                        "`config.{field}` defaults to `{written}`, which {}",
-                        super::literals::CALENDAR
-                    ),
-                    None => env.world.why_config_is_undecided(
-                        env.module,
-                        field,
-                        &format!("config.{field}"),
-                    ),
-                },
+                env.world.why_config_is_undecided(env.module, field, &format!("config.{field}")),
                 whole,
                 env.source,
             ),

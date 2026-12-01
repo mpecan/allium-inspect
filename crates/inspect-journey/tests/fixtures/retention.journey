@@ -1,5 +1,6 @@
 -- Issue #41: a retention period in months or years, beside a deadline that
--- has not started and one that has.
+-- has not started and one that has — computed on the calendar when a date
+-- anchors it, and by a stated convention, noted, when nothing does.
 
 journey ArchivesAfterKeep {
     cast:
@@ -23,15 +24,89 @@ journey ALedgerNobodyOpenedIsNeverPurged {
         then l.purged = false
 }
 
+-- Closed on 1 January 1970, kept thirteen months: due on 1 February 1971,
+-- which is day 396 — not day 390, which thirty-day months would have said.
 journey AClosedOrderMeetsACalendarPeriod {
     cast:
         o: Order
     given:
         o.closed_at = now
         o.archived = false
+    1. the day before
+        after 395.days
+        then o.archived = false
+    2. the day it is due
+        after 1.day
+        then o.archived = true
+}
+
+-- Closed on 31 January and kept a month: due on the last day of February.
+journey AMonthFromTheThirtyFirst {
+    cast:
+        o: Order
+    given:
+        config.keep = 1.month
+        o.closed_at = null
+        o.archived = false
+    1. the order closes on the thirty-first
+        after 30.days
+        stipulate o.closed_at = now
+        then o.archived = false
+    2. the day before the end of February
+        after 27.days
+        then o.archived = false
+    3. the end of February
+        after 1.day
+        then o.archived = true
+}
+
+-- A month from 1 January is thirty-one days, on the calendar.
+journey TheClockMovesByCalendarMonths {
+    cast:
+        o: Order
+    given:
+        o.closed_at = now
+        o.archived = false
+    1. a month passes
+        after 1.month
+        then o.closed_at = now - 31.days
+        then o.closed_at = now - 1.month
+}
+
+-- Thirteen months against 390 days has no date to anchor it.
+journey AJourneyComparisonByConvention {
+    cast:
+        o: Order
+    given:
+        o.closed_at = null
+        o.archived = false
+    1. the period, restated in days
+        then config.keep = 390.days
+}
+
+-- A plan of a year is under 365 days at 360 to a year, and says so.
+journey ARuleDecidingByConventionSaysSo {
+    cast:
+        p: Plan
+    given:
+        p.term = 1.year
+        p.short = false
     1. a day passes
         after 1.day
-        then o.archived = false
+        then p.short = true
+}
+
+-- Thirteen months is not under 365 days at 360 to a year, so the clock
+-- leaves the plan alone: an answer the convention gave, and says so.
+journey ARuleHeldBackByConventionSaysSo {
+    cast:
+        p: Plan
+    given:
+        p.term = 13.months
+        p.short = false
+    1. a day passes
+        after 1.day
+        then p.short = false
 }
 
 journey APeriodRestatedInDaysIsDecided {

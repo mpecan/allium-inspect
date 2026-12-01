@@ -440,6 +440,19 @@
                   </div>
                 </li>
               {/each}
+              <!-- What an answer in this step relied on a convention for: a
+                   month taken at thirty days. Decided, so no part of the
+                   step's mark — and said, so a computed answer and an assumed
+                   one never read alike. -->
+              {#each step.assumed as note, at (at)}
+                <li class="quiet assumed">
+                  <span class="assumed-mark">assumed</span>
+                  <div class="line-body">
+                    {#if note.expression}<code>{note.expression}</code>{/if}
+                    <p class="detail">{note.convention}</p>
+                  </div>
+                </li>
+              {/each}
             </ul>
             {#if worthShowing(shown)}
               <Evidence
@@ -844,6 +857,16 @@
 
   .line-body {
     min-width: 0;
+  }
+
+  /* Not a verdict mark: the step's answer stands, and this says what it
+     stood on. Cool, unfilled, and apart from the amber of undecided. */
+  .assumed-mark {
+    flex: none;
+    font-size: var(--t-micro);
+    letter-spacing: var(--track-micro);
+    text-transform: uppercase;
+    color: var(--assumed);
   }
 
   .lines code {

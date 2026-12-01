@@ -258,6 +258,7 @@ fn offered(name: &str, trigger: &str, binding: &str, over: &[&EntityId]) -> Enab
         binding: binding.to_owned(),
         undecided: Vec::new(),
         unsettled_over: Vec::new(),
+        assumed: Vec::new(),
     }
 }
 

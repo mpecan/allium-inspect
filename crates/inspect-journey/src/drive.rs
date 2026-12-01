@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use inspect_sim::{StepOutcome, Value, enabled, step::step, world::Event};
+use inspect_sim::{StepOutcome, Value, enabled_noting, step::step, world::Event};
 
 mod fires;
 mod left;
@@ -132,6 +132,8 @@ impl Walker<'_> {
         self.firings += 1;
         let outcome = step(self.spec, self.program, self.sources, &self.world, event);
         let turn = self.firings;
+        // Refused or fired, a rule decided by a convention says so on the step.
+        self.assumed.extend(outcome.rules.iter().flat_map(|rule| rule.assumed.iter().cloned()));
         for rule in &outcome.rules {
             match rule.disposition {
                 Disposition::Fired => {
@@ -217,9 +219,15 @@ impl Walker<'_> {
             // The event to fire, the instance it is about, and the rules it
             // was fired for.
             let mut waiting: Vec<(Event, Value, Vec<String>)> = Vec::new();
-            let listed = enabled(self.spec, self.program, self.sources, &self.world);
+            // What deciding each condition assumed is this step's, whether
+            // the answer was to fire, to wait, or to leave the rule alone.
+            let held_back = inspect_sim::Notes::default();
+            let listed =
+                enabled_noting(self.spec, self.program, self.sources, &self.world, &held_back);
+            self.assumed.extend(held_back.take());
             let mut undecided = Vec::new();
             for rule in listed {
+                self.assumed.extend(rule.assumed.iter().cloned());
                 if !rule.undecided.is_empty() {
                     unsure.insert(rule.name.clone());
                 }

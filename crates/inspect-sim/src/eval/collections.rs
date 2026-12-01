@@ -477,8 +477,20 @@ pub(super) fn membership(
         // Found among the members it holds is found. Not found, among the
         // members of a collection that may have left some out, is not settled.
         Value::Set(items) => {
+            let mut relied = false;
+            let found = Truth::any(items.iter().map(|item| {
+                let (truth, convention) = item.equals_noting(&needle.value);
+                relied |= convention;
+                truth
+            }));
+            if relied {
+                let span = super::span_of(element)
+                    .zip(super::span_of(collection))
+                    .map(|(from, to)| inspect_model::Span::new(from.start, to.end));
+                env.assume(crate::calendar::CONVENTION, span);
+            }
             let (answer, omitted) = lambdas::undecided_by_omission(
-                Truth::any(items.iter().map(|item| item.equals(&needle.value))),
+                found,
                 Truth::False,
                 incomplete.then_some(collection),
                 "in",

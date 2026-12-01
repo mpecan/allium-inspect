@@ -589,6 +589,7 @@ fn verdict(name: &str, truth: Truth, already_broken: bool) -> InvariantVerdict {
         truth,
         already_broken,
         unresolved: Vec::new(),
+        assumed: Vec::new(),
     }
 }
 
@@ -602,6 +603,7 @@ fn rule_outcome(name: &str, unresolved: Vec<Unresolved>) -> RuleOutcome {
         effects: Vec::new(),
         unresolved,
         unapplied: Vec::new(),
+        assumed: Vec::new(),
     }
 }
 

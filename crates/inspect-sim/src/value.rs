@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{eval::Unresolved, truth::Truth};
+use crate::{calendar::Duration, eval::Unresolved, truth::Truth};
 
 /// The identity of one entity instance in a world.
 ///
@@ -73,12 +73,13 @@ pub enum Value {
     Str(String),
     /// A member of an enumeration, or a state of a status field.
     Enum(String),
-    /// Milliseconds. A duration is not an integer: `21.days` and `21` are
-    /// different things and comparing them is a spec error worth surfacing.
-    Duration(#[ts(type = "number")] i64),
-    /// Milliseconds since an arbitrary origin. The simulator's clock has no
-    /// calendar — `now` is a number the user advances, and nothing here needs
-    /// to know what year it is.
+    /// Calendar months and fixed time, kept apart: see [`Duration`]. A
+    /// duration is not an integer: `21.days` and `21` are different things
+    /// and comparing them is a spec error worth surfacing.
+    Duration(Duration),
+    /// Milliseconds since 1970-01-01T00:00Z, on the calendar the `calendar`
+    /// module describes. `now` is a number the user advances from `0`, never
+    /// a reading of the system clock.
     Timestamp(#[ts(type = "number")] i64),
     /// A reference to another instance.
     Ref(EntityId),
@@ -142,7 +143,7 @@ impl Value {
             Value::Float(value) => value.to_string(),
             Value::Str(value) => format!("\"{value}\""),
             Value::Enum(value) => value.clone(),
-            Value::Duration(millis) => render_duration(*millis),
+            Value::Duration(length) => length.render(),
             Value::Timestamp(millis) => format!("t+{millis}"),
             Value::Ref(id) => id.as_str().to_owned(),
             Value::Set(items) => {
@@ -214,14 +215,56 @@ impl Value {
     /// Comparing values of different kinds is `false`, not undecided: the spec
     /// asked a question with a definite answer, and the answer is no. The one
     /// exception is a number against a number of the other numeric kind.
+    ///
+    /// Two lengths whose answer turns on how long a month is — `1.month`
+    /// against `30.days` — are undecided here: this applies no convention.
+    /// What answers a spec's own comparison is [`Value::equals_noting`].
     #[must_use]
     pub fn equals(&self, other: &Value) -> Truth {
+        self.equality(other, &mut None)
+    }
+
+    /// [`Value::equals`], deciding two lengths no date anchors by
+    /// [`crate::calendar::CONVENTION`], and whether the answer relied on it.
+    #[must_use]
+    pub fn equals_noting(&self, other: &Value) -> (Truth, bool) {
+        let mut relied = Some(false);
+        let truth = self.equality(other, &mut relied);
+        (truth, relied == Some(true))
+    }
+
+    /// Order two values, as [`Value::compare`] does, deciding two lengths no
+    /// date anchors by the convention, and whether the answer relied on it.
+    #[must_use]
+    pub fn compare_noting(&self, other: &Value) -> (Option<std::cmp::Ordering>, bool) {
+        match (self, other) {
+            (Value::Duration(left), Value::Duration(right)) => {
+                let (ordering, relied) = crate::calendar::order(*left, *right);
+                (Some(ordering), relied)
+            }
+            _ => (self.compare(other), false),
+        }
+    }
+
+    /// Equality, with the convention applied when `convention` is `Some`, and
+    /// set to `Some(true)` there whenever an answer relied on it.
+    fn equality(&self, other: &Value, convention: &mut Option<bool>) -> Truth {
         match (self, other) {
             (Value::Unknown, _) | (_, Value::Unknown) => Truth::Unknown,
             (Value::Int(left), Value::Float(right)) | (Value::Float(right), Value::Int(left)) => {
                 Truth::from_bool(close(*left as f64, *right))
             }
             (Value::Float(left), Value::Float(right)) => Truth::from_bool(close(*left, *right)),
+            (Value::Duration(left), Value::Duration(right)) => {
+                match (crate::calendar::order(*left, *right), convention) {
+                    ((ordering, false), _) => Truth::from_bool(ordering.is_eq()),
+                    ((ordering, true), Some(relied)) => {
+                        *relied = true;
+                        Truth::from_bool(ordering.is_eq())
+                    }
+                    ((_, true), None) => Truth::Unknown,
+                }
+            }
             // A set is equal to another holding the same members in any order:
             // `{"a", "b"}` is `{"b", "a"}`. Compared by position, a journey
             // that wrote a set back in another order than the spec stored it
@@ -238,8 +281,10 @@ impl Value {
             // anywhere the two are unequal only if some member has nothing on
             // the other side it could be.
             (Value::Set(left), Value::Set(right)) => {
-                let pairs: Vec<Vec<Truth>> =
-                    left.iter().map(|a| right.iter().map(|b| a.equals(b)).collect()).collect();
+                let pairs: Vec<Vec<Truth>> = left
+                    .iter()
+                    .map(|a| right.iter().map(|b| a.equality(b, convention)).collect())
+                    .collect();
                 if left.len() == right.len() && paired(&pairs, |truth| truth == Truth::True) {
                     Truth::True
                 } else if self.holds_unknown() || other.holds_unknown() {
@@ -250,8 +295,8 @@ impl Value {
                     // More members definitely distinct on one side than the
                     // other holds at all, counting a repeat once: `{x} = {a,
                     // b}` is no, whatever `x` is.
-                    let outnumbered =
-                        distinct_known(left) > right.len() || distinct_known(right) > left.len();
+                    let outnumbered = distinct_known(left, convention) > right.len()
+                        || distinct_known(right, convention) > left.len();
                     if stranded_left || stranded_right || outnumbered {
                         Truth::False
                     } else {
@@ -269,14 +314,18 @@ impl Value {
     ///
     /// `None` when they are not — comparing a string to a duration is a question
     /// with no answer rather than a question answered no, so the caller reports
-    /// it as undecided.
+    /// it as undecided. `None` too for two lengths whose order turns on how
+    /// long a month is: see [`Value::compare_noting`].
     #[must_use]
     pub fn compare(&self, other: &Value) -> Option<std::cmp::Ordering> {
         use std::cmp::Ordering;
         match (self, other) {
             (Value::Int(left), Value::Int(right)) => Some(left.cmp(right)),
-            (Value::Duration(left), Value::Duration(right))
-            | (Value::Timestamp(left), Value::Timestamp(right)) => Some(left.cmp(right)),
+            (Value::Duration(left), Value::Duration(right)) => {
+                let (ordering, relied) = crate::calendar::order(*left, *right);
+                (!relied).then_some(ordering)
+            }
+            (Value::Timestamp(left), Value::Timestamp(right)) => Some(left.cmp(right)),
             (Value::Float(left), Value::Float(right)) => {
                 if close(*left, *right) {
                     Some(Ordering::Equal)
@@ -310,33 +359,12 @@ impl Value {
     }
 }
 
-/// A duration in the largest unit that divides it exactly.
-fn render_duration(millis: i64) -> String {
-    const UNITS: [(i64, &str); 6] = [
-        (604_800_000, "weeks"),
-        (86_400_000, "days"),
-        (3_600_000, "hours"),
-        (60_000, "minutes"),
-        (1_000, "seconds"),
-        (1, "milliseconds"),
-    ];
-    for (size, name) in UNITS {
-        if millis != 0 && millis % size == 0 {
-            let count = millis / size;
-            // `1.day` rather than `1.days`, because that is how a spec writes it.
-            let unit = if count == 1 { name.trim_end_matches('s') } else { name };
-            return format!("{count}.{unit}");
-        }
-    }
-    format!("{millis}.milliseconds")
-}
-
 /// How many members of `items` are settled and definitely distinct from each
 /// other: a lower bound on how many members the collection has.
-fn distinct_known(items: &[Value]) -> usize {
+fn distinct_known(items: &[Value], convention: &mut Option<bool>) -> usize {
     let mut members: Vec<&Value> = Vec::new();
     for item in items.iter().filter(|item| !item.holds_unknown()) {
-        if !members.iter().any(|member| member.equals(item) == Truth::True) {
+        if !members.iter().any(|member| member.equality(item, convention) == Truth::True) {
             members.push(item);
         }
     }
@@ -498,17 +526,17 @@ mod tests {
 
     #[test]
     fn a_duration_renders_in_the_largest_unit_that_divides_it() {
-        assert_eq!(Value::Duration(2 * 3_600_000).render(), "2.hours");
-        assert_eq!(Value::Duration(30 * 86_400_000).render(), "30.days");
-        assert_eq!(Value::Duration(1_500).render(), "1500.milliseconds");
-        assert_eq!(Value::Duration(0).render(), "0.milliseconds");
+        assert_eq!(Value::Duration(Duration::of_millis(2 * 3_600_000)).render(), "2.hours");
+        assert_eq!(Value::Duration(Duration::of_millis(30 * 86_400_000)).render(), "30.days");
+        assert_eq!(Value::Duration(Duration::of_millis(1_500)).render(), "1500.milliseconds");
+        assert_eq!(Value::Duration(Duration::of_millis(0)).render(), "0.milliseconds");
     }
 
     #[test]
     fn one_of_something_is_singular() {
         // `1.days` is not how a spec writes it.
-        assert_eq!(Value::Duration(86_400_000).render(), "1.day");
-        assert_eq!(Value::Duration(604_800_000).render(), "1.week");
+        assert_eq!(Value::Duration(Duration::of_millis(86_400_000)).render(), "1.day");
+        assert_eq!(Value::Duration(Duration::of_millis(604_800_000)).render(), "1.week");
     }
 
     #[test]
@@ -517,8 +545,8 @@ mod tests {
         // picks the larger unit and is honest about it in its doc rather than
         // guessing which one somebody typed — anywhere the spelling matters, the
         // text is kept beside the value.
-        assert_eq!(Value::Duration(21 * 86_400_000).render(), "3.weeks");
-        assert_eq!(Value::Duration(24 * 3_600_000).render(), "1.day");
+        assert_eq!(Value::Duration(Duration::of_millis(21 * 86_400_000)).render(), "3.weeks");
+        assert_eq!(Value::Duration(Duration::of_millis(24 * 3_600_000)).render(), "1.day");
     }
 
     #[test]
@@ -567,7 +595,7 @@ mod tests {
             Truth::False
         );
         assert_eq!(Value::Int(1).equals(&Value::Bool(true)), Truth::False);
-        assert_eq!(Value::Duration(1).equals(&Value::Int(1)), Truth::False);
+        assert_eq!(Value::Duration(Duration::of_millis(1)).equals(&Value::Int(1)), Truth::False);
     }
 
     #[test]
@@ -677,7 +705,11 @@ mod tests {
     fn ordering_works_within_a_kind() {
         use std::cmp::Ordering;
         assert_eq!(Value::Int(1).compare(&Value::Int(2)), Some(Ordering::Less));
-        assert_eq!(Value::Duration(5).compare(&Value::Duration(5)), Some(Ordering::Equal));
+        assert_eq!(
+            Value::Duration(Duration::of_millis(5))
+                .compare(&Value::Duration(Duration::of_millis(5))),
+            Some(Ordering::Equal)
+        );
         assert_eq!(Value::Timestamp(9).compare(&Value::Timestamp(2)), Some(Ordering::Greater));
         assert_eq!(
             Value::Str("a".to_owned()).compare(&Value::Str("b".to_owned())),
@@ -689,8 +721,11 @@ mod tests {
     fn ordering_across_incomparable_kinds_has_no_answer() {
         // Not "false": the question has no answer, and the caller reports it as
         // undecided rather than as a definite no.
-        assert_eq!(Value::Str("a".to_owned()).compare(&Value::Duration(1)), None);
-        assert_eq!(Value::Duration(1).compare(&Value::Timestamp(1)), None);
+        assert_eq!(
+            Value::Str("a".to_owned()).compare(&Value::Duration(Duration::of_millis(1))),
+            None
+        );
+        assert_eq!(Value::Duration(Duration::of_millis(1)).compare(&Value::Timestamp(1)), None);
         assert_eq!(Value::Unknown.compare(&Value::Int(1)), None);
         assert_eq!(Value::Null.compare(&Value::Int(1)), None);
     }
@@ -730,7 +765,7 @@ mod tests {
         // that makes a reader distrust everything else on the panel.
         assert_eq!(Value::Unknown.described(), "an unknown");
         assert_eq!(Value::Int(0).described(), "an integer");
-        assert_eq!(Value::Duration(0).described(), "a duration");
+        assert_eq!(Value::Duration(Duration::of_millis(0)).described(), "a duration");
         assert_eq!(Value::Str(String::new()).described(), "a string");
         assert_eq!(Value::Enum(String::new()).described(), "a state");
         assert_eq!(Value::Ref(EntityId::new("E", 1)).described(), "a reference");
@@ -745,7 +780,7 @@ mod tests {
             Value::Float(0.0),
             Value::Str(String::new()),
             Value::Enum(String::new()),
-            Value::Duration(0),
+            Value::Duration(Duration::of_millis(0)),
             Value::Timestamp(0),
             Value::Ref(EntityId::new("E", 1)),
             Value::Set(Vec::new()),
@@ -841,7 +876,7 @@ mod tests {
             Value::Int(-3),
             Value::Str("hello".to_owned()),
             Value::Enum("visible".to_owned()),
-            Value::Duration(1000),
+            Value::Duration(Duration::of_millis(1000)),
             Value::Timestamp(42),
             Value::Ref(EntityId::new("Message", 2)),
             Value::Set(vec![Value::Int(1)]),

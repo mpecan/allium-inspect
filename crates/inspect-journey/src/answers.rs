@@ -592,7 +592,10 @@ mod tests {
         assert!(!named("repo").mentions("issue"));
         assert!(!Term::Set(vec![named("repo")]).mentions("issue"));
         assert!(!Term::Literal(inspect_sim::Value::Bool(true)).mentions("issue"));
-        assert!(!Term::Clock { offset: 0, written: "now".to_owned() }.mentions("issue"));
+        assert!(
+            !Term::Clock { offset: inspect_sim::Duration::default(), written: "now".to_owned() }
+                .mentions("issue")
+        );
     }
 
     #[test]

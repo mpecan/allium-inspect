@@ -5,7 +5,13 @@
   // what changed, and what could the simulator not decide. Every clause gets a
   // line and a verdict mark, and the undecided ones are the only entries that
   // carry a fill, because they are the only ones that need a person.
+  //
+  // A decided answer that relied on a convention — a month taken at thirty
+  // days — is said under whatever it decided, marked "assumed" and never
+  // filled: it is not undecided, and a reader still has to be able to tell a
+  // computed answer from an assumed one.
 
+  import type { Assumption } from "../api/Assumption";
   import type { RuleOutcome } from "../api/RuleOutcome";
   import type { StepOutcome } from "../api/StepOutcome";
   import Verdict from "../panels/Verdict.svelte";
@@ -35,7 +41,36 @@
   const uncheckable = $derived(
     outcome?.invariants.filter((i) => i.truth === "unknown") ?? [],
   );
+  const conventional = $derived(outcome?.invariants.filter((i) => i.assumed.length > 0) ?? []);
+
+  /** What a rule assumed that none of its clauses already says. */
+  function besideClauses(rule: RuleOutcome): Assumption[] {
+    const said = rule.requires.flatMap((clause) => clause.assumed);
+    return rule.assumed.filter(
+      (one) =>
+        !said.some(
+          (other) =>
+            other.expression === one.expression &&
+            other.convention === one.convention &&
+            other.span?.start === one.span?.start,
+        ),
+    );
+  }
 </script>
+
+{#snippet assumptions(list: Assumption[])}
+  {#if list.length > 0}
+    <ul class="assumptions">
+      {#each list as note, at (at)}
+        <li class="assumed prose">
+          <span class="mark">assumed</span>
+          {#if note.expression}<code>{note.expression}</code>{/if}
+          <span class="convention">{note.convention}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
 
 <section class="trace" aria-label="What the step did">
   {#if !outcome}
@@ -82,6 +117,7 @@
                     {/each}
                   </ul>
                 {/if}
+                {@render assumptions(clause.assumed)}
               </li>
             {/each}
           </ul>
@@ -90,6 +126,8 @@
             No preconditions: this rule runs whenever its trigger happens.
           </p>
         {/if}
+
+        {@render assumptions(besideClauses(rule))}
 
         {#if rule.effects.length > 0}
           <ul class="effects">
@@ -189,6 +227,24 @@
       </article>
     {/if}
 
+    {#if conventional.length > 0}
+      <article class="invariants">
+        <h3>
+          {conventional.length} invariant{conventional.length === 1 ? "" : "s"} decided by
+          convention
+        </h3>
+        <ul>
+          {#each conventional as invariant, index (index)}
+            <li>
+              <Verdict kind={invariant.truth} />
+              {invariant.name}
+              {@render assumptions(invariant.assumed)}
+            </li>
+          {/each}
+        </ul>
+      </article>
+    {/if}
+
     {#if outcome.newly_enabled.length > 0}
       <article class="enabled">
         <h3>Now possible</h3>
@@ -214,6 +270,7 @@
                      question. -->
                 <span class="undecided">{note.reason}</span>
               {/each}
+              {@render assumptions(rule.assumed)}
             </li>
           {/each}
         </ul>
@@ -329,6 +386,29 @@
   }
   .why li {
     color: var(--verdict-unknown);
+    font-size: var(--t-micro);
+  }
+
+  /* Beside what it decided, never filled: the answer stands. */
+  .assumptions {
+    flex-basis: 100%;
+    margin: 2px 0 0 1.6rem;
+    border-left: 2px dotted var(--assumed);
+    padding-left: var(--gap-2);
+  }
+  .assumptions li {
+    display: block;
+    color: var(--ink-dim);
+    font-size: var(--t-micro);
+  }
+  .assumed .mark {
+    margin-right: var(--gap-1);
+    letter-spacing: var(--track-micro);
+    text-transform: uppercase;
+    color: var(--assumed);
+  }
+  .assumed code {
+    margin-right: var(--gap-1);
     font-size: var(--t-micro);
   }
 
