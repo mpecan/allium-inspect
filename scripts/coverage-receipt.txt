@@ -5,4 +5,4 @@
 # rust_fingerprint in scripts/common.sh); <commit> is where to find them. After
 # a squash-merge drops <commit>, the gate finds the commit on main with the same
 # sources. Receipts without a fingerprint are still read.
-356d84cac7f550c7a2fec617df695b0d8e5097f1 96 2026-11-04T09:35:57Z 2f900b0d4e92b2d6af500dba0c98bb61e583c8f4
+dcbba369a1c8d8a98770f70012123a5495320be4 96 2026-12-01T13:01:12Z ba4e03ffcaa84bf69eaf4877c0eb4851bb5842a2
