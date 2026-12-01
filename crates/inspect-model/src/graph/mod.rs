@@ -17,11 +17,18 @@
 //! changes between identical runs cannot be snapshot-tested or diffed.
 
 mod detail;
+mod digest;
+mod outline;
 
 pub use detail::{
     ActorDetail, ConfigDetail, ConfigParameter, EntityDetail, EntityField, EntityKind, EnumDetail,
     InvariantDetail, NodeDetail, RuleClause, RuleDetail, SurfaceDetail, SurfaceOperation,
     TransitionEdge, TransitionGraph, TriggerDetail, TriggerSource,
+};
+pub use digest::digest;
+pub use outline::{
+    ActorSummary, ConstructDetail, EntitySummary, FieldSummary, InvariantSummary, ModuleDetail,
+    NodeSummary, Outline, OutlineNode, RuleSummary, SurfaceSummary, TriggerSummary,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -146,8 +153,11 @@ impl std::fmt::Display for NodeId {
 }
 
 /// One construct in the spec set.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../ui/src/lib/api/")]
+///
+/// Not a wire type for the browser: it gets an [`OutlineNode`] up front and a
+/// [`ConstructDetail`] on selection. So no TypeScript is generated for it, and
+/// UI code cannot read `.detail` off something it holds before a selection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     pub id: NodeId,
     pub kind: NodeKind,
@@ -379,8 +389,10 @@ pub struct Obligation {
 }
 
 /// Every module, construct and relationship in one spec set.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../ui/src/lib/api/")]
+///
+/// What `--print-graph` and `/api/spec` print, and what the server holds. The
+/// browser reads it in two halves instead; see [`Outline`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpecGraph {
     /// The CLI version the documents were produced by.
     pub allium_version: String,

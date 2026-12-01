@@ -8,10 +8,10 @@ why; this file is about working on it.
 ## Layout
 
 ```
-crates/inspect-model   allium output → one linked SpecGraph, plus view projections
+crates/inspect-model   allium output → one linked SpecGraph, its outline/detail split, view projections
 crates/inspect-sim     three-valued evaluator, world, step engine
 crates/inspect-journey journeys: grammar, static check, and the walk
-crates/inspect-server  axum routes; the built UI embedded via rust-embed
+crates/inspect-server  axum routes (outline, detail on request); the built UI via rust-embed
 apps/inspect           args, `.allium-inspect.toml`, a free port, a browser, a watcher
 apps/journey           `allium-journey`: the same walk without a browser
 ui                     Svelte 5; wire types generated from the Rust by ts-rs
@@ -148,9 +148,22 @@ because both actually care about the shape.
 
 Converting the rest is a separate decision and not an obviously good one.
 
-The expression trees go in `Program`, not in `SpecGraph`. The graph is what the
-browser draws and is under half a megabyte for a five-module spec set; the ASTs
-are an order of magnitude larger and only the simulator reads them.
+The expression trees go in `Program`, not in `SpecGraph`. The ASTs are an order
+of magnitude larger than the graph and only the simulator reads them.
+
+The browser does not get the `SpecGraph` either; `--print-graph` and
+`/api/spec` do. It gets an `Outline` (`graph/outline.rs`): every node with a
+`NodeSummary` — what its box and the lifecycle view need — and every edge,
+diagnostic, finding and obligation. A module's full `NodeDetail` and `Prose`
+come from `/api/spec/detail/{module}` when something in it is selected. The two
+halves rebuild the graph's nodes exactly, and a test says so; a summary that
+quietly drops something is a reader shown less than the spec says. Every half
+carries the `digest` of the inspection (`graph/digest.rs`), the server refuses
+a request naming another one with 409, and the UI checks an answer against the
+outline on screen *when it arrives* — so text from one version of a spec is
+never shown under a picture of another. `SpecGraph` and `Node` deliberately
+have no generated TypeScript, so a UI read of `.detail` off something it holds
+up front is a type error.
 
 ### 7. Gates must be able to fail
 

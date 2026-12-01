@@ -6,11 +6,11 @@
   // making them reach for the mouse to take the first result is the sort of
   // thing that makes a tool feel like a form.
 
-  import type { Node } from "./api/Node";
+  import type { OutlineNode } from "./api/OutlineNode";
   import { search, SHOWN } from "./search";
 
   interface Props {
-    nodes: Node[];
+    nodes: OutlineNode[];
     onpick: (id: string) => void;
   }
 

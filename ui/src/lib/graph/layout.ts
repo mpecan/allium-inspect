@@ -15,7 +15,7 @@
 // is factored out here and covered.
 
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import type { NodeKind } from "../api/NodeKind";
 import type { ViewKind } from "../client";
 import { summaryRows, type Row } from "./rows";
@@ -178,7 +178,7 @@ function rowWidth(row: Row): number {
  * rather than being told how many there are, so that what is measured and what
  * is drawn cannot drift apart.
  */
-export function measure(node: Node): { width: number; height: number } {
+export function measure(node: OutlineNode): { width: number; height: number } {
   const rows = summaryRows(node);
   const widest = rows.reduce((max, row) => Math.max(max, rowWidth(row)), 0);
   const content = Math.max(
@@ -195,7 +195,7 @@ export function measure(node: Node): { width: number; height: number } {
 }
 
 /** The room an enum's shape costs it, over a rectangle of the same content. */
-function enumShape(node: Node, rows: number): { width: number; height: number } {
+function enumShape(node: OutlineNode, rows: number): { width: number; height: number } {
   if (node.kind !== "enum") {
     return { width: 0, height: 0 };
   }
@@ -256,7 +256,7 @@ export function optionsFor(view: ViewKind): Record<string, string> {
 export async function layout(
   elk: ElkLike,
   view: ViewKind,
-  nodes: Node[],
+  nodes: OutlineNode[],
   edges: Edge[],
   /**
    * Lay each file out inside a container of its own.

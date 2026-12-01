@@ -56,7 +56,7 @@ test("she opens it in a browser", async ({ page }) => {
   );
   await expect(page.locator(".svelte-flow__node").first()).toBeVisible();
 
-  await frames.take(page, `${JOURNEY}.3`, "the domain view, first paint", `${HERE}:37`, tags());
+  await frames.take(page, `${JOURNEY}.3`, "the domain view, first paint", `${HERE}:46`, tags());
 });
 
 // journey: SomebodyMeetsASpecTheyDidNotWrite.4
@@ -70,8 +70,13 @@ test("she picks something that looks load-bearing", async ({ page }) => {
   // `then selection.showing_source = true` — the panel names what was picked.
   const details = page.getByRole("complementary", { name: "Construct details" });
   await expect(details.locator("h2")).toBeVisible();
+  // The header comes from the outline and is there at once; the fields are
+  // the construct's detail, asked for on selection. Photographing before they
+  // arrive would be a picture of "Reading this construct…".
+  await expect(details.locator("[aria-busy='true']")).toHaveCount(0);
+  await expect(details.locator("section h3").first()).toBeVisible();
 
-  await frames.take(page, `${JOURNEY}.4`, "a construct picked, and its fields", `${HERE}:54`, tags());
+  await frames.take(page, `${JOURNEY}.4`, "a construct picked, and its fields", `${HERE}:62`, tags());
 });
 
 // journey: SomebodyMeetsASpecTheyDidNotWrite.5
@@ -90,6 +95,9 @@ test("and reads what the author wrote", async ({ page }) => {
   // which is the whole of what this step demands.
   await expect(strip).toHaveClass(/open/);
   await expect(strip).toContainText(/entity|rule|surface|actor|invariant|enum|config/);
+  // The panel beside the strip is in the picture too, so it is let finish.
+  const details = page.getByRole("complementary", { name: "Construct details" });
+  await expect(details.locator("[aria-busy='true']")).toHaveCount(0);
 
-  await frames.take(page, `${JOURNEY}.5`, "the declaration in its own words", `${HERE}:70`, tags());
+  await frames.take(page, `${JOURNEY}.5`, "the declaration in its own words", `${HERE}:82`, tags());
 });

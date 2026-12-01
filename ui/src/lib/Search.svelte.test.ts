@@ -3,10 +3,10 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Node } from "./api/Node";
+import type { OutlineNode } from "./api/OutlineNode";
 import Search from "./Search.svelte";
 
-function node(kind: Node["kind"], name: string, module = "catalogue"): Node {
+function node(kind: OutlineNode["kind"], name: string, module = "catalogue"): OutlineNode {
   return {
     id: `${module}::${kind}::${name}`,
     kind,
@@ -14,8 +14,7 @@ function node(kind: Node["kind"], name: string, module = "catalogue"): Node {
     module,
     qualified: `${module}/${name}`,
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 }
 

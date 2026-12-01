@@ -3,44 +3,75 @@
 import { render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Node } from "../api/Node";
+import type { ConstructDetail } from "../api/ConstructDetail";
+import type { OutlineNode } from "../api/OutlineNode";
 import type { Obligation } from "../api/Obligation";
 import type { Prose } from "../api/Prose";
+import type { DetailState } from "../detail";
 import Inspector from "./Inspector.svelte";
 
-function entity(prose: Partial<Prose>, fieldNote: string[] = []): Node {
+/** A selection: what the outline says, and the detail the server sent. */
+interface Picked {
+  node: OutlineNode;
+  construct: ConstructDetail;
+}
+
+const ENTITY = "delivery::entity::OutboxEntry";
+
+function entity(prose: Partial<Prose>, fieldNote: string[] = []): Picked {
   return {
-    id: "delivery::entity::OutboxEntry",
-    kind: "entity",
-    name: "OutboxEntry",
-    module: "delivery",
-    qualified: "delivery/OutboxEntry",
-    span: null,
-    prose: { note: [], guidance: [], ...prose },
-    detail: {
-      type: "entity",
-      kind: "internal",
-      parent: null,
-      transitions: [],
-      fields: [
-        {
-          name: "status",
-          type_expr: "queued | settled",
-          enum_values: [],
-          derived: false,
-          relationship: false,
-          when: null,
-          note: fieldNote,
-        },
-      ],
+    node: {
+      id: ENTITY,
+      kind: "entity",
+      name: "OutboxEntry",
+      module: "delivery",
+      qualified: "delivery/OutboxEntry",
+      span: null,
+      summary: {
+        type: "entity",
+        transitions: [],
+        fields: [{ name: "status", type_expr: "queued | settled", enum_values: [], derived: false }],
+      },
+    },
+    construct: {
+      id: ENTITY,
+      prose: { note: [], guidance: [], ...prose },
+      detail: {
+        type: "entity",
+        kind: "internal",
+        parent: null,
+        transitions: [],
+        fields: [
+          {
+            name: "status",
+            type_expr: "queued | settled",
+            enum_values: [],
+            derived: false,
+            relationship: false,
+            when: null,
+            note: fieldNote,
+          },
+        ],
+      },
     },
   };
 }
 
-function show(node: Node | null, obligations: Obligation[] = []) {
+function ready(picked: Picked): DetailState {
+  return { kind: "ready", digest: "d1", id: picked.node.id, construct: picked.construct };
+}
+
+function show(
+  picked: Picked | null,
+  obligations: Obligation[] = [],
+  detail: DetailState = picked ? ready(picked) : { kind: "idle" },
+  onretry = vi.fn(),
+) {
   render(Inspector, {
     props: {
-      node,
+      node: picked?.node ?? null,
+      detail,
+      onretry,
       position: null,
       modulePath: "specs/delivery.allium",
       diagnostics: [],
@@ -52,6 +83,7 @@ function show(node: Node | null, obligations: Obligation[] = []) {
       nameOf: (id: string) => id,
     },
   });
+  return onretry;
 }
 
 describe("Inspector · prose", () => {
@@ -118,7 +150,7 @@ describe("Inspector · prose", () => {
     // in its body, so it can be written by rules and list no fields at all —
     // and an empty heading is a heading over nothing.
     const bare = entity({});
-    bare.detail = { ...bare.detail, fields: [] } as typeof bare.detail;
+    bare.construct.detail = { ...bare.construct.detail, fields: [] } as typeof bare.construct.detail;
     show(bare);
     expect(screen.queryByRole("heading", { name: "Fields" })).toBeNull();
     expect(screen.queryByText(/"Written by" lists rules/)).toBeNull();
@@ -147,5 +179,78 @@ describe("Inspector · obligations", () => {
     expect(screen.getByRole("heading", { name: "Owes 2 tests" })).toBeTruthy();
     expect(screen.getByText("Verify the first operation")).toBeTruthy();
     expect(screen.getByText("Verify the second operation")).toBeTruthy();
+  });
+});
+
+describe("Inspector · reading the detail", () => {
+  const rule: Picked = {
+    node: {
+      id: "lending::rule::BorrowCopy",
+      kind: "rule",
+      name: "BorrowCopy",
+      module: "lending",
+      qualified: "lending/BorrowCopy",
+      span: null,
+      summary: {
+        type: "rule",
+        trigger: "MemberBorrows",
+        source: "external",
+        requires: 1,
+        creates: [],
+        emits: [],
+      },
+    },
+    construct: {
+      id: "lending::rule::BorrowCopy",
+      prose: { note: ["Lending — the one path out of the building."], guidance: [] },
+      detail: {
+        type: "rule",
+        trigger: "MemberBorrows",
+        source: "external",
+        clauses: [{ keyword: "requires", text: "copy.status = available", span: null }],
+        creates: [],
+        emits: [],
+      },
+    },
+  };
+
+  for (const state of [{ kind: "loading" }, { kind: "stale" }] as DetailState[]) {
+    it(`says it is reading while ${state.kind}, and never that there is nothing`, () => {
+      show(rule, [], state);
+      // The header is the outline's, and is there at once.
+      expect(screen.getByRole("heading", { name: "BorrowCopy" })).toBeTruthy();
+      const placeholder = screen.getByText("Reading this construct…");
+      expect(placeholder.closest("[aria-busy='true']")).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Clauses" })).toBeNull();
+      expect(screen.queryByText(/Lending/)).toBeNull();
+    });
+  }
+
+  it("shows the clauses once they are here, as the author wrote them", () => {
+    show(rule);
+    expect(screen.getByRole("heading", { name: "Clauses" })).toBeTruthy();
+    expect(screen.getByText("copy.status = available")).toBeTruthy();
+    expect(screen.getByText("Lending — the one path out of the building.")).toBeTruthy();
+    expect(document.querySelector("[aria-busy='true']")).toBeNull();
+  });
+
+  it("does not show another construct's detail under this one's header", () => {
+    show(rule, [], ready(entity({ note: ["the entity's note"] })));
+    expect(screen.queryByText("the entity's note")).toBeNull();
+    expect(screen.getByText("Reading this construct…")).toBeTruthy();
+  });
+
+  it("says a failure, and offers to ask again", async () => {
+    const onretry = show(rule, [], { kind: "failed", message: "could not reach allium-inspect" });
+    expect(screen.getByText(/could not reach allium-inspect/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Clauses" })).toBeNull();
+    screen.getByRole("button", { name: "Retry" }).click();
+    expect(onretry).toHaveBeenCalledOnce();
+  });
+
+  it("calls a construct the server left out a bug", () => {
+    show(rule, [], { kind: "missing", qualified: "lending/BorrowCopy" });
+    expect(screen.getByText(/This is a bug in allium-inspect/)).toBeTruthy();
+    expect(screen.getByText("lending/BorrowCopy").tagName).toBe("CODE");
   });
 });

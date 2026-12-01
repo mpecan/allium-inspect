@@ -712,3 +712,41 @@ fn every_recorded_obligation_survives_into_the_graph() {
     assert_eq!(recorded, 798, "the recordings changed; re-read what this test counts");
     assert_eq!(whole_set().obligations.len(), recorded);
 }
+
+#[test]
+fn the_outline_and_module_details_together_hold_everything_the_graph_has() {
+    // The split the browser reads is only honest if nothing falls between its
+    // two halves. Rebuilt from them, the fixture set's nodes come back whole.
+    use inspect_model::{ModuleDetail, Node, NodeSummary, Outline};
+
+    let graph = whole_set();
+    let outline = Outline::of(&graph, "d");
+    let mut constructs = std::collections::BTreeMap::new();
+    for module in &graph.modules {
+        let detail = ModuleDetail::of(&graph, &module.name, "d").expect("a loaded module");
+        for construct in detail.constructs {
+            assert!(
+                constructs.insert(construct.id.clone(), construct).is_none(),
+                "one entry per node"
+            );
+        }
+    }
+    assert_eq!(constructs.len(), graph.nodes.len(), "every node has a detail entry");
+
+    for (summary, node) in outline.nodes.iter().zip(&graph.nodes) {
+        assert_eq!(summary.summary, NodeSummary::from(&node.detail), "{}", node.id);
+        let construct = &constructs[&summary.id];
+        let rebuilt = Node {
+            id: summary.id.clone(),
+            kind: summary.kind,
+            name: summary.name.clone(),
+            module: summary.module.clone(),
+            qualified: summary.qualified.clone(),
+            span: summary.span,
+            detail: construct.detail.clone(),
+            prose: construct.prose.clone(),
+        };
+        assert_eq!(&rebuilt, node);
+    }
+    assert_eq!(outline.nodes.len(), graph.nodes.len());
+}

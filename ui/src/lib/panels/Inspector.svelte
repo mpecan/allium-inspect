@@ -8,7 +8,8 @@
 
   import type { Diagnostic } from "../api/Diagnostic";
   import type { Finding } from "../api/Finding";
-  import type { Node } from "../api/Node";
+  import type { OutlineNode } from "../api/OutlineNode";
+  import type { DetailState } from "../detail";
   import type { Obligation } from "../api/Obligation";
   import type { Position } from "../api/Position";
   import { inline, paragraphs } from "../prose";
@@ -17,7 +18,11 @@
   import Verdict from "./Verdict.svelte";
 
   interface Props {
-    node: Node | null;
+    node: OutlineNode | null;
+    /** The selected construct's detail, or where asking for it has got to. */
+    detail: DetailState;
+    /** Ask for the detail again, after a failure. */
+    onretry: () => void;
     position: Position | null;
     modulePath: string;
     diagnostics: Diagnostic[];
@@ -47,6 +52,8 @@
 
   const {
     node,
+    detail: reading,
+    onretry,
     position,
     modulePath,
     diagnostics,
@@ -91,246 +98,271 @@
       <p class="address">{address}</p>
     </header>
 
-    {#if node.prose.note.length > 0}
-      <!-- Above the fields, because it is why the fields are what they are. -->
-      <section class="prose-block">
-        {#each paragraphs(node.prose.note) as line, index (index)}
-          <p class="prose">{@render marked(line)}</p>
-        {/each}
-      </section>
-    {/if}
-
-    {#if node.detail.type === "entity"}
-      {@const detail = node.detail}
-      {#if detail.kind !== "internal"}
-        <p class="note prose">
-          {detail.kind === "external"
-            ? "Declared here, governed by another specification."
-            : "A value type: compared by value, with no identity or lifecycle."}
-        </p>
+    <!-- The header above, and the reports and obligations below, come from
+         the outline and are shown at once. What is between them is the
+         construct's detail, asked for on selection. Until it is here the panel
+         says so, and never shows "no clauses" or an empty list in its place:
+         a reader must not be shown less than the spec says without being
+         told. -->
+    {#if reading.kind === "ready" && reading.id === node.id}
+      {@const construct = reading.construct}
+      {#if construct.prose.note.length > 0}
+        <!-- Above the fields, because it is why the fields are what they are. -->
+        <section class="prose-block">
+          {#each paragraphs(construct.prose.note) as line, index (index)}
+            <p class="prose">{@render marked(line)}</p>
+          {/each}
+        </section>
       {/if}
 
-      {#if detail.fields.length > 0}
-      <section>
-        <h3>Fields</h3>
-        <dl class="fields">
-          {#each detail.fields as field, index (index)}
-            <dt class:derived={field.derived} class:navigable={field.relationship}>
-              {field.name}
-            </dt>
-            <dd>
-              {#if field.enum_values.length > 0}
-                {field.enum_values.join(" | ")}
-              {:else if links.points.has(field.name)}
-                <!-- The linker already resolved this type to a construct. It
-                     was rendered as text, which left the reader searching for
-                     a name the tool was holding an id for. -->
-                <button
-                  type="button"
-                  class="to-type"
-                  onclick={() => onselect(links.points.get(field.name) ?? "")}
-                >{field.type_expr}</button>
-              {:else}
-                {field.type_expr}
-              {/if}
-              {#if field.when}<span class="when">when {field.when}</span>{/if}
-              {#if field.note.length > 0}
-                <span class="field-note">
-                  {#each paragraphs(field.note) as line, index (index)}
-                    <span class="prose">{@render marked(line)}</span>
-                  {/each}
-                </span>
-              {/if}
-              {#if links.written.has(field.name)}
-                <span class="written">
-                  <span class="written-by">written by</span>
-                  {#each links.written.get(field.name) ?? [] as rule (rule)}
-                    <button type="button" onclick={() => onselect(rule)}>{nameOf(rule)}</button>
-                  {/each}
-                </span>
-              {/if}
-            </dd>
-          {/each}
-        </dl>
-        <!-- Only when a field actually shows one. A variant declares its own
-             field inside its base expression rather than in its body, so it can
-             be written by rules and list no fields at all — and the note would
-             be explaining a column that is not there. -->
-        {#if detail.fields.some((field) => links.written.has(field.name))}
-          <p class="prose caveat">
-            "Written by" lists rules whose postconditions name the field. A rule
-            that writes one through a name this tool could not resolve to an
-            entity is not listed.
+      {#if construct.detail.type === "entity"}
+        {@const detail = construct.detail}
+        {#if detail.kind !== "internal"}
+          <p class="note prose">
+            {detail.kind === "external"
+              ? "Declared here, governed by another specification."
+              : "A value type: compared by value, with no identity or lifecycle."}
           </p>
         {/if}
-      </section>
-      {/if}
 
-      {#each detail.transitions as lifecycle (lifecycle.field)}
+        {#if detail.fields.length > 0}
         <section>
-          <h3>Lifecycle · {lifecycle.field}</h3>
-          <ul class="transitions">
-            {#each lifecycle.edges as step, index (index)}
-              <li>
-                <span>{step.from}</span>
-                <span class="arrow" aria-hidden="true">→</span>
-                <span class:terminal={lifecycle.terminal.includes(step.to)}>
-                  {step.to}
-                </span>
-              </li>
+          <h3>Fields</h3>
+          <dl class="fields">
+            {#each detail.fields as field, index (index)}
+              <dt class:derived={field.derived} class:navigable={field.relationship}>
+                {field.name}
+              </dt>
+              <dd>
+                {#if field.enum_values.length > 0}
+                  {field.enum_values.join(" | ")}
+                {:else if links.points.has(field.name)}
+                  <!-- The linker already resolved this type to a construct. It
+                       was rendered as text, which left the reader searching for
+                       a name the tool was holding an id for. -->
+                  <button
+                    type="button"
+                    class="to-type"
+                    onclick={() => onselect(links.points.get(field.name) ?? "")}
+                  >{field.type_expr}</button>
+                {:else}
+                  {field.type_expr}
+                {/if}
+                {#if field.when}<span class="when">when {field.when}</span>{/if}
+                {#if field.note.length > 0}
+                  <span class="field-note">
+                    {#each paragraphs(field.note) as line, index (index)}
+                      <span class="prose">{@render marked(line)}</span>
+                    {/each}
+                  </span>
+                {/if}
+                {#if links.written.has(field.name)}
+                  <span class="written">
+                    <span class="written-by">written by</span>
+                    {#each links.written.get(field.name) ?? [] as rule (rule)}
+                      <button type="button" onclick={() => onselect(rule)}>{nameOf(rule)}</button>
+                    {/each}
+                  </span>
+                {/if}
+              </dd>
             {/each}
-          </ul>
-          {#if lifecycle.terminal.length > 0}
-            <p class="address">
-              terminal: {lifecycle.terminal.join(", ")}
+          </dl>
+          <!-- Only when a field actually shows one. A variant declares its own
+               field inside its base expression rather than in its body, so it can
+               be written by rules and list no fields at all — and the note would
+               be explaining a column that is not there. -->
+          {#if detail.fields.some((field) => links.written.has(field.name))}
+            <p class="prose caveat">
+              "Written by" lists rules whose postconditions name the field. A rule
+              that writes one through a name this tool could not resolve to an
+              entity is not listed.
             </p>
           {/if}
         </section>
-      {/each}
-    {:else if node.detail.type === "rule"}
-      {@const detail = node.detail}
-      <section>
-        <h3>Clauses</h3>
-        <ul class="clauses">
-          {#each detail.clauses as clause, index (index)}
-            <li>
-              <span class="keyword {clause.keyword}">{clause.keyword}</span>
-              <code>{clause.text}</code>
-            </li>
-          {/each}
-        </ul>
-      </section>
-      {#if detail.creates.length > 0 || detail.emits.length > 0}
-        <section>
-          <h3>Effects</h3>
-          <ul class="effects">
-            {#each detail.creates as entity, index (index)}
-              <li><span class="keyword">creates</span>{entity}</li>
-            {/each}
-            {#each detail.emits as trigger, index (index)}
-              <li><span class="keyword">emits</span>{trigger}</li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
-    {:else if node.detail.type === "trigger"}
-      {@const detail = node.detail}
-      <section>
-        <h3>Happens</h3>
-        <p class="prose">
-          {#if detail.source === "external"}
-            When something outside the system does it. You can fire this in the
-            simulator.
-          {:else if detail.source === "temporal"}
-            When the clock passes a condition on {detail.entity ?? "an entity"}.
-            The simulator offers it once you advance the current time.
-          {:else}
-            When {detail.entity ?? "an entity"} reaches a state that satisfies it.
-            The simulator offers it as soon as a change makes it hold.
-          {/if}
-        </p>
-        {#if detail.parameters.length > 0}
-          <p class="address">carries: {detail.parameters.join(", ")}</p>
         {/if}
-      </section>
-    {:else if node.detail.type === "surface"}
-      {@const detail = node.detail}
-      {#if detail.provides.length > 0}
-      <section>
-        <h3>Provides</h3>
-        <ul class="clauses">
-          {#each detail.provides as operation, index (index)}
-            <li>
-              <code>{operation.trigger}({operation.parameters.join(", ")})</code>
-              {#if operation.when}
-                <span class="when">when {operation.when}</span>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
-      {/if}
-      {#if detail.exposes.length > 0}
-        <section>
-          <h3>Exposes</h3>
-          <ul class="effects">
-            {#each detail.exposes as exposed, index (index)}<li>{exposed}</li>{/each}
-          </ul>
-        </section>
-      {/if}
-      {#each detail.guarantees as guarantee, index (index)}
-        <section>
-          <h3>Guarantee</h3>
-          <p class="name-line">{guarantee}</p>
-          <p class="prose">
-            Stated as prose in the spec. Nothing checks it, and the simulator
-            will not claim it holds.
-          </p>
-        </section>
-      {/each}
-    {:else if node.detail.type === "invariant"}
-      {@const detail = node.detail}
-      <section>
-        <h3>Must always hold</h3>
-        {#if detail.expression}
-          <code class="block">{detail.expression}</code>
-        {:else}
-          <p class="prose">
-            Written as prose. It is part of the specification and the simulator
-            will report it as unchecked rather than as holding.
-          </p>
-        {/if}
-      </section>
-    {:else if node.detail.type === "enum"}
-      <section>
-        <h3>Values</h3>
-        <ul class="effects">
-          {#each node.detail.values as value, index (index)}<li>{value}</li>{/each}
-        </ul>
-      </section>
-    {:else if node.detail.type === "config"}
-      <section>
-        <h3>Parameters</h3>
-        <dl class="fields">
-          {#each node.detail.parameters as parameter, index (index)}
-            <dt>{parameter.name}</dt>
-            <dd>{parameter.default_expr ?? parameter.type_expr}</dd>
-          {/each}
-        </dl>
-      </section>
-    {:else if node.detail.type === "actor"}
-      {@const detail = node.detail}
-      <section>
-        <h3>Identified by</h3>
-        {#if detail.entity}
-          <code class="block">
-            {detail.entity}{detail.condition ? ` where ${detail.condition}` : ""}
-          </code>
-        {:else}
-          <p class="prose">The spec does not say who this actor is.</p>
-        {/if}
-      </section>
-    {:else if node.kind === "external"}
-      <section>
-        <h3>Not declared here</h3>
-        <p class="prose">
-          Something in this spec set refers to <code>{node.qualified}</code>, and
-          no module in it declares that. Either the spec that governs it is not
-          loaded, or the name is wrong.
-        </p>
-      </section>
-    {/if}
 
-    {#if node.prose.guidance.length > 0}
-      <section>
-        <h3>Guidance</h3>
-        {#each paragraphs(node.prose.guidance) as line, index (index)}
-          <p class="prose">{@render marked(line)}</p>
+        {#each detail.transitions as lifecycle (lifecycle.field)}
+          <section>
+            <h3>Lifecycle · {lifecycle.field}</h3>
+            <ul class="transitions">
+              {#each lifecycle.edges as step, index (index)}
+                <li>
+                  <span>{step.from}</span>
+                  <span class="arrow" aria-hidden="true">→</span>
+                  <span class:terminal={lifecycle.terminal.includes(step.to)}>
+                    {step.to}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+            {#if lifecycle.terminal.length > 0}
+              <p class="address">
+                terminal: {lifecycle.terminal.join(", ")}
+              </p>
+            {/if}
+          </section>
         {/each}
-        <p class="prose caveat">
-          Written as <code>@guidance</code> in the spec. It is advice to whoever
-          builds this, and nothing checks it.
+      {:else if construct.detail.type === "rule"}
+        {@const detail = construct.detail}
+        <section>
+          <h3>Clauses</h3>
+          <ul class="clauses">
+            {#each detail.clauses as clause, index (index)}
+              <li>
+                <span class="keyword {clause.keyword}">{clause.keyword}</span>
+                <code>{clause.text}</code>
+              </li>
+            {/each}
+          </ul>
+        </section>
+        {#if detail.creates.length > 0 || detail.emits.length > 0}
+          <section>
+            <h3>Effects</h3>
+            <ul class="effects">
+              {#each detail.creates as entity, index (index)}
+                <li><span class="keyword">creates</span>{entity}</li>
+              {/each}
+              {#each detail.emits as trigger, index (index)}
+                <li><span class="keyword">emits</span>{trigger}</li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {:else if construct.detail.type === "trigger"}
+        {@const detail = construct.detail}
+        <section>
+          <h3>Happens</h3>
+          <p class="prose">
+            {#if detail.source === "external"}
+              When something outside the system does it. You can fire this in the
+              simulator.
+            {:else if detail.source === "temporal"}
+              When the clock passes a condition on {detail.entity ?? "an entity"}.
+              The simulator offers it once you advance the current time.
+            {:else}
+              When {detail.entity ?? "an entity"} reaches a state that satisfies it.
+              The simulator offers it as soon as a change makes it hold.
+            {/if}
+          </p>
+          {#if detail.parameters.length > 0}
+            <p class="address">carries: {detail.parameters.join(", ")}</p>
+          {/if}
+        </section>
+      {:else if construct.detail.type === "surface"}
+        {@const detail = construct.detail}
+        {#if detail.provides.length > 0}
+        <section>
+          <h3>Provides</h3>
+          <ul class="clauses">
+            {#each detail.provides as operation, index (index)}
+              <li>
+                <code>{operation.trigger}({operation.parameters.join(", ")})</code>
+                {#if operation.when}
+                  <span class="when">when {operation.when}</span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+        {/if}
+        {#if detail.exposes.length > 0}
+          <section>
+            <h3>Exposes</h3>
+            <ul class="effects">
+              {#each detail.exposes as exposed, index (index)}<li>{exposed}</li>{/each}
+            </ul>
+          </section>
+        {/if}
+        {#each detail.guarantees as guarantee, index (index)}
+          <section>
+            <h3>Guarantee</h3>
+            <p class="name-line">{guarantee}</p>
+            <p class="prose">
+              Stated as prose in the spec. Nothing checks it, and the simulator
+              will not claim it holds.
+            </p>
+          </section>
+        {/each}
+      {:else if construct.detail.type === "invariant"}
+        {@const detail = construct.detail}
+        <section>
+          <h3>Must always hold</h3>
+          {#if detail.expression}
+            <code class="block">{detail.expression}</code>
+          {:else}
+            <p class="prose">
+              Written as prose. It is part of the specification and the simulator
+              will report it as unchecked rather than as holding.
+            </p>
+          {/if}
+        </section>
+      {:else if construct.detail.type === "enum"}
+        <section>
+          <h3>Values</h3>
+          <ul class="effects">
+            {#each construct.detail.values as value, index (index)}<li>{value}</li>{/each}
+          </ul>
+        </section>
+      {:else if construct.detail.type === "config"}
+        <section>
+          <h3>Parameters</h3>
+          <dl class="fields">
+            {#each construct.detail.parameters as parameter, index (index)}
+              <dt>{parameter.name}</dt>
+              <dd>{parameter.default_expr ?? parameter.type_expr}</dd>
+            {/each}
+          </dl>
+        </section>
+      {:else if construct.detail.type === "actor"}
+        {@const detail = construct.detail}
+        <section>
+          <h3>Identified by</h3>
+          {#if detail.entity}
+            <code class="block">
+              {detail.entity}{detail.condition ? ` where ${detail.condition}` : ""}
+            </code>
+          {:else}
+            <p class="prose">The spec does not say who this actor is.</p>
+          {/if}
+        </section>
+      {:else if node.kind === "external"}
+        <section>
+          <h3>Not declared here</h3>
+          <p class="prose">
+            Something in this spec set refers to <code>{node.qualified}</code>, and
+            no module in it declares that. Either the spec that governs it is not
+            loaded, or the name is wrong.
+          </p>
+        </section>
+      {/if}
+
+      {#if construct.prose.guidance.length > 0}
+        <section>
+          <h3>Guidance</h3>
+          {#each paragraphs(construct.prose.guidance) as line, index (index)}
+            <p class="prose">{@render marked(line)}</p>
+          {/each}
+          <p class="prose caveat">
+            Written as <code>@guidance</code> in the spec. It is advice to whoever
+            builds this, and nothing checks it.
+          </p>
+        </section>
+      {/if}
+    {:else if reading.kind === "failed"}
+      <section class="pending" role="alert">
+        <p class="prose">Could not read this construct: {reading.message}</p>
+        <button type="button" class="retry" onclick={onretry}>Retry</button>
+      </section>
+    {:else if reading.kind === "missing"}
+      <section class="pending" role="alert">
+        <p class="prose">
+          The server sent nothing for <code>{reading.qualified}</code>. This is a
+          bug in allium-inspect.
         </p>
+      </section>
+    {:else}
+      <section class="pending" aria-busy="true">
+        <p class="prose">Reading this construct…</p>
       </section>
     {/if}
 
@@ -392,6 +424,16 @@
 </aside>
 
 <style>
+  /* Where the detail will be, while it is not. Quiet, and the same height as
+   * a short section, so the panel does not jump when it arrives. */
+  .pending {
+    min-height: 3rem;
+  }
+
+  .pending .retry {
+    margin-top: 0.5rem;
+  }
+
   .inspector {
     display: flex;
     flex-direction: column;

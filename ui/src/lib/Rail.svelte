@@ -6,7 +6,7 @@
   // here, and a five-word subtitle costs less than the click it saves.
 
   import type { Module } from "./api/Module";
-  import type { Node } from "./api/Node";
+  import type { OutlineNode } from "./api/OutlineNode";
   import type { Mode, ViewKind } from "./client";
   import { ANSWERS } from "./graph/views";
   import Search from "./Search.svelte";
@@ -28,7 +28,7 @@
     reports: number;
     version: string;
     /** Every construct in the spec set, for search — not only the drawn ones. */
-    nodes: Node[];
+    nodes: OutlineNode[];
     /** Whether each file is ringed on the canvas. */
     grouped: boolean;
     onmode: (mode: Mode) => void;

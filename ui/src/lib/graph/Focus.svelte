@@ -13,7 +13,7 @@
   // losing the canvas you started from.
 
   import type { Edge } from "../api/Edge";
-  import type { Node } from "../api/Node";
+  import type { OutlineNode } from "../api/OutlineNode";
   import type { Severity } from "../api/Severity";
   import { onDestroy } from "svelte";
 
@@ -25,7 +25,7 @@
 
   interface Props {
     /** The construct this is a view of. */
-    node: Node;
+    node: OutlineNode;
     /**
      * Every construct the reader has not switched off — not the current view.
      *
@@ -33,7 +33,7 @@
      * the domain view draws none of. Answering "what leads to this?" with
      * "nothing, in this view" would be true and useless.
      */
-    nodes: Node[];
+    nodes: OutlineNode[];
     edges: Edge[];
     severities: Map<string, Severity>;
     onselect: (id: string) => void;
@@ -58,7 +58,7 @@
     new Map(FORMS.map((option) => [option.form, drawFor(option.form)])),
   );
   const graph = $derived(
-    answers.get(form) ?? { nodes: [] as Node[], edges: [] as Edge[] },
+    answers.get(form) ?? { nodes: [] as OutlineNode[], edges: [] as Edge[] },
   );
   const alone = $derived(graph.nodes.length <= 1);
 
@@ -69,7 +69,7 @@
    * than walked — the same projection the main canvas uses, given one entity
    * instead of all of them.
    */
-  function drawFor(option: Form): { nodes: Node[]; edges: Edge[] } {
+  function drawFor(option: Form): { nodes: OutlineNode[]; edges: Edge[] } {
     if (!applies(option, node)) {
       return { nodes: [], edges: [] };
     }

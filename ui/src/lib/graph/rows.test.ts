@@ -1,23 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import type { EntityField } from "../api/EntityField";
-import type { Node } from "../api/Node";
-import type { NodeDetail } from "../api/NodeDetail";
+import type { FieldSummary } from "../api/FieldSummary";
+import type { NodeSummary } from "../api/NodeSummary";
+import type { OutlineNode } from "../api/OutlineNode";
 import { summaryRows } from "./rows";
 
-function field(partial: Partial<EntityField> & Pick<EntityField, "name">): EntityField {
+// The rows are drawn from the outline's summary, not the detail. Every
+// expected value below is the one the same case produced when the rows were
+// drawn from the full detail, so these are also the proof that nothing a
+// canvas row showed was lost in the move.
+
+function field(partial: Partial<FieldSummary> & Pick<FieldSummary, "name">): FieldSummary {
   return {
     type_expr: "String",
     enum_values: [],
     derived: false,
-    relationship: false,
-    when: null,
-    note: [],
     ...partial,
   };
 }
 
-function node(kind: Node["kind"], detail: NodeDetail, name = "Thing"): Node {
+function node(kind: OutlineNode["kind"], summary: NodeSummary, name = "Thing"): OutlineNode {
   return {
     id: `m::${kind}::${name}`,
     kind,
@@ -25,8 +27,7 @@ function node(kind: Node["kind"], detail: NodeDetail, name = "Thing"): Node {
     module: "m",
     qualified: `m/${name}`,
     span: null,
-    detail,
-    prose: { note: [], guidance: [] },
+    summary,
   };
 }
 
@@ -35,8 +36,6 @@ describe("an entity", () => {
     const rows = summaryRows(
       node("entity", {
         type: "entity",
-        kind: "internal",
-        parent: null,
         transitions: [],
         fields: [field({ name: "title" }), field({ name: "added_at", type_expr: "Timestamp" })],
       }),
@@ -51,8 +50,6 @@ describe("an entity", () => {
     const rows = summaryRows(
       node("entity", {
         type: "entity",
-        kind: "internal",
-        parent: null,
         transitions: [],
         fields: [
           field({
@@ -70,8 +67,6 @@ describe("an entity", () => {
     const rows = summaryRows(
       node("entity", {
         type: "entity",
-        kind: "internal",
-        parent: null,
         transitions: [],
         fields: [
           field({
@@ -88,8 +83,6 @@ describe("an entity", () => {
     const rows = summaryRows(
       node("entity", {
         type: "entity",
-        kind: "internal",
-        parent: null,
         transitions: [],
         fields: [field({ name: "copy_count", type_expr: "copies.count", derived: true })],
       }),
@@ -102,7 +95,7 @@ describe("an entity", () => {
     // one, which is a worse error than the crowding it avoids.
     const fields = Array.from({ length: 12 }, (_, index) => field({ name: `f${index}` }));
     const rows = summaryRows(
-      node("entity", { type: "entity", kind: "internal", parent: null, transitions: [], fields }),
+      node("entity", { type: "entity", transitions: [], fields }),
     );
     expect(rows).toHaveLength(6);
     expect(rows.at(-1)).toEqual({ label: "+7 more fields", muted: true });
@@ -111,7 +104,7 @@ describe("an entity", () => {
   it("does not add an overflow row when everything fit", () => {
     const fields = [field({ name: "only" })];
     const rows = summaryRows(
-      node("entity", { type: "entity", kind: "internal", parent: null, transitions: [], fields }),
+      node("entity", { type: "entity", transitions: [], fields }),
     );
     expect(rows).toHaveLength(1);
   });
@@ -119,7 +112,7 @@ describe("an entity", () => {
   it("uses the singular when exactly one field is hidden", () => {
     const fields = Array.from({ length: 6 }, (_, index) => field({ name: `f${index}` }));
     const rows = summaryRows(
-      node("entity", { type: "entity", kind: "internal", parent: null, transitions: [], fields }),
+      node("entity", { type: "entity", transitions: [], fields }),
     );
     expect(rows.at(-1)?.label).toBe("+1 more field");
   });
@@ -153,12 +146,12 @@ describe("an enum and a config block", () => {
 });
 
 describe("a rule", () => {
-  const rule = (partial: Partial<Extract<NodeDetail, { type: "rule" }>>) =>
+  const rule = (partial: Partial<Extract<NodeSummary, { type: "rule" }>>) =>
     node("rule", {
       type: "rule",
       trigger: "MemberBorrows",
       source: "external",
-      clauses: [],
+      requires: 0,
       creates: [],
       emits: [],
       ...partial,
@@ -173,14 +166,18 @@ describe("a rule", () => {
   });
 
   it("counts its preconditions rather than quoting them", () => {
-    // A clause is a sentence and a node is a box.
-    const clauses = [
-      { keyword: "when", text: "MemberBorrows(m, c)", span: null },
-      { keyword: "requires", text: "c.status = available", span: null },
-      { keyword: "requires", text: "not m.is_at_limit", span: null },
-    ];
-    const rows = summaryRows(rule({ clauses }));
+    // A clause is a sentence and a node is a box. The outline carries the
+    // count and not the sentences, which arrive with the detail.
+    const rows = summaryRows(rule({ requires: 2 }));
     expect(rows[0]).toEqual({ label: "requires", value: "2", muted: true });
+  });
+
+  it("shows the count the outline carries, whatever it is", () => {
+    expect(summaryRows(rule({ requires: 3 }))[0]).toEqual({
+      label: "requires",
+      value: "3",
+      muted: true,
+    });
   });
 
   it("shows no precondition row when it has none", () => {
@@ -197,8 +194,6 @@ describe("a trigger", () => {
         type: "trigger",
         source: "external",
         parameters: ["member", "copy"],
-        optional: [],
-        condition: null,
         entity: null,
       }),
     );
@@ -210,8 +205,6 @@ describe("a trigger", () => {
         type: "trigger",
         source: "temporal",
         parameters: ["loan"],
-        optional: [],
-        condition: null,
         entity: "Loan",
       }),
     );
@@ -226,14 +219,7 @@ describe("a surface, an actor and an invariant", () => {
       node("surface", {
         type: "surface",
         actor: "Reader",
-        actor_binding: "reader",
-        context: null,
-        exposes: [],
-        provides: [
-          { trigger: "MemberBorrows", parameters: [], when: null },
-          { trigger: "MemberReturns", parameters: [], when: null },
-        ],
-        guarantees: [],
+        provides: 2,
       }),
     );
     expect(rows).toEqual([
@@ -244,7 +230,7 @@ describe("a surface, an actor and an invariant", () => {
 
   it("names the entity an actor is an instance of", () => {
     const rows = summaryRows(
-      node("actor", { type: "actor", entity: "Staff", condition: null, within: null }),
+      node("actor", { type: "actor", entity: "Staff" }),
     );
     expect(rows).toEqual([{ label: "is", value: "Staff" }]);
   });
@@ -253,7 +239,7 @@ describe("a surface, an actor and an invariant", () => {
     // It is part of the spec and shown as such; what must not happen is it
     // looking like something that was checked.
     const rows = summaryRows(
-      node("invariant", { type: "invariant", expression: null, entities: [] }),
+      node("invariant", { type: "invariant", entities: [] }),
     );
     expect(rows).toEqual([{ label: "prose only", muted: true }]);
   });
@@ -262,7 +248,6 @@ describe("a surface, an actor and an invariant", () => {
     const rows = summaryRows(
       node("invariant", {
         type: "invariant",
-        expression: "m.open_loan_count <= config.loan_limit",
         entities: ["Member"],
       }),
     );

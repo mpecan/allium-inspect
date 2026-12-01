@@ -14,11 +14,13 @@
 
 mod evidence;
 mod journeys;
+mod outline;
 mod routes;
 mod sim;
 mod state;
 
 pub use evidence::Evidence;
 pub use journeys::{JourneyFile, JourneyReport};
+pub use outline::RefusedDetail;
 pub use routes::{router, serve};
 pub use state::{AppState, Inspection, ModuleSource};

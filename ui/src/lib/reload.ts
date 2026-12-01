@@ -53,6 +53,24 @@ export function standing(known: number | null, health: Health): Standing {
 }
 
 /**
+ * Whether the poll should fetch the outline again.
+ *
+ * The poll is the only caller of `load`, so two outlines can never arrive out
+ * of order. A detail or source answer refused as belonging to another version
+ * of the spec does not load anything itself: it sets `wanted` and wakes the
+ * poll, which loads only if the server's digest really differs from the one on
+ * screen. `shown` is the outline's digest, or null before the first one.
+ */
+export function wantsLoad(
+  standing: Standing,
+  shown: string | null,
+  health: Health,
+  wanted: boolean,
+): boolean {
+  return shown === null || standing.stale || (wanted && health.digest !== shown);
+}
+
+/**
  * What is wrong, phrased for someone reading rather than debugging.
  *
  * The two failures are different and are told apart, because the reader's next

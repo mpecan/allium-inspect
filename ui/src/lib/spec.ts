@@ -5,11 +5,11 @@
 
 import type { Diagnostic } from "./api/Diagnostic";
 import type { Edge } from "./api/Edge";
-import type { Node } from "./api/Node";
+import type { OutlineNode } from "./api/OutlineNode";
 import type { Position } from "./api/Position";
 import type { Severity } from "./api/Severity";
 import type { Span } from "./api/Span";
-import type { SpecGraph } from "./api/SpecGraph";
+import type { Outline } from "./api/Outline";
 
 /**
  * The diagnostics reported against `node`.
@@ -24,7 +24,7 @@ import type { SpecGraph } from "./api/SpecGraph";
  */
 export function reportedAgainst(
   diagnostics: readonly Diagnostic[],
-  node: Node | null,
+  node: OutlineNode | null,
 ): Diagnostic[] {
   if (node === null) {
     return [];
@@ -58,7 +58,7 @@ const RANK: Record<Severity, number> = { info: 0, warning: 1, error: 2 };
  * reported where the parser gave up rather than where the mistake is — carries
  * no node and is counted only in the module's total.
  */
-export function worstByNode(graph: SpecGraph): Map<string, Severity> {
+export function worstByNode(graph: Outline): Map<string, Severity> {
   const worst = new Map<string, Severity>();
   for (const diagnostic of graph.diagnostics) {
     if (!diagnostic.node) {
@@ -73,7 +73,7 @@ export function worstByNode(graph: SpecGraph): Map<string, Severity> {
 }
 
 /** The worst thing reported in each module, for the module list. */
-export function worstByModule(graph: SpecGraph): Map<string, Severity> {
+export function worstByModule(graph: Outline): Map<string, Severity> {
   const worst = new Map<string, Severity>();
   for (const diagnostic of graph.diagnostics) {
     const current = worst.get(diagnostic.module);
@@ -131,7 +131,7 @@ export interface FieldLinks {
  * `ingest/writes.rs` for what it declines to guess at — so the panel showing it
  * says as much rather than implying it is the whole set.
  */
-export function fieldLinks(edges: readonly Edge[], node: Node | null): FieldLinks {
+export function fieldLinks(edges: readonly Edge[], node: OutlineNode | null): FieldLinks {
   const points = new Map<string, string>();
   const written = new Map<string, string[]>();
   if (node === null) {

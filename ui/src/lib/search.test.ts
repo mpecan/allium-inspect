@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { Node } from "./api/Node";
+import type { OutlineNode } from "./api/OutlineNode";
 import { search, SHOWN } from "./search";
 
-function node(kind: Node["kind"], name: string, module = "catalogue"): Node {
+function node(kind: OutlineNode["kind"], name: string, module = "catalogue"): OutlineNode {
   return {
     id: `${module}::${kind}::${name}`,
     kind,
@@ -11,8 +11,7 @@ function node(kind: Node["kind"], name: string, module = "catalogue"): Node {
     module,
     qualified: `${module}/${name}`,
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 }
 

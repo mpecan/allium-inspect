@@ -51,7 +51,8 @@ just check-all  # adds measured coverage, a mutation pass and a licence audit
 | `just test` | the suite on its own |
 | `just ui-dev` | Vite with hot reload, against a running backend |
 | `just types` | regenerate the TypeScript from the Rust structs |
-| `just graph specs/` | the whole SpecGraph as JSON, no browser |
+| `just graph specs/` | the whole SpecGraph as JSON, no browser (the browser reads an outline, then a module's detail) |
+| `just large-set 10 target/large` | the fixture specs ten times over (480 files), to measure against |
 | `just mutants` | a mutation pass — minutes, and worth it |
 
 ## What "done" means here

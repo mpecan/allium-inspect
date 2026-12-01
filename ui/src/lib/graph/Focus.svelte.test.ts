@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Edge } from "../api/Edge";
 import type { EdgeKind } from "../api/EdgeKind";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import Focus from "./Focus.svelte";
 
-function node(kind: Node["kind"], name: string, module = "lending"): Node {
+function node(kind: OutlineNode["kind"], name: string, module = "lending"): OutlineNode {
   return {
     id: `${module}::${kind}::${name}`,
     kind,
@@ -16,22 +16,19 @@ function node(kind: Node["kind"], name: string, module = "lending"): Node {
     module,
     qualified: `${module}/${name}`,
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 }
 
-function edge(from: Node, to: Node, kind: EdgeKind): Edge {
+function edge(from: OutlineNode, to: OutlineNode, kind: EdgeKind): Edge {
   return { from: from.id, to: to.id, kind, label: kind, span: null };
 }
 
-function entityWithStates(name: string): Node {
+function entityWithStates(name: string): OutlineNode {
   return {
     ...node("entity", name),
-    detail: {
+    summary: {
       type: "entity",
-      kind: "internal",
-      parent: null,
       fields: [],
       transitions: [
         {
@@ -61,7 +58,7 @@ const links = [
   edge(rule, loan, "creates"),
 ];
 
-function open(subject: Node, handlers: Partial<Record<string, () => void>> = {}) {
+function open(subject: OutlineNode, handlers: Partial<Record<string, () => void>> = {}) {
   const onclose = vi.fn();
   const onopen = vi.fn();
   const onselect = vi.fn();

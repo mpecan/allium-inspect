@@ -19,7 +19,7 @@
 // Kept out of the component so it can be tested as a table rather than by
 // rendering eleven boxes and reading their text back.
 
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 
 /** One line inside a node on the canvas. */
 export interface Row {
@@ -33,8 +33,10 @@ export interface Row {
 const LIMIT = 5;
 
 /** The rows to draw inside `node`. */
-export function summaryRows(node: Node): Row[] {
-  const detail = node.detail;
+export function summaryRows(node: OutlineNode): Row[] {
+  // The summary the outline carries, not the detail: the canvas is drawn
+  // before anything is selected, and the detail is asked for on selection.
+  const detail = node.summary;
 
   switch (detail.type) {
     case "entity": {
@@ -67,9 +69,8 @@ export function summaryRows(node: Node): Row[] {
 
     case "rule": {
       const rows: Row[] = [];
-      const requires = detail.clauses.filter((c) => c.keyword === "requires").length;
-      if (requires > 0) {
-        rows.push({ label: "requires", value: String(requires), muted: true });
+      if (detail.requires > 0) {
+        rows.push({ label: "requires", value: String(detail.requires), muted: true });
       }
       for (const entity of detail.creates.slice(0, 2)) {
         rows.push({ label: "creates", value: entity });
@@ -94,10 +95,10 @@ export function summaryRows(node: Node): Row[] {
       if (detail.actor) {
         rows.push({ label: "facing", value: detail.actor });
       }
-      if (detail.provides.length > 0) {
+      if (detail.provides > 0) {
         rows.push({
           label: "provides",
-          value: String(detail.provides.length),
+          value: String(detail.provides),
           muted: true,
         });
       }

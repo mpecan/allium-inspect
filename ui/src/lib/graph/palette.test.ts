@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 // string, which is exactly the vacuous case.
 const THEME = readFileSync(join(import.meta.dirname, "../../theme.css"), "utf8");
 
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import type { NodeKind } from "../api/NodeKind";
 import type { ViewKind } from "../client";
 import { familyOf } from "./layout";
@@ -54,7 +54,7 @@ function declarations(): { kind: string; colour: string }[] {
 }
 
 /** A node of `kind`, with just enough on it for `inView` to decide. */
-function sample(kind: NodeKind): Node {
+function sample(kind: NodeKind): OutlineNode {
   return {
     id: `m::${kind}::X`,
     kind,
@@ -62,15 +62,12 @@ function sample(kind: NodeKind): Node {
     module: "m",
     qualified: "m/X",
     span: null,
-    prose: { note: [], guidance: [] },
     // The lifecycle view draws only entities that have one, and this test is
     // about which kinds it *can* draw.
-    detail:
+    summary:
       kind === "entity"
         ? {
             type: "entity",
-            kind: "internal",
-            parent: null,
             fields: [],
             transitions: [
               { field: "status", states: ["a", "b"], edges: [{ from: "a", to: "b" }], terminal: [] },

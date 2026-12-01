@@ -14,8 +14,11 @@ import type { Finding } from "./api/Finding";
 import type { Health } from "./api/Health";
 import type { JourneyReport } from "./api/JourneyReport";
 import type { NodeId } from "./api/NodeId";
+import type { ModuleDetail } from "./api/ModuleDetail";
+import type { ModuleSource } from "./api/ModuleSource";
 import type { Obligation } from "./api/Obligation";
-import type { SpecGraph } from "./api/SpecGraph";
+import type { Outline } from "./api/Outline";
+import type { RefusedDetail } from "./api/RefusedDetail";
 
 export type {
   Diagnostic,
@@ -23,9 +26,11 @@ export type {
   Finding,
   Health,
   JourneyReport,
+  ModuleDetail,
+  ModuleSource,
   NodeId,
   Obligation,
-  SpecGraph,
+  Outline,
   StepOutcome,
   World,
 };
@@ -42,11 +47,24 @@ export class ApiError extends Error {
   }
 }
 
-/** The source text of one module, with the module it belongs to. */
-export interface ModuleSource {
-  module: string;
-  path: string;
-  text: string;
+/**
+ * An answer refused because it belongs to another version of the spec.
+ *
+ * The server answers 409 when the digest a request names is not the one it
+ * holds, and says which one it does hold. The caller is showing an outline
+ * from before a reload, and the only honest move is to fetch the new one —
+ * never to show this module's text under the old picture.
+ */
+export class StaleAnswer extends ApiError {
+  constructor(
+    url: string,
+    /** The digest the server holds now. */
+    readonly current: string,
+    message: string,
+  ) {
+    super(url, 409, message);
+    this.name = "StaleAnswer";
+  }
 }
 
 /** Which projection of the graph to draw.
@@ -92,15 +110,32 @@ export class InspectClient {
     return this.json<Health>("/api/health", signal);
   }
 
-  /** The whole graph: modules, nodes, edges, diagnostics, findings. */
-  async spec(signal?: AbortSignal): Promise<SpecGraph> {
-    return this.json<SpecGraph>("/api/spec", signal);
+  /**
+   * What the canvas, the search, the rail and the reports need up front:
+   * every node with a summary, every edge, diagnostic, finding and obligation.
+   * A construct's full detail and prose are asked for on selection.
+   */
+  async outline(signal?: AbortSignal): Promise<Outline> {
+    return this.json<Outline>("/api/spec/outline", signal);
+  }
+
+  /**
+   * Every construct of `module` in full, as of the spec version `digest`.
+   *
+   * Rejects with {@link StaleAnswer} when the server has re-read the spec
+   * since that outline was fetched.
+   */
+  async detail(module: string, digest: string, signal?: AbortSignal): Promise<ModuleDetail> {
+    return this.json<ModuleDetail>(
+      `/api/spec/detail/${encodeURIComponent(module)}?digest=${encodeURIComponent(digest)}`,
+      signal,
+    );
   }
 
   /** One module's source text, for the span-anchored source panel. */
-  async source(module: string, signal?: AbortSignal): Promise<ModuleSource> {
+  async source(module: string, digest: string, signal?: AbortSignal): Promise<ModuleSource> {
     return this.json<ModuleSource>(
-      `/api/spec/source/${encodeURIComponent(module)}`,
+      `/api/spec/source/${encodeURIComponent(module)}?digest=${encodeURIComponent(digest)}`,
       signal,
     );
   }
@@ -157,6 +192,15 @@ export class InspectClient {
         url,
         0,
         `could not reach allium-inspect at ${url}. Is it still running?`,
+      );
+    }
+
+    if (response.status === 409) {
+      const refused = (await response.json().catch(() => null)) as RefusedDetail | null;
+      throw new StaleAnswer(
+        url,
+        refused?.digest ?? "",
+        refused?.message ?? `${url} belongs to another version of the spec`,
       );
     }
 

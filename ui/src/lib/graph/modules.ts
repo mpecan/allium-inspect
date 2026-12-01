@@ -10,11 +10,11 @@
 // the second without drawing anything.
 
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 
 /** One construct other files reached for, and who reached. */
 export interface Exported {
-  node: Node;
+  node: OutlineNode;
   /** The modules that reference it, in name order. */
   from: string[];
   /** How many references arrive, across all of them. */
@@ -55,7 +55,7 @@ export interface ModuleReport {
  * is on screen, and a panel that changed its answer when you hid a module
  * would be reporting the interface as smaller than it is.
  */
-export function reportOn(module: string, nodes: Node[], edges: Edge[]): ModuleReport {
+export function reportOn(module: string, nodes: OutlineNode[], edges: Edge[]): ModuleReport {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const held = nodes.filter((node) => node.module === module);
 

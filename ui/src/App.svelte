@@ -30,10 +30,12 @@
     type JourneyReport,
     type ModuleSource,
     type Mode,
-    type SpecGraph,
+    type Outline,
+    StaleAnswer,
     type ViewKind,
   } from "./lib/client";
-  import { standing, type Trouble } from "./lib/reload";
+  import { DetailCache, refused, settle, type Answer, type DetailState } from "./lib/detail";
+  import { standing, wantsLoad, type Trouble } from "./lib/reload";
   import {
     fieldLinks,
     positionOf,
@@ -47,7 +49,11 @@
   /** How often to ask the server whether anything changed, in milliseconds. */
   const EVERY = 1000;
 
-  let graph = $state.raw<SpecGraph | null>(null);
+  /**
+   * The outline the canvas is drawn from. A construct's full detail is not in
+   * it; that is asked for per module on selection, through `cache`.
+   */
+  let graph = $state.raw<Outline | null>(null);
   let failure = $state<string | null>(null);
   let mode = $state<Mode>("domain");
   // The last graph view chosen, so leaving the simulator returns you to it.
@@ -99,15 +105,20 @@
   let report = $state.raw<JourneyReport | null>(null);
   let reportFailure = $state.raw<string | null>(null);
 
+  /** Set by a refused answer: the next poll compares digests and may load. */
+  let reloadWanted = false;
+  /** Wake the poll now. Replaced by the poll's effect while it runs. */
+  let wake: () => void = () => {};
+
   /** What the last poll said about the spec, for the banner. */
   let trouble = $state.raw<Trouble | null>(null);
   /** The revision the graph on screen came from. */
   let shown: number | null = null;
 
-  /** Fetch the graph, and remember which revision it is. */
+  /** Fetch the outline, and remember which revision it is. */
   async function load(revision: number, signal: AbortSignal) {
     try {
-      graph = await client.spec(signal);
+      graph = await client.outline(signal);
       shown = revision;
       void loadJourneys(signal);
       failure = null;
@@ -147,13 +158,22 @@
   $effect(() => {
     const controller = new AbortController();
     let timer = 0;
+    let asking = false;
 
     const ask = async () => {
+      asking = true;
       try {
-        const state = standing(shown, await client.health(controller.signal));
+        const health = await client.health(controller.signal);
+        const state = standing(shown, health);
         trouble = state.trouble;
-        if (state.stale || graph === null) {
+        const wanted = reloadWanted;
+        reloadWanted = false;
+        if (wantsLoad(state, graph?.digest ?? null, health, wanted)) {
           await load(state.revision, controller.signal);
+        } else if (wanted) {
+          // Refused, and yet the server is at the version on screen: it was
+          // re-read and came back to the same text. Ask again.
+          retries += 1;
         }
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -167,13 +187,28 @@
           showingOlder: true,
         };
       }
-      timer = window.setTimeout(() => void ask(), EVERY);
+      asking = false;
+      if (!controller.signal.aborted) {
+        timer = window.setTimeout(() => void ask(), EVERY);
+      }
     };
     void ask();
+
+    // An answer was refused as belonging to another version. The poll is the
+    // only thing that loads, so it is woken rather than bypassed; one already
+    // in flight sees the flag when it is done.
+    wake = () => {
+      reloadWanted = true;
+      if (!asking) {
+        clearTimeout(timer);
+        void ask();
+      }
+    };
 
     return () => {
       controller.abort();
       clearTimeout(timer);
+      wake = () => {};
     };
   });
 
@@ -311,19 +346,93 @@
   // Source is fetched per module, on demand and once. Sending every spec file
   // with the graph would multiply the payload for text the reader may never
   // open, and re-fetching on every selection would flicker the strip.
+  //
+  // Asked for at the outline's digest, and kept only if the outline on screen
+  // is still that one when it arrives: a reload in between empties `sources`,
+  // and old text written into the new map would highlight a span of one file
+  // in the text of another version of it.
   $effect(() => {
     const module = selected?.module;
-    if (!module || sources.has(module)) {
+    const digest = graph?.digest;
+    if (!module || !digest || sources.has(module)) {
       return;
     }
     void client
-      .source(module)
+      .source(module, digest)
       .then((loaded) => {
+        if (graph?.digest !== digest) {
+          return;
+        }
+        if (loaded.digest !== digest) {
+          wake();
+          return;
+        }
         sources = new Map(sources).set(module, loaded);
       })
-      .catch(() => {
-        /* The strip falls back to showing nothing; the graph is still usable. */
+      .catch((error: unknown) => {
+        if (error instanceof StaleAnswer && graph?.digest === digest) {
+          wake();
+        }
+        /* Otherwise the strip falls back to showing nothing; the graph is still usable. */
       });
+  });
+
+  /**
+   * One outline's module details. A new outline is a new cache, so nothing
+   * read from the previous version can be served from it.
+   */
+  const cache = $derived(
+    graph ? new DetailCache(graph.digest, (module, digest) => client.detail(module, digest)) : null,
+  );
+  /** Bumped to ask for the selected construct's detail again. */
+  let retries = $state(0);
+  /** Refusals in a row; see `refused` in `lib/detail.ts`. */
+  let refusals = 0;
+  let detailState = $state.raw<DetailState>({ kind: "idle" });
+
+  /** Apply what came back for a selection, judged as it arrives. */
+  function answered(answer: Answer, module: string, qualified: string) {
+    const outcome = settle({ digest: graph?.digest ?? null, selected: selectedId }, answer, qualified);
+    if (outcome === null) {
+      return;
+    }
+    if (outcome.reloadWanted) {
+      cache?.evict(module);
+      refusals += 1;
+      const next = refused(refusals);
+      detailState = next.state;
+      if (next.reload) {
+        wake();
+      }
+      return;
+    }
+    if (outcome.state.kind === "ready") {
+      refusals = 0;
+    }
+    detailState = outcome.state;
+  }
+
+  // The selected construct's detail: at once when its module has already
+  // been read, and otherwise "reading" until the answer is in.
+  $effect(() => {
+    const node = selected;
+    const reading = cache;
+    void retries;
+    if (!node || !reading) {
+      detailState = { kind: "idle" };
+      return;
+    }
+    const asked = reading.digest;
+    const ready = reading.peek(node.module);
+    if (ready) {
+      untrack(() => answered({ id: node.id, asked, detail: ready }, node.module, node.qualified));
+      return;
+    }
+    detailState = { kind: "loading" };
+    void reading.get(node.module).then(
+      (detail) => answered({ id: node.id, asked, detail }, node.module, node.qualified),
+      (error: unknown) => answered({ id: node.id, asked, error }, node.module, node.qualified),
+    );
   });
 
   function toggleModule(name: string) {
@@ -530,6 +639,14 @@
   {:else if mode !== "simulate" && mode !== "journeys"}
   <Inspector
     node={selected}
+    detail={detailState}
+    onretry={() => {
+      if (selected) {
+        cache?.evict(selected.module);
+      }
+      refusals = 0;
+      retries += 1;
+    }}
     position={selectedPosition}
     modulePath={selectedModule?.path ?? ""}
     {links}

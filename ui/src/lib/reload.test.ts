@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Health } from "./api/Health";
-import { standing } from "./reload";
+import { standing, wantsLoad } from "./reload";
 
 function health(partial: Partial<Health> = {}): Health {
   return {
     ok: true,
     revision: 1,
+    digest: "d1",
     allium_version: "allium 3.5.3",
     modules: ["catalogue"],
     error: null,
@@ -81,5 +82,33 @@ describe("standing", () => {
     // Warnings are the normal state of a spec under development. A banner for
     // them would be up permanently and would stop meaning anything.
     expect(standing(1, health({ warnings: 12 })).trouble).toBeNull();
+  });
+});
+
+describe("wantsLoad", () => {
+  const still = standing(7, health({ revision: 7, digest: "d1" }));
+
+  it("loads when nothing is on screen yet", () => {
+    expect(wantsLoad(standing(null, health()), null, health(), false)).toBe(true);
+  });
+
+  it("loads when the revision moved, as it always has", () => {
+    const moved = standing(7, health({ revision: 8 }));
+    expect(wantsLoad(moved, "d1", health({ revision: 8 }), false)).toBe(true);
+  });
+
+  it("loads when an answer was refused and the server holds another version", () => {
+    // A detail request was refused before this poll saw the revision move.
+    // The poll is the only caller of `load`, so the refusal wakes it and it
+    // is the one that decides.
+    expect(wantsLoad(still, "d1", health({ revision: 7, digest: "d2" }), true)).toBe(true);
+  });
+
+  it("does not load on a refusal when the server is back at the version on screen", () => {
+    expect(wantsLoad(still, "d1", health({ revision: 7, digest: "d1" }), true)).toBe(false);
+  });
+
+  it("does not load when nothing was refused and the revision held", () => {
+    expect(wantsLoad(still, "d1", health({ revision: 7, digest: "d2" }), false)).toBe(false);
   });
 });
