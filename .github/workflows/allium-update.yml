@@ -1,0 +1,89 @@
+# A pull request moving the allium pin, whenever a newer allium is released.
+#
+# The library (`allium-parser`, pinned exactly in Cargo.toml) and the CLI the
+# fixtures are recorded from have to move together, and a person has to read
+# what moved (CLAUDE.md, stipulation 5). So this job does the mechanical half —
+# installs the new CLI, moves the pin, re-records — and opens a pull request for
+# the other half. `check` runs on that pull request like any other: a shape
+# change upstream is a compile error or a failing agreement test there, and a
+# changed recording is a diff to read.
+#
+# Weekly, and by hand. Nothing happens when the pin is current, or when only one
+# of the library and the CLI has been released (scripts/allium-upgrade.sh).
+#
+# A GitHub App token rather than GITHUB_TOKEN, for the same reason as
+# release-please: a pull request opened with the latter runs no workflows, so it
+# would arrive without `check` ever having looked at it.
+
+name: allium-update
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: allium-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find a newer allium
+        id: find
+        run: |
+          echo "pinned=$(bash scripts/allium-upgrade.sh pinned)" >> "$GITHUB_OUTPUT"
+          echo "version=$(bash scripts/allium-upgrade.sh latest)" >> "$GITHUB_OUTPUT"
+
+      - name: Install the allium CLI
+        if: steps.find.outputs.version != ''
+        env:
+          VERSION: ${{ steps.find.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/allium"
+          curl -fsSL "$(bash scripts/allium-upgrade.sh url "$VERSION")" |
+            tar -xz -C "$RUNNER_TEMP/allium"
+          bin="$(dirname "$(find "$RUNNER_TEMP/allium" -type f -name allium | head -1)")"
+          [ -x "$bin/allium" ] || { echo "no allium binary in the release archive"; exit 1; }
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Move the pin and re-record
+        if: steps.find.outputs.version != ''
+        run: bash scripts/allium-upgrade.sh apply "${{ steps.find.outputs.version }}"
+
+      - name: Generate GitHub App token
+        if: steps.find.outputs.version != ''
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.REPOSITORY_BUTLER_APP_ID }}
+          private-key: ${{ secrets.REPOSITORY_BUTLER_PEM }}
+
+      - name: Open the pull request
+        if: steps.find.outputs.version != ''
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: chore/allium-${{ steps.find.outputs.version }}
+          commit-message: |
+            chore(model): move to allium ${{ steps.find.outputs.version }}
+
+            Moved by the allium-update workflow from ${{ steps.find.outputs.pinned }}.
+          title: "chore(model): move to allium ${{ steps.find.outputs.version }}"
+          body: |
+            allium ${{ steps.find.outputs.version }} is out as both the `allium-parser` library and the CLI. This moves the exact pin from `${{ steps.find.outputs.pinned }}` and re-records the fixtures with the new CLI.
+
+            **Read the recording diff before merging** (CLAUDE.md, stipulation 5). A changed recording is upstream changing shape: check that ingestion still reads it the way the code assumes, not only that `check` is green. If `check` fails, the failure is the upgrade's to-do list.
+
+            Opened by `.github/workflows/allium-update.yml`.
+          add-paths: |
+            Cargo.toml
+            Cargo.lock
+            crates/inspect-model/tests/fixtures/cli/
