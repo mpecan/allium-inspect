@@ -9,6 +9,7 @@
   // off as theirs is a small lie (stipulation 3).
 
   import type { Obligation } from "../api/Obligation";
+  import type { SourcePart } from "../api/SourcePart";
   import type { Span } from "../api/Span";
 
   interface Props {
@@ -18,6 +19,18 @@
   }
 
   const { obligations, onspan }: Props = $props();
+
+  /**
+   * The span an expression covers: its first part's start to its last part's
+   * end. The panel shows the parts as one expression, so the strip highlights
+   * them as one — highlighting only the first would show the reader less of
+   * the cited text than the panel claims. Parts are in source order.
+   */
+  function covering(parts: SourcePart[]): Span | null {
+    const first = parts[0];
+    const last = parts[parts.length - 1];
+    return first && last ? { start: first.span.start, end: last.span.end } : null;
+  }
 </script>
 
 <ul class="obligations">
@@ -31,13 +44,13 @@
       <span class="category">{obligation.category.replace(/_/g, " ")}</span>
       <span class="prose">{obligation.description}</span>
       {#if expression}
-        {@const first = expression.parts[0]}
-        {#if first && expression.one_line !== null}
+        {@const whole = covering(expression.parts)}
+        {#if whole && expression.one_line !== null}
           <button
             type="button"
             class="expression"
             title="Show it in the source"
-            onclick={() => onspan(first.span)}
+            onclick={() => onspan(whole)}
           >
             <code>{expression.one_line}</code>
           </button>

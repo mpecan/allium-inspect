@@ -211,6 +211,34 @@ describe("Inspector · obligations", () => {
     expect(onspan).toHaveBeenCalledWith(span);
   });
 
+  it("shows every part of a multi-part expression in the source, not just the first", () => {
+    // `allium plan` re-joins two statements into one expression; the server
+    // finds each line on its own. The panel shows them as one, so a click
+    // shows them as one: from the first part's start to the last part's end.
+    const first = { start: 1200, end: 1250 };
+    const second = { start: 1259, end: 1310 };
+    const { onspan } = show(entity({}), [
+      owed(1100, "Verify entity creation", {
+        expression: {
+          reported:
+            'Comment.created(body: "first")\nComment.created(body: "second")',
+          parts: [
+            { span: first, text: 'Comment.created(body: "first")' },
+            { span: second, text: 'Comment.created(body: "second")' },
+          ],
+          one_line:
+            'Comment.created(body: "first") Comment.created(body: "second")',
+        },
+      }),
+    ]);
+    void fireEvent.click(
+      screen.getByText(
+        'Comment.created(body: "first") Comment.created(body: "second")',
+      ),
+    );
+    expect(onspan).toHaveBeenCalledWith({ start: 1200, end: 1310 });
+  });
+
   it("shows an expression it could not find in allium plan's words, and says whose they are", () => {
     show(entity({}), [
       owed(10, "Verify entity creation", {
