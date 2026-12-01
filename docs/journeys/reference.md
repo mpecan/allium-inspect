@@ -57,7 +57,19 @@ the clause above it continues that clause. That is how a long act wraps.
 is still refused when it is level with its `goal:` or `ends:`, or when it reads
 as a whole clause (`then loan.status = open`): that is a clause written before
 any step, and absorbing it into the prose would run the journey with one
-assertion fewer than somebody wrote.
+assertion fewer than somebody wrote. The error says which: level with the key,
+indent it under the prose if it continues it; a whole clause, move it under a
+step.
+
+`goal:` alone on its line, with the prose beneath it, wraps the same way: the
+prose lines are deeper than the key, so a line in them starting with `then`
+is prose unless it reads as a clause.
+
+One trade-off follows from that. A line deeper than the key that starts with a
+clause word but does *not* read as a clause — `then loan.status open`, missing
+its `=` — is taken as prose. A hanging indent and a stray clause look the same
+on the page, so a clause with a typo, written before any step, is not caught
+here. Write clauses under a step.
 
 ## `cast` — who is in it
 
