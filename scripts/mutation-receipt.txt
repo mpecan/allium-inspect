@@ -1,10 +1,12 @@
 # Mutation receipt — written by 'just mutants'. Do not hand-edit.
 # Read by scripts/check-mutation-debt.sh, which runs inside 'just check'.
-# Fields: <commit> <caught>/<total> <survivors> <measured-at> <rust-fingerprint>
+# Fields: <commit> <caught>/<total> <survivors> <measured-at> <rust-fingerprint> [<anchor> <delta-id>]
 # What is certified is the Rust sources <rust-fingerprint> names (see
 # rust_fingerprint in scripts/common.sh); <commit> is where to find them, and
 # <measured-at> is when the mutants ran. A 'just mutants' with nothing to mutate
 # may move <commit> forward onto a later commit with the same inputs, keeping
 # the time. After a squash-merge drops <commit>, the gate finds the commit on
-# main with the same sources. Receipts without a fingerprint are still read.
-e447e33c71da4b9579b7b34c92261af23ff9d305 44/44 0 2026-12-01T13:21:21Z ad39d58da1755071ea73847adaf92dd1807a3581
+# main with the same sources, or — when main had moved on before the merge —
+# the commit where the change <delta-id> names landed after <anchor> (see
+# resolve_by_anchor). Receipts without a fingerprint are still read.
+2e123028e66925567955ac2b3ab5414c573ccb32 285/285 0 2026-12-01T14:19:38Z 4d9b083e49abb4f196dc116d0e6c708f02fff4f6 3ddece94d411ae0cfb993df36e24f0ed0904c003 17e2bfa46aaa0ae417b44e51f4140f47c45ef94b
