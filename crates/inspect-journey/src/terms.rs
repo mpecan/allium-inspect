@@ -98,24 +98,32 @@ fn clock(text: &str, line: usize) -> Result<Option<Term>, ParseError> {
     let rest = rest.trim();
 
     if rest.is_empty() {
-        return Ok(Some(Term::Clock { offset: 0, written: "now".to_owned() }));
+        return Ok(Some(Term::Clock {
+            offset: inspect_sim::Duration::default(),
+            written: "now".to_owned(),
+        }));
     }
 
-    let (sign, amount) = match rest.split_at_checked(1) {
-        Some(("+", amount)) => (1, amount.trim()),
-        Some(("-", amount)) => (-1, amount.trim()),
+    let (later, amount) = match rest.split_at_checked(1) {
+        Some(("+", amount)) => (true, amount.trim()),
+        Some(("-", amount)) => (false, amount.trim()),
         _ => return fail(line, format!("expected `now`, `now + …` or `now - …`, found `{text}`")),
     };
 
-    let Some(Value::Duration(inspect_sim::Duration { millis, .. })) = seed::literal(amount) else {
+    let Some(Value::Duration(length)) = seed::literal(amount) else {
         return fail(
             line,
             format!("`{amount}` is not a duration — expected something like `1.day`"),
         );
     };
+    // Months and fixed time both turned round, so `now - 1.month` is a
+    // month back on the calendar.
+    let Some(offset) = (if later { Some(length) } else { length.negated() }) else {
+        return fail(line, format!("`{amount}` is too long to measure back from `now`"));
+    };
 
     Ok(Some(Term::Clock {
-        offset: sign * millis,
-        written: format!("now {} {amount}", if sign > 0 { "+" } else { "-" }),
+        offset,
+        written: format!("now {} {amount}", if later { "+" } else { "-" }),
     }))
 }

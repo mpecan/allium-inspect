@@ -1016,7 +1016,10 @@ mod clock {
 
     fn offset(written: &str) -> i64 {
         match given_value(written) {
-            Term::Clock { offset, .. } => offset,
+            Term::Clock { offset, .. } => {
+                assert_eq!(offset.months, 0, "`{written}` is fixed time");
+                offset.millis
+            }
             other => panic!("`{written}` is not a clock term: {other:?}"),
         }
     }
@@ -1036,6 +1039,18 @@ mod clock {
     fn a_moment_before_now() {
         assert_eq!(offset("now - 1.day"), -86_400_000);
         assert_eq!(offset("now - 30.minutes"), -1_800_000);
+    }
+
+    /// Calendar months stay months, so the walk can move them on the
+    /// calendar where it reads them.
+    #[test]
+    fn a_moment_months_either_side_of_now() {
+        let months = |written: &str| match given_value(written) {
+            Term::Clock { offset, .. } => offset,
+            other => panic!("`{written}` is not a clock term: {other:?}"),
+        };
+        assert_eq!(months("now + 1.month"), inspect_sim::Duration::of_months(1));
+        assert_eq!(months("now - 2.years"), inspect_sim::Duration::of_months(-24));
     }
 
     #[test]

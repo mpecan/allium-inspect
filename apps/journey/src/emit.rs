@@ -57,6 +57,20 @@ pub fn document(command: &str, file: &str, walks: &[Walk], error: Option<&str>) 
                     "severity": severity_of(outcome.verdict),
                 }));
             }
+            // A decided answer that relied on a convention: no reason the
+            // step fails, and never left unsaid.
+            for assumed in &step.assumed {
+                let what = assumed.expression.as_deref().unwrap_or("an answer in this step");
+                diagnostics.push(json!({
+                    "code": "allium.journey.assumed",
+                    "location": { "file": file, "line": step.line, "col": 1 },
+                    "message": format!(
+                        "{}: `{what}` was decided by convention — {}",
+                        walk.name, assumed.convention
+                    ),
+                    "severity": "info",
+                }));
+            }
         }
     }
 
@@ -102,6 +116,10 @@ fn finding(walk: &Walk) -> Value {
                 "verdict": verdict_name(aside.verdict),
                 "about": aside.about,
                 "detail": aside.detail,
+            })).collect::<Vec<_>>(),
+            "assumed": step.assumed.iter().map(|assumed| json!({
+                "expression": assumed.expression,
+                "convention": assumed.convention,
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
@@ -182,6 +200,7 @@ mod tests {
                     })
                     .collect(),
                 asides: Vec::new(),
+                assumed: Vec::new(),
             }],
         }
     }
@@ -283,5 +302,30 @@ mod tests {
         assert_eq!(finding["goal"], "she does the thing");
         assert_eq!(finding["ends"], "it is done");
         assert_eq!(finding["line"], 4);
+    }
+
+    /// What a step assumed is a diagnostic at the step's line, at `info`:
+    /// a reader of the document is told, and the step still holds.
+    #[test]
+    fn an_assumption_is_an_info_diagnostic_at_its_step() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "after 1.day")]);
+        walk.steps[0].assumed = vec![inspect_sim::Assumption {
+            convention: "taken at 30 days".to_owned(),
+            expression: Some("Plan.term < 365.days".to_owned()),
+            span: None,
+        }];
+        let document = document("walk", "j.journey", &[walk], None);
+        let diagnostic = &document["diagnostics"][0];
+        assert_eq!(diagnostic["code"], "allium.journey.assumed");
+        assert_eq!(diagnostic["severity"], "info");
+        assert_eq!(diagnostic["location"]["line"], 8);
+        let message = diagnostic["message"].as_str().expect("a message");
+        assert!(message.contains("`Plan.term < 365.days`"), "{message}");
+        assert!(message.contains("taken at 30 days"), "{message}");
+        assert_eq!(document["findings"][0]["verdict"], "specified");
+        assert_eq!(
+            document["findings"][0]["steps"][0]["assumed"][0]["expression"],
+            "Plan.term < 365.days"
+        );
     }
 }

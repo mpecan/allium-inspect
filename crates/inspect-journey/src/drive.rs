@@ -132,6 +132,8 @@ impl Walker<'_> {
         self.firings += 1;
         let outcome = step(self.spec, self.program, self.sources, &self.world, event);
         let turn = self.firings;
+        // Refused or fired, a rule decided by a convention says so on the step.
+        self.assumed.extend(outcome.rules.iter().flat_map(|rule| rule.assumed.iter().cloned()));
         for rule in &outcome.rules {
             match rule.disposition {
                 Disposition::Fired => {

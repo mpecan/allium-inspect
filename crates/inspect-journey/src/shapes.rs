@@ -134,6 +134,14 @@ pub struct Walked {
     /// the aside is shown under it, in `walk` and in the browser alike, so a
     /// remark `check` makes is never one the walk keeps quiet about.
     pub asides: Vec<Outcome>,
+    /// What this step's answers relied on a convention for, each once: a
+    /// `then` weighing `13.months` against `390.days`, or a rule the step
+    /// set off whose condition did. No part of the step's verdict — an
+    /// assumption decides an answer, it does not withhold one — and never
+    /// left unsaid, or a reader could not tell a computed answer from an
+    /// assumed one.
+    #[serde(default)]
+    pub assumed: Vec<inspect_sim::Assumption>,
     /// The world as it stood when this step finished.
     ///
     /// Kept per step rather than only at the end, because the question a

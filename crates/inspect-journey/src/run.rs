@@ -93,6 +93,7 @@ pub fn walk(
         moved: false,
         notes: Vec::new(),
         unwritten: Vec::new(),
+        assumed: inspect_sim::Notes::default(),
     };
     // The ground first, when this journey stands on some. Everything below —
     // the world it lays out, the names it binds, the steps it takes — happens
@@ -230,6 +231,9 @@ pub(crate) struct Walker<'a> {
     pub(crate) notes: Vec<Outcome>,
     /// `given` lines the walk did not write, and why: see `Walker::unwritten`.
     pub(crate) unwritten: Vec<Outcome>,
+    /// What the step being walked relied on a convention for: see
+    /// `Walked::assumed`. Shared with every environment the walk reads in.
+    pub(crate) assumed: inspect_sim::Notes,
 }
 
 impl Walker<'_> {
@@ -238,6 +242,8 @@ impl Walker<'_> {
         let mut outcomes = Vec::new();
         let mut asides = Vec::new();
         self.moved = false;
+        // What laying the world out assumed is no step's.
+        let _ = self.assumed.take();
         for clause in &step.clauses {
             // What `check` remarked on this line, shown beside the step and
             // never as its verdict (see `Walked::asides`).
@@ -345,6 +351,7 @@ impl Walker<'_> {
             line: step.line,
             outcomes,
             asides,
+            assumed: self.assumed.take(),
             world: self.world.clone(),
         }
     }
@@ -533,7 +540,20 @@ impl Walker<'_> {
                 detail: Some("that is not a length of time".to_owned()),
             };
         };
-        self.world.now = self.world.now.saturating_add(by.millis);
+        // On the calendar, months first: a month from 31 January is the
+        // end of February.
+        let Some(now) = inspect_sim::calendar::shift(self.world.now, *by) else {
+            return Outcome {
+                line,
+                verdict: Verdict::Undecided,
+                about,
+                detail: Some(format!(
+                    "moving the clock by {} runs past the end of the calendar",
+                    by.render()
+                )),
+            };
+        };
+        self.world.now = now;
         self.forget();
         self.moved = true;
 

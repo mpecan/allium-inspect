@@ -153,6 +153,12 @@ pub fn render(walks: &[Walk]) -> String {
                     out.push_str(&format!("          {detail}\n"));
                 }
             }
+            // What an answer relied on a convention for: decided, and said.
+            for assumed in &step.assumed {
+                let what = assumed.expression.as_deref().unwrap_or("an answer in this step");
+                out.push_str(&format!("        assumed  {what}\n"));
+                out.push_str(&format!("          {}\n", assumed.convention));
+            }
         }
         out.push('\n');
     }
@@ -214,6 +220,10 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                             "verdict": aside.verdict.as_str(),
                             "about": aside.about,
                             "detail": aside.detail,
+                        })).collect::<Vec<_>>(),
+                        "assumed": step.assumed.iter().map(|assumed| serde_json::json!({
+                            "expression": assumed.expression,
+                            "convention": assumed.convention,
                         })).collect::<Vec<_>>(),
                     })).collect::<Vec<_>>(),
                 })
@@ -307,6 +317,7 @@ mod tests {
             line: 9,
             outcomes,
             asides: Vec::new(),
+            assumed: Vec::new(),
             world: inspect_sim::World::new(),
         }
     }
@@ -384,6 +395,31 @@ mod tests {
         );
         let json = as_json(&[walk("J", vec![], Vec::new())]);
         assert_eq!(json[0]["steps"], serde_json::json!([]));
+    }
+
+    /// What a step assumed is printed under it, marked, with the convention
+    /// on the next line, and carried in the JSON — and the step still holds.
+    #[test]
+    fn an_assumption_is_shown_under_its_step_and_does_not_change_it() {
+        let mut held =
+            step(1, "a day passes", vec![outcome(Verdict::Specified, "after 1.day", None)]);
+        held.assumed = vec![inspect_sim::Assumption {
+            convention: "taken at 30 days".to_owned(),
+            expression: Some("Plan.term < 365.days".to_owned()),
+            span: None,
+        }];
+        let walks = [walk("J", vec![held], Vec::new())];
+        let out = render(&walks);
+        assert!(out.contains("J  —  1 of 1 steps hold"), "{out}");
+        assert!(
+            out.contains("        assumed  Plan.term < 365.days\n          taken at 30 days\n"),
+            "{out}"
+        );
+        let json = as_json(&walks);
+        assert_eq!(
+            json[0]["steps"][0]["assumed"],
+            serde_json::json!([{ "expression": "Plan.term < 365.days", "convention": "taken at 30 days" }])
+        );
     }
 
     /// The ground line agrees with the count beside it: a journey it stands on
