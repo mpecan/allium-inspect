@@ -3,6 +3,7 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 
+import type { Assumption } from "../api/Assumption";
 import type { JourneyReport } from "../api/JourneyReport";
 import type { Outcome } from "../api/Outcome";
 import type { Resolution } from "../api/Resolution";
@@ -43,6 +44,7 @@ function walk(
   stipulated: string[] = [],
   inherited: Walk["inherited"] = [],
   asides: Outcome[] = [],
+  assumed: Assumption[] = [],
 ): Walk {
   return {
     name,
@@ -66,6 +68,7 @@ function walk(
         line: 8,
         outcomes,
         asides,
+        assumed,
         world: world(),
       },
     ],
@@ -194,6 +197,32 @@ describe("Journeys", () => {
     expect(screen.getByText(/`urgnet` is nobody in this journey/)).toBeTruthy();
     expect(container.querySelector("ol.steps > li.attention")).toBeNull();
     expect(container.querySelectorAll("ul.lines > li.aside")).toHaveLength(1);
+  });
+
+  it("says what a holding step assumed, without marking it undecided", () => {
+    // A `then` weighing `13.months` against `390.days` holds at thirty days to
+    // a month (issue #41). Decided — and said, or a reader could not tell a
+    // computed answer from an assumed one.
+    const convention = "taken at 30 days to a month and 360 to a year";
+    const { container } = render(Journeys, {
+      report: report([
+        walk(
+          "A",
+          [line("specified", "then config.keep = 390.days")],
+          [],
+          [],
+          [],
+          [{ convention, expression: "config.keep = 390.days", span: null }],
+        ),
+      ]),
+      failure: null,
+    });
+    expect(container.querySelectorAll("ul.lines > li.assumed")).toHaveLength(1);
+    const assumed = container.querySelector("ul.lines > li.assumed");
+    expect(assumed?.textContent).toContain("config.keep = 390.days");
+    expect(assumed?.textContent).toContain(convention);
+    expect(container.querySelector("ol.steps > li.attention")).toBeNull();
+    expect(container.querySelector(".undecided")).toBeNull();
   });
 
   it("leads with what the journey was told rather than shown", () => {
