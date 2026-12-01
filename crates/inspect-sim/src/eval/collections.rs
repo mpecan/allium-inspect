@@ -181,7 +181,7 @@ pub(super) fn join_lookup(
 /// A qualified join lookup, which the parser hands over as a division.
 ///
 /// `exists membership/Membership{group: g}` should be an `Exists` over a
-/// `JoinLookup` whose entity is a `QualifiedName`. `allium-parser` 3.5.3 reads
+/// `JoinLookup` whose entity is a `QualifiedName`. `allium-parser` (3.5.3 through 3.6.1) reads
 /// the `/` as division instead and produces
 ///
 /// ```text

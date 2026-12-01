@@ -29,7 +29,7 @@ inspect-server = { path = "crates/inspect-server", version = "0.1.6", package = 
 # to the version whose CLI the fixtures were recorded from — the two have to
 # agree. From crates.io rather than the git tag it used to come from, because a
 # crate with a git dependency cannot be published.
-allium-parser = "=3.5.3"
+allium-parser = "=3.6.1"
 
 # --- serialisation ---
 # The whole tool is a pipeline of JSON documents: four `allium` subcommand
