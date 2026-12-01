@@ -547,6 +547,151 @@ printf '# scratch\n%s 99 %s %s extra\n' "$sq_squash" "$stamp" "$sq_fp" > "$sq_co
 expect_fail "freshness with a trailing field" "malformed" \
     in_sq bash "$here/check-coverage-freshness.sh"
 
+# --- receipts after a squash-merge of a stale branch ----------------------
+#
+# The case the fingerprint cannot find. The branch was measured on `base`, but
+# another change reached main first, so the squash lands the measured change on
+# top of one it never saw — sources no commit on main ever had:
+#
+#   base -> other (src/other.rs, 3 lines) -> squash (the branch's src/lib.rs) -> docs
+#           \-> branch (src/lib.rs)      measured here, then deleted
+#
+# The receipt carries an anchor (`base`) and the id of the change it measured.
+
+st="$scratch/stale"
+mkdir -p "$st/src"
+git -C "$st" init -q -b main
+git -C "$st" config user.email selftest@example.com
+git -C "$st" config user.name "Gate Self-Test"
+st_commit() {
+    git -C "$st" add -A
+    git -C "$st" -c commit.gpgsign=false commit -qm "$1"
+}
+printf 'fn main() {}\n' > "$st/src/main.rs"
+st_commit "base"
+st_base="$(git -C "$st" rev-parse HEAD)"
+git -C "$st" checkout -q -b branch
+printf 'pub fn measured() {}\n' > "$st/src/lib.rs"
+st_commit "branch"
+st_branch="$(git -C "$st" rev-parse HEAD)"
+st_fp="$(cd "$st" && rust_fingerprint HEAD)"
+st_delta="$(cd "$st" && rust_delta_id "$st_base" "$st_branch")"
+git -C "$st" checkout -q main
+printf 'pub fn a() {}\npub fn b() {}\npub fn c() {}\n' > "$st/src/other.rs"
+st_commit "other"
+git -C "$st" merge -q --squash branch
+st_commit "squash"
+st_squash="$(git -C "$st" rev-parse HEAD)"
+printf '# notes\n' > "$st/README.md"
+st_commit "docs"
+git -C "$st" branch -q -D branch
+
+st_cov="$scratch/stale-coverage.txt"
+st_mut="$scratch/stale-mutation.txt"
+in_st() {
+    ( cd "$st" && INSPECT_COVERAGE_FLOOR_FILE="$scratch/floor.txt" \
+        INSPECT_COVERAGE_RECEIPT="$st_cov" INSPECT_MUTATION_RECEIPT="$st_mut" "$@" )
+}
+st_receipts() {
+    printf '# scratch\n%s 99 %s %s %s %s\n' "$gone" "$stamp" "$st_fp" "$1" "$2" > "$st_cov"
+    printf '# scratch\n%s 40/40 0 %s %s %s %s\n' "$gone" "$stamp" "$st_fp" "$1" "$2" > "$st_mut"
+}
+
+# Without an anchor this is exactly what failed on main: no commit has the
+# measured sources.
+printf '# scratch\n%s 40/40 0 %s %s\n' "$gone" "$stamp" "$st_fp" > "$st_mut"
+expect_fail "mutation debt after a stale squash, no anchor" "has the Rust sources it measured" \
+    in_st bash "$here/check-mutation-debt.sh"
+
+# With one: found where it landed, and the change that landed first is named
+# as unmeasured.
+st_receipts "$st_base" "$st_delta"
+expect_pass_saying "mutation debt after a stale squash" \
+    "its change landed as ${st_squash:0:12}, after unmeasured changes since ${st_base:0:12}" \
+    in_st bash "$here/check-mutation-debt.sh"
+expect_pass_saying "freshness after a stale squash" \
+    "its change landed as ${st_squash:0:12}" \
+    in_st bash "$here/check-coverage-freshness.sh"
+
+# And counted: nothing changed after the squash, so a gate that dropped the
+# unmeasured range would see zero lines and zero commits. `other` is 3 lines
+# and 1 commit, and each limit below is one short of it.
+expect_fail "mutation debt counting what landed before a stale squash" "Rust lines have changed" \
+    in_st env INSPECT_MUTATION_WARN_LINES=1 INSPECT_MUTATION_FAIL_LINES=2 \
+    bash "$here/check-mutation-debt.sh"
+expect_fail "freshness counting what landed before a stale squash" "Rust-touching commits ago" \
+    in_st env INSPECT_COVERAGE_MAX_COMMITS=0 bash "$here/check-coverage-freshness.sh"
+expect_pass "mutation debt with what landed before a stale squash inside the limit" \
+    in_st env INSPECT_MUTATION_WARN_LINES=3 INSPECT_MUTATION_FAIL_LINES=3 \
+    bash "$here/check-mutation-debt.sh"
+
+# A change that never landed — measured on a commit main never took, standing
+# in for a squash that resolved a conflict differently — matches nothing, and
+# fails like any missing receipt.
+st_never="$(cd "$st" && GIT_INDEX_FILE="$scratch/st-never.idx" sh -c "git read-tree $st_base &&
+    git update-index --add --cacheinfo 100644,\$(printf 'pub fn never() {}\n' | git hash-object -w --stdin),src/never.rs &&
+    git commit-tree -p $st_base -m never \$(git write-tree)")"
+st_receipts "$st_base" "$(cd "$st" && rust_delta_id "$st_base" "$st_never")"
+expect_fail "mutation debt with a change that did not land as measured" "carries the Rust change it measured" \
+    in_st bash "$here/check-mutation-debt.sh"
+expect_fail "freshness with a change that did not land as measured" "carries the Rust change it measured" \
+    in_st bash "$here/check-coverage-freshness.sh"
+
+# An anchor that is not in HEAD's history is no anchor.
+st_side="$(git -C "$st" commit-tree -p "$st_base" -m side "$st_base^{tree}")"
+st_receipts "$st_side" "$st_delta"
+expect_fail "mutation debt with an anchor outside HEAD's history" "not in HEAD's history either" \
+    in_st bash "$here/check-mutation-debt.sh"
+
+# Half an anchor is a malformed receipt, not a receipt without one.
+printf '# scratch\n%s 40/40 0 %s %s %s\n' "$gone" "$stamp" "$st_fp" "$st_base" > "$st_mut"
+expect_fail "mutation debt with an anchor and no delta id" "malformed" \
+    in_st bash "$here/check-mutation-debt.sh"
+printf '# scratch\n%s 99 %s %s %s %s extra\n' "$gone" "$stamp" "$st_fp" "$st_base" "$st_delta" > "$st_cov"
+expect_fail "freshness with a field after the delta id" "malformed" \
+    in_st bash "$here/check-coverage-freshness.sh"
+
+# The writer records the anchor for a branch, and nothing for a commit already
+# on main, where a squash has nothing to lose.
+checks=$((checks + 1))
+wrote="$(cd "$st" && git checkout -q -b again "$st_base" && printf 'pub fn x() {}\n' > src/x.rs &&
+    git add -A && git -c commit.gpgsign=false commit -qm again &&
+    MAIN_REF=main write_mutation_receipt "$scratch/st-written.txt" "$(git rev-parse HEAD)" 1/1 0 "$stamp" \
+        "$(rust_fingerprint HEAD)" &&
+    receipt_line "$scratch/st-written.txt" | awk '{ print $6, $7 }')"
+want="$st_base $(cd "$st" && rust_delta_id "$st_base" again)"
+if [ "$wrote" = "$want" ]; then
+    echo "ok:   a receipt written on a branch records its anchor and delta id"
+else
+    echo "FAIL: a receipt written on a branch recorded '$wrote', expected '$want'"
+    failures=$((failures + 1))
+fi
+checks=$((checks + 1))
+wrote="$(cd "$st" && git checkout -q main &&
+    MAIN_REF=main write_mutation_receipt "$scratch/st-main.txt" "$(git rev-parse HEAD)" 1/1 0 "$stamp" \
+        "$(rust_fingerprint HEAD)" &&
+    receipt_line "$scratch/st-main.txt" | awk '{ print NF }')"
+if [ "$wrote" = "5" ]; then
+    echo "ok:   a receipt written on main records no anchor"
+else
+    echo "FAIL: a receipt written on main has $wrote fields, expected 5"
+    failures=$((failures + 1))
+fi
+
+# `just mutants` after a stale squash scopes its pass from the anchor, so the
+# change that landed unmeasured is mutated too. It stops at cargo-mutants (or a
+# repo with no Cargo.toml) either way; what matters is the base it announced.
+checks=$((checks + 1))
+st_receipts "$st_base" "$st_delta"
+scoped="$(in_st bash "$here/run-mutants.sh" 2>&1 || true)"
+if printf '%s' "$scoped" | grep -q "diff-scoped mutation pass against ${st_base:0:12}"; then
+    echo "ok:   a pass after a stale squash is scoped from the anchor"
+else
+    echo "FAIL: a pass after a stale squash was not scoped from ${st_base:0:12}"
+    echo "$scoped" | sed 's/^/      /'
+    failures=$((failures + 1))
+fi
+
 # --- mutation re-stamp ----------------------------------------------------
 #
 # `just mutants` with no Rust changed since the receipt has nothing to mutate.
