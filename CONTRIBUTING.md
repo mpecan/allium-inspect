@@ -143,6 +143,11 @@ upstream is exactly what those recordings exist to surface. If you refresh them,
 move the exact `allium-parser` pin in `Cargo.toml` to match, or the library and the
 recordings drift apart and `tests/agreement.rs` will say so.
 
+`scripts/allium-upgrade.sh apply <version>` does both, and refuses unless the
+installed CLI is that version. The `allium-update` workflow runs it weekly and
+opens a pull request when a newer allium is out as both the library and the
+CLI; reading that pull request's recording diff is still yours to do.
+
 ## Commits
 
 Conventional Commits: `type(scope): description`.
