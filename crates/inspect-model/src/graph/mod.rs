@@ -18,6 +18,7 @@
 
 mod detail;
 mod digest;
+mod obligation;
 mod outline;
 
 pub use detail::{
@@ -26,6 +27,7 @@ pub use detail::{
     TransitionEdge, TransitionGraph, TriggerDetail, TriggerSource,
 };
 pub use digest::digest;
+pub use obligation::{Obligation, ObligationExpression, SourcePart};
 pub use outline::{
     ActorSummary, ConstructDetail, EntitySummary, FieldSummary, InvariantSummary, ModuleDetail,
     NodeSummary, Outline, OutlineNode, RuleSummary, SurfaceSummary, TriggerSummary,
@@ -368,26 +370,6 @@ impl Import {
     }
 }
 
-/// One test a construct owes, as `allium plan` derives it.
-///
-/// Shown against the node it belongs to, so a rule's card can say what would
-/// have to be asserted for it to count as covered. The category is kept as the
-/// CLI's own string rather than an enum: there are seventeen of them today, they
-/// grow with releases, and none of this crate's behaviour branches on which.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../ui/src/lib/api/")]
-pub struct Obligation {
-    /// The CLI's stable id, such as `rule-success.BorrowCopy`.
-    pub id: String,
-    /// The CLI's category, such as `rule_success` or `transition_edge`.
-    pub category: String,
-    pub description: String,
-    /// What it is owed by: `BorrowCopy`, `Loan.status`.
-    pub construct: String,
-    pub module: String,
-    pub span: Option<Span>,
-}
-
 /// Every module, construct and relationship in one spec set.
 ///
 /// What `--print-graph` and `/api/spec` print, and what the server holds. The
@@ -566,22 +548,9 @@ impl SpecGraph {
         self.edges.dedup();
         // `allium plan` ids are unique neither across modules nor within one
         // file, so only a whole-value duplicate (a module ingested twice) goes.
-        self.obligations.sort_by(|a, b| obligation_order(a).cmp(&obligation_order(b)));
+        self.obligations.sort_by(|a, b| obligation::order(a).cmp(&obligation::order(b)));
         self.obligations.dedup();
     }
-}
-
-/// A total order over every field of an obligation: module, id and span
-/// first, because those are what tell two obligations apart in practice.
-fn obligation_order(obligation: &Obligation) -> (&str, &str, Option<Span>, &str, &str, &str) {
-    (
-        &obligation.module,
-        &obligation.id,
-        obligation.span,
-        &obligation.category,
-        &obligation.construct,
-        &obligation.description,
-    )
 }
 
 #[cfg(test)]
@@ -954,6 +923,7 @@ mod tests {
                 construct: construct.to_owned(),
                 module: module.to_owned(),
                 span: None,
+                expression: None,
             });
         }
 
@@ -974,6 +944,7 @@ mod tests {
             construct: "BorrowCopy".to_owned(),
             module: module.to_owned(),
             span,
+            expression: None,
         }
     }
 

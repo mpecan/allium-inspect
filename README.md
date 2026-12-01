@@ -169,13 +169,20 @@ offers the modules view, or *Show none* in the rail and the few files worth
 reading, or drawing it anyway. It never draws part of a view without saying so.
 
 The browser is sent an outline first — every construct with what its box shows,
-and every relationship and report — and asks for a module's clauses, notes and
-operations when something in it is selected. On the 48 fixture files that is
-521 KB up front and a median of 3 KB per module after (32 KB at most); a
-selection in a module not yet read costs one request of about a millisecond.
+and every relationship and report — and asks for a module's clauses, notes,
+operations and owed tests when something in it is selected. On the 48 fixture
+files that is 348 KB up front and a median of 8 KB per module after (69 KB at
+most); a selection in a module not yet read costs one request of under a
+millisecond on the server.
 Every answer carries a fingerprint of the spec it was cut from, so a save
 between the two is caught: the panel says it is reading until the new outline
 is in, and never shows the old text under the new picture.
+
+**What a construct owes tests** comes from `allium plan` and is listed under the
+construct with the expression each test is about — a precondition that must
+fail, a creation that must happen. The expression is shown as written in the
+file. Where allium's spelling of it cannot be found there, allium's words are
+shown instead and marked as allium's.
 
 **The prose comes with it.** More than half of a real spec set is comment: most
 of `friend-mesh`'s entities open with a paragraph saying why they exist, many of

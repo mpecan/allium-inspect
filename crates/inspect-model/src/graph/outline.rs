@@ -6,15 +6,18 @@
 //! notes. So the graph is split in two for the wire:
 //!
 //! - an [`Outline`]: identity, a [`NodeSummary`] per node, every edge,
-//!   diagnostic, finding and obligation — what the canvas, the search, the rail
-//!   and the reports read before anything is selected;
-//! - a [`ModuleDetail`] per module: every node's full [`NodeDetail`] and
-//!   [`Prose`], asked for when something in that module is selected.
+//!   diagnostic and finding — what the canvas, the search, the rail and the
+//!   reports read before anything is selected;
+//! - a [`ModuleDetail`] per module: every node's full [`NodeDetail`], its
+//!   [`Prose`] and the [`Obligation`]s it owes, asked for when something in that
+//!   module is selected.
 //!
 //! **Nothing is dropped by the split.** The two halves together rebuild the
 //! graph's nodes exactly, and every outline summary is the summary of the
 //! detail the module answer carries; `tests` asserts both over the fixture set
-//! and a hand-built graph with an unresolved reference in it. A reader shown
+//! and a hand-built graph with an unresolved reference in it. Every obligation
+//! is in its module's answer, attached to the construct it is about or listed
+//! as `unattached` when it is about none. A reader shown
 //! "loading" is being told the rest is coming; a reader shown a summary where
 //! the detail should be would be shown less than the spec says, silently.
 //!
@@ -47,7 +50,6 @@ pub struct Outline {
     pub edges: Vec<Edge>,
     pub diagnostics: Vec<Diagnostic>,
     pub findings: Vec<Finding>,
-    pub obligations: Vec<Obligation>,
 }
 
 impl Outline {
@@ -62,7 +64,6 @@ impl Outline {
             edges: graph.edges.clone(),
             diagnostics: graph.diagnostics.clone(),
             findings: graph.findings.clone(),
-            obligations: graph.obligations.clone(),
         }
     }
 }
@@ -237,6 +238,10 @@ pub struct ModuleDetail {
     /// One entry per node of the module, in node order — every node, including
     /// ones with nothing to add, so an absent entry can only mean a bug.
     pub constructs: Vec<ConstructDetail>,
+    /// The module's obligations that are about none of its constructs, in
+    /// `(id, span)` order. Carried rather than dropped, so a join that finds no
+    /// home for an obligation says so instead of losing it.
+    pub unattached: Vec<Obligation>,
 }
 
 impl ModuleDetail {
@@ -249,30 +254,50 @@ impl ModuleDetail {
         {
             return None;
         }
+        let nodes: Vec<&Node> = graph.nodes.iter().filter(|node| node.module == module).collect();
+        let owed: Vec<&Obligation> =
+            graph.obligations.iter().filter(|obligation| obligation.module == module).collect();
+        let about = |node: &Node| -> Vec<Obligation> {
+            in_order(owed.iter().copied().filter(|obligation| obligation.is_about(node)))
+        };
         Some(Self {
             digest: digest.to_owned(),
             module: module.to_owned(),
-            constructs: graph
-                .nodes
+            constructs: nodes
                 .iter()
-                .filter(|node| node.module == module)
                 .map(|node| ConstructDetail {
                     id: node.id.clone(),
                     detail: node.detail.clone(),
                     prose: node.prose.clone(),
+                    obligations: about(node),
                 })
                 .collect(),
+            unattached: in_order(
+                owed.iter()
+                    .copied()
+                    .filter(|obligation| !nodes.iter().any(|node| obligation.is_about(node))),
+            ),
         })
     }
 }
 
-/// One construct's full payload and the prose around it.
+/// Obligations in `(id, span)` order, the order a reader scans them in.
+fn in_order<'a>(obligations: impl Iterator<Item = &'a Obligation>) -> Vec<Obligation> {
+    let mut list: Vec<Obligation> = obligations.cloned().collect();
+    list.sort_by(|a, b| (&a.id, a.span).cmp(&(&b.id, b.span)));
+    list
+}
+
+/// One construct's full payload, the prose around it and the tests it owes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../ui/src/lib/api/")]
 pub struct ConstructDetail {
     pub id: NodeId,
     pub detail: NodeDetail,
     pub prose: Prose,
+    /// Every obligation of the module that is about this construct, in
+    /// `(id, span)` order.
+    pub obligations: Vec<Obligation>,
 }
 
 #[cfg(test)]
@@ -473,14 +498,7 @@ mod tests {
             label: String::new(),
             span: None,
         });
-        graph.obligations.push(Obligation {
-            id: "rule-success.BorrowCopy".to_owned(),
-            category: "rule_success".to_owned(),
-            description: "d".to_owned(),
-            construct: "BorrowCopy".to_owned(),
-            module: "lending".to_owned(),
-            span: None,
-        });
+        graph.obligations.push(owed("lending", "rule-success.BorrowCopy", "BorrowCopy", None));
         let outline = Outline::of(&graph, "abc");
         assert_eq!(outline.digest, "abc");
         assert_eq!(outline.allium_version, graph.allium_version);
@@ -488,8 +506,97 @@ mod tests {
         assert_eq!(outline.edges, graph.edges);
         assert_eq!(outline.diagnostics, graph.diagnostics);
         assert_eq!(outline.findings, graph.findings);
-        assert_eq!(outline.obligations, graph.obligations);
         assert_eq!(outline.nodes.len(), graph.nodes.len());
+        let json = serde_json::to_string(&outline).expect("serialises");
+        assert!(!json.contains("rule-success"), "obligations travel with the detail: {json}");
+    }
+
+    fn owed(module: &str, id: &str, construct: &str, span: Option<Span>) -> Obligation {
+        Obligation {
+            id: id.to_owned(),
+            category: "rule_success".to_owned(),
+            description: String::new(),
+            construct: construct.to_owned(),
+            module: module.to_owned(),
+            span,
+            expression: None,
+        }
+    }
+
+    fn construct<'a>(detail: &'a ModuleDetail, name: &str) -> &'a ConstructDetail {
+        detail
+            .constructs
+            .iter()
+            .find(|construct| construct.id.to_string().ends_with(&format!("::{name}")))
+            .unwrap_or_else(|| panic!("no construct {name}"))
+    }
+
+    fn ids(obligations: &[Obligation]) -> Vec<(&str, Option<Span>)> {
+        obligations.iter().map(|obligation| (obligation.id.as_str(), obligation.span)).collect()
+    }
+
+    #[test]
+    fn a_constructs_obligations_travel_with_its_detail_in_id_and_span_order() {
+        let mut graph = every_kind();
+        let later = Some(Span::new(20, 30));
+        let earlier = Some(Span::new(5, 10));
+        for obligation in [
+            owed("lending", "rule-success.BorrowCopy", "BorrowCopy", None),
+            owed("lending", "rule-failure.BorrowCopy.1", "BorrowCopy", later),
+            owed("lending", "rule-failure.BorrowCopy.1", "BorrowCopy", earlier),
+            owed("lending", "transition-edge.Copy.a.b", "Copy.status", None),
+            owed("catalogue", "rule-success.BorrowCopy", "BorrowCopy", None),
+        ] {
+            graph.obligations.push(obligation);
+        }
+        graph.normalise();
+        let lending = ModuleDetail::of(&graph, "lending", "d").expect("lending");
+        assert_eq!(
+            ids(&construct(&lending, "BorrowCopy").obligations),
+            [
+                ("rule-failure.BorrowCopy.1", earlier),
+                ("rule-failure.BorrowCopy.1", later),
+                ("rule-success.BorrowCopy", None),
+            ],
+            "its own module's only, both of a repeated id, in (id, span) order"
+        );
+        assert_eq!(
+            ids(&construct(&lending, "Copy").obligations),
+            [("transition-edge.Copy.a.b", None)],
+            "a field lifecycle belongs to its entity"
+        );
+        assert!(construct(&lending, "Shelf").obligations.is_empty());
+        assert!(lending.unattached.is_empty());
+    }
+
+    #[test]
+    fn an_obligation_naming_no_construct_is_carried_as_unattached() {
+        let mut graph = every_kind();
+        graph.obligations.push(owed("lending", "rule-success.Gone", "Gone", None));
+        graph.obligations.push(owed("lending", "rule-success.", "", None));
+        graph.obligations.push(owed("lending", "rule-success.BorrowCopy", "BorrowCopy", None));
+        graph.normalise();
+        let lending = ModuleDetail::of(&graph, "lending", "d").expect("lending");
+        assert_eq!(
+            ids(&lending.unattached),
+            [("rule-success.", None), ("rule-success.Gone", None)]
+        );
+        let catalogue = ModuleDetail::of(&graph, "catalogue", "d").expect("catalogue");
+        assert!(catalogue.unattached.is_empty(), "another module's are not this one's");
+    }
+
+    #[test]
+    fn a_module_with_no_constructs_carries_its_obligations_as_unattached() {
+        let mut graph = every_kind();
+        graph.modules.push(Module {
+            name: "empty".to_owned(),
+            path: "specs/empty.allium".to_owned(),
+            imports: Vec::new(),
+            language_version: None,
+        });
+        graph.obligations.push(owed("empty", "rule-success.X", "X", None));
+        let detail = ModuleDetail::of(&graph, "empty", "d").expect("a declared module");
+        assert_eq!(ids(&detail.unattached), [("rule-success.X", None)]);
     }
 
     #[test]

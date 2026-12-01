@@ -109,6 +109,7 @@ mod tests {
             construct: "X".to_owned(),
             module: "lending".to_owned(),
             span: None,
+            expression: None,
         });
         assert_ne!(digest(&graph(), SOURCES), digest(&changed, SOURCES));
     }

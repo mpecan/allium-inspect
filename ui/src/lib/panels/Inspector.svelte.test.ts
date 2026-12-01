@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ConstructDetail } from "../api/ConstructDetail";
@@ -36,6 +36,7 @@ function entity(prose: Partial<Prose>, fieldNote: string[] = []): Picked {
     construct: {
       id: ENTITY,
       prose: { note: [], guidance: [], ...prose },
+      obligations: [],
       detail: {
         type: "entity",
         kind: "internal",
@@ -61,29 +62,35 @@ function ready(picked: Picked): DetailState {
   return { kind: "ready", digest: "d1", id: picked.node.id, construct: picked.construct };
 }
 
+/**
+ * Render the inspector for `picked`. `obligations` are what the server
+ * attached to the construct's detail; they reach the panel only with it.
+ */
 function show(
   picked: Picked | null,
   obligations: Obligation[] = [],
-  detail: DetailState = picked ? ready(picked) : { kind: "idle" },
+  detail?: DetailState,
   onretry = vi.fn(),
+  onspan = vi.fn(),
 ) {
+  const owing = picked && { ...picked, construct: { ...picked.construct, obligations } };
   render(Inspector, {
     props: {
-      node: picked?.node ?? null,
-      detail,
+      node: owing?.node ?? null,
+      detail: detail ?? (owing ? ready(owing) : { kind: "idle" }),
       onretry,
       position: null,
       modulePath: "specs/delivery.allium",
       diagnostics: [],
       findings: [],
-      obligations,
+      onspan,
       links: { points: new Map(), written: new Map() },
       onselect: vi.fn(),
       onselectByName: vi.fn(),
       nameOf: (id: string) => id,
     },
   });
-  return onretry;
+  return { onretry, onspan };
 }
 
 describe("Inspector · prose", () => {
@@ -163,23 +170,68 @@ describe("Inspector · prose", () => {
 });
 
 describe("Inspector · obligations", () => {
+  const owed = (start: number, description: string, extra: Partial<Obligation> = {}): Obligation => ({
+    id: "surface-provides.S",
+    category: "surface_provides",
+    description,
+    construct: "S",
+    module: "watches",
+    span: { start, end: start + 17 },
+    expression: null,
+    ...extra,
+  });
+
   it("lists two obligations that share an id", () => {
     // `allium plan` ids are not unique within a file: `watches` owes
     // `surface-provides.S` twice, for two operations. Keyed on the id alone,
     // the second throws `each_key_duplicate` and unmounts the panel.
-    const owed = (start: number, description: string): Obligation => ({
-      id: "surface-provides.S",
-      category: "surface_provides",
-      description,
-      construct: "S",
-      module: "watches",
-      span: { start, end: start + 17 },
-    });
     show(entity({}), [owed(945, "Verify the first operation"), owed(967, "Verify the second operation")]);
     expect(screen.getByRole("heading", { name: "Owes 2 tests" })).toBeTruthy();
     expect(screen.getByText("Verify the first operation")).toBeTruthy();
     expect(screen.getByText("Verify the second operation")).toBeTruthy();
   });
+
+  it("shows a located expression as the author wrote it, and shows it in the source on a click", () => {
+    // The CLI collapsed a multi-line call; the server found the author's text
+    // and collapsed it the way a clause is. The CLI's spelling is not shown.
+    const span = { start: 2671, end: 2750 };
+    const { onspan } = show(entity({}), [
+      owed(2657, "Verify entity creation", {
+        expression: {
+          reported: "Loan.created(copy:copy,status:open)",
+          parts: [{ span, text: "Loan.created(\n        copy: copy,\n        status: open\n    )" }],
+          one_line: "Loan.created( copy: copy, status: open )",
+        },
+      }),
+    ]);
+    const shown = screen.getByText("Loan.created( copy: copy, status: open )");
+    expect(screen.queryByText("Loan.created(copy:copy,status:open)")).toBeNull();
+    expect(screen.queryByText(/as allium plan words it/)).toBeNull();
+    void fireEvent.click(shown);
+    expect(onspan).toHaveBeenCalledWith(span);
+  });
+
+  it("shows an expression it could not find in allium plan's words, and says whose they are", () => {
+    show(entity({}), [
+      owed(10, "Verify entity creation", {
+        expression: { reported: "A.created( x: 1 )", parts: [], one_line: null },
+      }),
+    ]);
+    expect(screen.getByText("A.created( x: 1 )")).toBeTruthy();
+    const whose = screen.getByText("as allium plan words it");
+    expect(whose.closest("[title]")?.getAttribute("title")).toMatch(/not the author's/);
+  });
+
+  for (const state of [{ kind: "loading" }, { kind: "stale" }, { kind: "failed", message: "x" }] as DetailState[]) {
+    it(`never says what is owed while ${state.kind}`, () => {
+      // The obligations travel with the detail. Before it is here the panel
+      // cannot know the count, and "owes 0" or a missing section would be a
+      // claim it did not check.
+      show(entity({}), [owed(1, "Verify the operation")], state);
+      expect(screen.queryByRole("heading", { name: /Owes/ })).toBeNull();
+      expect(screen.queryByText("Verify the operation")).toBeNull();
+    });
+  }
 });
 
 describe("Inspector · reading the detail", () => {
@@ -203,6 +255,7 @@ describe("Inspector · reading the detail", () => {
     construct: {
       id: "lending::rule::BorrowCopy",
       prose: { note: ["Lending — the one path out of the building."], guidance: [] },
+      obligations: [],
       detail: {
         type: "rule",
         trigger: "MemberBorrows",
@@ -241,7 +294,7 @@ describe("Inspector · reading the detail", () => {
   });
 
   it("says a failure, and offers to ask again", async () => {
-    const onretry = show(rule, [], { kind: "failed", message: "could not reach allium-inspect" });
+    const { onretry } = show(rule, [], { kind: "failed", message: "could not reach allium-inspect" });
     expect(screen.getByText(/could not reach allium-inspect/)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Clauses" })).toBeNull();
     screen.getByRole("button", { name: "Retry" }).click();

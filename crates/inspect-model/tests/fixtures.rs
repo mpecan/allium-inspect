@@ -750,3 +750,81 @@ fn the_outline_and_module_details_together_hold_everything_the_graph_has() {
     }
     assert_eq!(outline.nodes.len(), graph.nodes.len());
 }
+
+/// Every module's detail, as the browser would ask for it.
+fn every_module_detail(graph: &SpecGraph) -> Vec<inspect_model::ModuleDetail> {
+    graph
+        .modules
+        .iter()
+        .map(|module| {
+            inspect_model::ModuleDetail::of(graph, &module.name, "d").expect("a loaded module")
+        })
+        .collect()
+}
+
+#[test]
+fn the_module_details_together_hold_every_obligation() {
+    // Obligations reach the browser only attached to a construct or listed as
+    // attached to none. Either way each one must arrive: a join that loses one
+    // shows a construct owing fewer tests than the spec says, silently.
+    let graph = whole_set();
+    let key = |obligation: &inspect_model::Obligation| {
+        serde_json::to_string(obligation).expect("serialises")
+    };
+    let mut carried = std::collections::BTreeSet::new();
+    for detail in every_module_detail(&graph) {
+        for construct in &detail.constructs {
+            carried.extend(construct.obligations.iter().map(key));
+        }
+        carried.extend(detail.unattached.iter().map(key));
+    }
+    let expected: std::collections::BTreeSet<String> = graph.obligations.iter().map(key).collect();
+    assert_eq!(expected.len(), 798, "every recorded obligation is in the graph");
+    assert_eq!(carried, expected);
+}
+
+#[test]
+fn every_recorded_obligation_attaches_to_a_construct() {
+    let graph = whole_set();
+    let unattached: Vec<String> = every_module_detail(&graph)
+        .iter()
+        .flat_map(|detail| detail.unattached.iter())
+        .map(|obligation| {
+            format!("{}: {} ({})", obligation.module, obligation.id, obligation.construct)
+        })
+        .collect();
+    assert!(unattached.is_empty(), "attached to no construct: {unattached:#?}");
+}
+
+#[test]
+fn every_recorded_expression_is_located() {
+    // The CLI's `expression` is the author's text 142 times in 152; the other
+    // ten are collapsed or re-joined, and each must still be found in the file
+    // rather than shown in the CLI's spelling.
+    let graph = whole_set();
+    let sources: std::collections::BTreeMap<String, String> = graph
+        .modules
+        .iter()
+        .map(|module| {
+            let path = fixtures().join(format!("specs/{}.allium", module.name));
+            (module.name.clone(), read(&path))
+        })
+        .collect();
+    let with: Vec<&inspect_model::Obligation> =
+        graph.obligations.iter().filter(|obligation| obligation.expression.is_some()).collect();
+    assert_eq!(with.len(), 152, "the recordings changed; re-read what this test counts");
+    let mut unlocated = Vec::new();
+    for obligation in with {
+        let Some(expression) = &obligation.expression else { continue };
+        if expression.parts.is_empty() {
+            unlocated.push(format!("{}: {}", obligation.module, obligation.id));
+        }
+        let source = &sources[&obligation.module];
+        let within = obligation.span.expect("an obligation with an expression has a span");
+        for part in &expression.parts {
+            assert_eq!(source.get(part.span.start..part.span.end), Some(part.text.as_str()));
+            assert!(within.start <= part.span.start && part.span.end <= within.end);
+        }
+    }
+    assert!(unlocated.is_empty(), "not found in the source: {unlocated:#?}");
+}

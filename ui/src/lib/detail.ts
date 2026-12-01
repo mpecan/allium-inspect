@@ -139,6 +139,44 @@ export function belongs(
 }
 
 /**
+ * What an answer's arrival means before its content is looked at: discard it
+ * unseen, refuse it (stale, reload), fail with a message, or go on.
+ */
+type Verdict =
+  | { kind: "discard" }
+  | { kind: "stale" }
+  | { kind: "failed"; message: string }
+  | { kind: "fits"; detail: ModuleDetail };
+
+function judge(
+  current: string | null,
+  asked: string,
+  answer: { detail: ModuleDetail } | { error: unknown },
+): Verdict {
+  if ("error" in answer) {
+    const error = answer.error;
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return { kind: "discard" };
+    }
+    if (asked !== current) {
+      return { kind: "discard" };
+    }
+    if (error instanceof StaleAnswer) {
+      return { kind: "stale" };
+    }
+    return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
+  }
+  switch (belongs(answer.detail.digest, asked, current)) {
+    case "late":
+      return { kind: "discard" };
+    case "other":
+      return { kind: "stale" };
+    case "yes":
+      return { kind: "fits", detail: answer.detail };
+  }
+}
+
+/**
  * What an answer does to the inspector, judged when it *arrives*.
  *
  * Comparing against the outline at arrival rather than at request is what
@@ -149,35 +187,24 @@ export function settle(now: Now, answer: Answer, qualified: string): Settled {
     // An answer for a previous selection.
     return null;
   }
-  if ("error" in answer) {
-    const error = answer.error;
-    if (error instanceof DOMException && error.name === "AbortError") {
+  const verdict = judge(now.digest, answer.asked, answer);
+  switch (verdict.kind) {
+    case "discard":
       return null;
-    }
-    if (answer.asked !== now.digest) {
-      return null;
-    }
-    if (error instanceof StaleAnswer) {
+    case "stale":
       return { state: { kind: "stale" }, reloadWanted: true };
-    }
-    const message = error instanceof Error ? error.message : String(error);
-    return { state: { kind: "failed", message }, reloadWanted: false };
-  }
-  switch (belongs(answer.detail.digest, answer.asked, now.digest)) {
-    case "late":
-      return null;
-    case "other":
-      return { state: { kind: "stale" }, reloadWanted: true };
-    case "yes":
+    case "failed":
+      return { state: verdict, reloadWanted: false };
+    case "fits":
       break;
   }
   try {
     return {
       state: {
         kind: "ready",
-        digest: answer.detail.digest,
+        digest: verdict.detail.digest,
         id: answer.id,
-        construct: find(answer.detail, answer.id),
+        construct: find(verdict.detail, answer.id),
       },
       reloadWanted: false,
     };
@@ -186,6 +213,44 @@ export function settle(now: Now, answer: Answer, qualified: string): Settled {
       return { state: { kind: "missing", qualified }, reloadWanted: false };
     }
     throw error;
+  }
+}
+
+/** What the module panel can say about a module's detail. */
+export type ModuleState =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "ready"; detail: ModuleDetail }
+  | { kind: "failed"; message: string }
+  | { kind: "stale" };
+
+/** What came back for a module box, with what it was asked under. */
+export type ModuleAnswer =
+  | { module: string; asked: string; detail: ModuleDetail }
+  | { module: string; asked: string; error: unknown };
+
+/**
+ * What an answer does to the module panel, judged when it arrives, by the
+ * same rules as {@link settle}: an answer for another module or an older
+ * outline is discarded, one for another version is refused.
+ */
+export function settleModule(
+  now: { digest: string | null; module: string | null },
+  answer: ModuleAnswer,
+): { state: ModuleState; reloadWanted: boolean } | null {
+  if (answer.module !== now.module) {
+    return null;
+  }
+  const verdict = judge(now.digest, answer.asked, answer);
+  switch (verdict.kind) {
+    case "discard":
+      return null;
+    case "stale":
+      return { state: { kind: "stale" }, reloadWanted: true };
+    case "failed":
+      return { state: verdict, reloadWanted: false };
+    case "fits":
+      return { state: { kind: "ready", detail: verdict.detail }, reloadWanted: false };
   }
 }
 

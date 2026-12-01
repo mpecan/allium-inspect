@@ -3,7 +3,6 @@ import type { Diagnostic } from "./Diagnostic";
 import type { Edge } from "./Edge";
 import type { Finding } from "./Finding";
 import type { Module } from "./Module";
-import type { Obligation } from "./Obligation";
 import type { OutlineNode } from "./OutlineNode";
 
 /**
@@ -17,4 +16,4 @@ digest: string,
 /**
  * The CLI version the documents were produced by.
  */
-allium_version: string, modules: Array<Module>, nodes: Array<OutlineNode>, edges: Array<Edge>, diagnostics: Array<Diagnostic>, findings: Array<Finding>, obligations: Array<Obligation>, };
+allium_version: string, modules: Array<Module>, nodes: Array<OutlineNode>, edges: Array<Edge>, diagnostics: Array<Diagnostic>, findings: Array<Finding>, };

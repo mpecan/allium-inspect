@@ -10,7 +10,9 @@ import {
   find,
   refused,
   settle,
+  settleModule,
   type Answer,
+  type ModuleAnswer,
 } from "./detail";
 
 const ID = "lending::rule::BorrowCopy";
@@ -23,7 +25,9 @@ function moduleDetail(digest: string, ids: string[] = [ID]): ModuleDetail {
       id,
       detail: { type: "none" },
       prose: { note: [`written at ${digest}`], guidance: [] },
+      obligations: [],
     })),
+    unattached: [],
   };
 }
 
@@ -185,6 +189,52 @@ describe("settle", () => {
       state: { kind: "missing", qualified: "lending/BorrowCopy" },
       reloadWanted: false,
     });
+  });
+});
+
+describe("settleModule", () => {
+  const now = { digest: "d1", module: "lending" };
+  const ok = (asked: string, digest = asked): ModuleAnswer => ({
+    module: "lending",
+    asked,
+    detail: moduleDetail(digest),
+  });
+
+  it("applies an answer at the outline's digest for the module on screen", () => {
+    expect(settleModule(now, ok("d1"))).toEqual({
+      state: { kind: "ready", detail: moduleDetail("d1") },
+      reloadWanted: false,
+    });
+  });
+
+  it("discards an answer for another module, or one asked under an older outline", () => {
+    expect(settleModule({ digest: "d1", module: "catalogue" }, ok("d1"))).toBeNull();
+    expect(settleModule({ digest: "d2", module: "lending" }, ok("d1"))).toBeNull();
+  });
+
+  it("refuses an answer stamped with another version, and a 409, asking for a reload", () => {
+    const stale = { state: { kind: "stale" }, reloadWanted: true };
+    expect(settleModule(now, ok("d1", "d2"))).toEqual(stale);
+    const refused: ModuleAnswer = {
+      module: "lending",
+      asked: "d1",
+      error: new StaleAnswer("/x", "d2", "m"),
+    };
+    expect(settleModule(now, refused)).toEqual(stale);
+  });
+
+  it("says a failure as one, and drops an abort without a word", () => {
+    const failed: ModuleAnswer = { module: "lending", asked: "d1", error: new Error("gone") };
+    expect(settleModule(now, failed)).toEqual({
+      state: { kind: "failed", message: "gone" },
+      reloadWanted: false,
+    });
+    const aborted: ModuleAnswer = {
+      module: "lending",
+      asked: "d1",
+      error: new DOMException("aborted", "AbortError"),
+    };
+    expect(settleModule(now, aborted)).toBeNull();
   });
 });
 

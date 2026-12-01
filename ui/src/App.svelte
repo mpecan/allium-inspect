@@ -34,7 +34,17 @@
     StaleAnswer,
     type ViewKind,
   } from "./lib/client";
-  import { DetailCache, refused, settle, type Answer, type DetailState } from "./lib/detail";
+  import {
+    DetailCache,
+    refused,
+    settle,
+    settleModule,
+    type Answer,
+    type DetailState,
+    type ModuleAnswer,
+    type ModuleState,
+  } from "./lib/detail";
+  import type { Span } from "./lib/api/Span";
   import { standing, wantsLoad, type Trouble } from "./lib/reload";
   import {
     fieldLinks,
@@ -76,6 +86,12 @@
   let hidden = $state.raw<Set<string>>(new Set());
   let traceMode = $state<"off" | "forward" | "backward" | "near">("off");
   let sourceOpen = $state(false);
+  /**
+   * A span the reader asked to see in place of the declaration — an
+   * obligation's expression — and the selection it was asked under. A new
+   * selection shows its own declaration again.
+   */
+  let spanAsked = $state.raw<{ for: string | null; module: string; span: Span } | null>(null);
   // The construct the reader double-clicked, shown on its own. Null is the
   // ordinary state: the canvas behind it never moves.
   let focused = $state<string | null>(null);
@@ -339,6 +355,22 @@
   const selectedSource = $derived(
     selected ? (sources.get(selected.module)?.text ?? "") : "",
   );
+  /** What the source strip shows: an asked-for span, or the declaration. */
+  const strip = $derived.by(() => {
+    const wanted = spanAsked !== null && spanAsked.for === selectedId ? spanAsked : null;
+    const module = wanted?.module ?? selected?.module ?? null;
+    return {
+      module,
+      path: modules.find((candidate) => candidate.name === module)?.path ?? "no selection",
+      text: module === null ? "" : (sources.get(module)?.text ?? ""),
+      span: wanted ? wanted.span : (selected?.span ?? null),
+    };
+  });
+
+  /** Show `span` of `module` in the source strip, for the current selection. */
+  function showSpan(module: string, span: Span) {
+    spanAsked = { for: selectedId, module, span };
+  }
   const selectedPosition = $derived(
     selected && selectedSource ? positionOf(selectedSource, selected.span) : null,
   );
@@ -352,7 +384,7 @@
   // and old text written into the new map would highlight a span of one file
   // in the text of another version of it.
   $effect(() => {
-    const module = selected?.module;
+    const module = strip.module;
     const digest = graph?.digest;
     if (!module || !digest || sources.has(module)) {
       return;
@@ -432,6 +464,57 @@
     void reading.get(node.module).then(
       (detail) => answered({ id: node.id, asked, detail }, node.module, node.qualified),
       (error: unknown) => answered({ id: node.id, asked, error }, node.module, node.qualified),
+    );
+  });
+
+  // A module box's detail, for the obligations that name none of its
+  // constructs. The same cache and the same arrival rules as a construct's.
+  let moduleRetries = $state(0);
+  let moduleState = $state.raw<ModuleState>({ kind: "idle" });
+  const reportedModule = $derived(selectedModuleReport?.module ?? null);
+
+  function moduleAnswered(answer: ModuleAnswer) {
+    const outcome = settleModule(
+      { digest: graph?.digest ?? null, module: reportedModule },
+      answer,
+    );
+    if (outcome === null) {
+      return;
+    }
+    if (outcome.reloadWanted) {
+      cache?.evict(answer.module);
+      refusals += 1;
+      const next = refused(refusals);
+      moduleState = next.state.kind === "failed" ? next.state : { kind: "stale" };
+      if (next.reload) {
+        wake();
+      }
+      return;
+    }
+    if (outcome.state.kind === "ready") {
+      refusals = 0;
+    }
+    moduleState = outcome.state;
+  }
+
+  $effect(() => {
+    const module = reportedModule;
+    const reading = cache;
+    void moduleRetries;
+    if (module === null || !reading) {
+      moduleState = { kind: "idle" };
+      return;
+    }
+    const asked = reading.digest;
+    const ready = reading.peek(module);
+    if (ready) {
+      untrack(() => moduleAnswered({ module, asked, detail: ready }));
+      return;
+    }
+    moduleState = { kind: "loading" };
+    void reading.get(module).then(
+      (detail) => moduleAnswered({ module, asked, detail }),
+      (error: unknown) => moduleAnswered({ module, asked, error }),
     );
   });
 
@@ -621,9 +704,9 @@
     {/if}
 
     <SourceStrip
-      path={selectedModule?.path ?? "no selection"}
-      text={selectedSource}
-      span={selected?.span ?? null}
+      path={strip.path}
+      text={strip.text}
+      span={strip.span}
       open={sourceOpen}
       ontoggle={() => (sourceOpen = !sourceOpen)}
     />
@@ -635,6 +718,13 @@
     report={selectedModuleReport}
     path={graph?.modules.find((module) => module.name === selectedModuleReport.module)?.path ?? ""}
     onselect={find}
+    detail={moduleState}
+    onretry={() => {
+      cache?.evict(selectedModuleReport.module);
+      refusals = 0;
+      moduleRetries += 1;
+    }}
+    onspan={(span) => showSpan(selectedModuleReport.module, span)}
   />
   {:else if mode !== "simulate" && mode !== "journeys"}
   <Inspector
@@ -660,13 +750,11 @@
         (finding.entities.includes(selected.name) ||
           finding.rules.includes(selected.name)),
     ) ?? []}
-    obligations={graph?.obligations.filter(
-      (obligation) =>
-        selected !== null &&
-        obligation.module === selected.module &&
-        (obligation.construct === selected.name ||
-          obligation.construct.startsWith(`${selected.name}.`)),
-    ) ?? []}
+    onspan={(span) => {
+      if (selected) {
+        showSpan(selected.module, span);
+      }
+    }}
   />
   {/if}
 </div>

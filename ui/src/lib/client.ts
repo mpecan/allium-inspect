@@ -112,8 +112,8 @@ export class InspectClient {
 
   /**
    * What the canvas, the search, the rail and the reports need up front:
-   * every node with a summary, every edge, diagnostic, finding and obligation.
-   * A construct's full detail and prose are asked for on selection.
+   * every node with a summary, every edge, diagnostic and finding. A
+   * construct's full detail, prose and obligations are asked for on selection.
    */
   async outline(signal?: AbortSignal): Promise<Outline> {
     return this.json<Outline>("/api/spec/outline", signal);

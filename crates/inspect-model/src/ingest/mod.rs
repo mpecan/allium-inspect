@@ -30,6 +30,7 @@
 mod analyse;
 mod ast;
 mod clauses;
+mod expression;
 mod json;
 mod link;
 mod model;
@@ -216,7 +217,7 @@ pub fn ingest<R: AlliumRunner, S: SourceReader>(
         analyse::ingest_diagnostics(&ast, &module, &mut into.graph);
 
         let planned = runner.run(Command::Plan, path)?;
-        plan::ingest(&planned, &module, &mut into.graph);
+        plan::ingest(&planned, &module, &source, &mut into.graph);
         analyse::ingest_diagnostics(&planned, &module, &mut into.graph);
 
         // Single-file, which is what a per-file pass can honestly ask for.

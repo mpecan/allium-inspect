@@ -10,11 +10,12 @@
   import type { Finding } from "../api/Finding";
   import type { OutlineNode } from "../api/OutlineNode";
   import type { DetailState } from "../detail";
-  import type { Obligation } from "../api/Obligation";
   import type { Position } from "../api/Position";
+  import type { Span } from "../api/Span";
   import { inline, paragraphs } from "../prose";
   import type { FieldLinks } from "../spec";
   import { familyOf } from "../graph/layout";
+  import Obligations from "./Obligations.svelte";
   import Verdict from "./Verdict.svelte";
 
   interface Props {
@@ -27,7 +28,8 @@
     modulePath: string;
     diagnostics: Diagnostic[];
     findings: Finding[];
-    obligations: Obligation[];
+    /** Show this span in the source strip, in place of the declaration. */
+    onspan: (span: Span) => void;
     /** Where each field points, and which rules write it. */
     links: FieldLinks;
     /**
@@ -58,7 +60,7 @@
     modulePath,
     diagnostics,
     findings,
-    obligations,
+    onspan,
     links,
     onselect,
     onselectByName,
@@ -98,12 +100,12 @@
       <p class="address">{address}</p>
     </header>
 
-    <!-- The header above, and the reports and obligations below, come from
-         the outline and are shown at once. What is between them is the
-         construct's detail, asked for on selection. Until it is here the panel
-         says so, and never shows "no clauses" or an empty list in its place:
-         a reader must not be shown less than the spec says without being
-         told. -->
+    <!-- The header above, and the reports below, come from the outline and
+         are shown at once. What is between them is the construct's detail and
+         the tests it owes, asked for on selection. Until they are here the
+         panel says so, and never shows "no clauses" or "owes 0" in their
+         place: a reader must not be shown less than the spec says without
+         being told. -->
     {#if reading.kind === "ready" && reading.id === node.id}
       {@const construct = reading.construct}
       {#if construct.prose.note.length > 0}
@@ -348,6 +350,15 @@
           </p>
         </section>
       {/if}
+
+      {#if construct.obligations.length > 0}
+        <section>
+          <h3>
+            Owes {construct.obligations.length} test{construct.obligations.length === 1 ? "" : "s"}
+          </h3>
+          <Obligations obligations={construct.obligations} {onspan} />
+        </section>
+      {/if}
     {:else if reading.kind === "failed"}
       <section class="pending" role="alert">
         <p class="prose">Could not read this construct: {reading.message}</p>
@@ -363,24 +374,6 @@
     {:else}
       <section class="pending" aria-busy="true">
         <p class="prose">Reading this construct…</p>
-      </section>
-    {/if}
-
-    {#if obligations.length > 0}
-      <section>
-        <h3>Owes {obligations.length} test{obligations.length === 1 ? "" : "s"}</h3>
-        <ul class="obligations">
-          <!-- Not keyed on the id alone: `allium plan` ids repeat within a
-               file (`watches` owes `surface-provides.S` twice), and a
-               duplicate key unmounts the panel. The index makes it unique
-               whatever the CLI repeats; the rest keeps it readable. -->
-          {#each obligations as obligation, index (`${obligation.id}@${obligation.span?.start ?? ""}#${index}`)}
-            <li>
-              <span class="category">{obligation.category.replace(/_/g, " ")}</span>
-              <span class="prose">{obligation.description}</span>
-            </li>
-          {/each}
-        </ul>
       </section>
     {/if}
 
@@ -631,7 +624,6 @@
   .transitions,
   .clauses,
   .effects,
-  .obligations,
   .reports {
     list-style: none;
     margin: 0;
@@ -656,7 +648,6 @@
 
   .clauses li,
   .effects li,
-  .obligations li,
   .reports li {
     display: flex;
     gap: var(--gap-2);

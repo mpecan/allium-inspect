@@ -41,7 +41,6 @@ function graph(diagnostics: Diagnostic[]): Outline {
     edges: [],
     diagnostics,
     findings: [],
-    obligations: [],
   };
 }
 
