@@ -41,7 +41,7 @@ pub use eval::{Assumption, Env, Evaluation, Notes, Unresolved, eval};
 pub use seed::seed;
 pub use step::{
     ClauseVerdict, Disposition, Enabled, InvariantVerdict, RuleOutcome, Sources, StepOutcome,
-    enabled, step,
+    enabled, enabled_noting, step,
 };
 pub use truth::Truth;
 pub use value::{EntityId, Instance, Value};

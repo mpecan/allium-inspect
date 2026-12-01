@@ -198,7 +198,7 @@ impl StepOutcome {
 /// The spec text of each module, for quoting what could not be decided.
 pub type Sources = BTreeMap<String, String>;
 
-pub use crate::listing::{enabled, lists};
+pub use crate::listing::{enabled, enabled_noting, lists};
 
 /// Fire `event` against `world`.
 #[must_use]

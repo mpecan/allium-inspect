@@ -114,6 +114,22 @@ fn a_rule_deciding_by_convention_says_so() {
     assert!(report.contains(inspect_sim::calendar::CONVENTION), "{report}");
 }
 
+/// A rule the convention holds back says so as well: a reader told the
+/// convention was used only when the answer was *yes* would take every *no*
+/// for a computed one.
+#[test]
+fn a_rule_held_back_by_convention_says_so() {
+    let walk = walked("ARuleHeldBackByConventionSaysSo");
+    all_held(&walk);
+    let assumed = &walk.steps[0].assumed;
+    assert!(
+        assumed.iter().any(|it| it.expression.as_deref() == Some("Plan.term < 365.days")),
+        "{assumed:#?}"
+    );
+    let report = inspect_journey::render(std::slice::from_ref(&walk));
+    assert!(report.contains("assumed  Plan.term < 365.days"), "{report}");
+}
+
 /// What held before still holds, and assumes nothing.
 #[test]
 fn what_held_before_assumes_nothing() {
@@ -130,4 +146,29 @@ fn what_held_before_assumes_nothing() {
 #[test]
 fn a_period_restated_in_days_is_decided() {
     all_held(&walked("APeriodRestatedInDaysIsDecided"));
+}
+
+/// A clock moved past the end of the calendar is undecided, and says why.
+#[test]
+fn a_clock_moved_past_the_end_of_the_calendar_says_so() {
+    const PAST: &str = "journey PastTheEnd {
+    cast:
+        o: Order
+    given:
+        o.closed_at = null
+        o.archived = false
+    1. an age passes
+        after 300000000.years
+}
+";
+    let journeys = parse(PAST).expect("the journey parses");
+    let (graph, program, sources) = common::library(RETENTION);
+    let walk = walk(&journeys[0], &journeys, &graph, &program, &sources);
+    let found = details(&walk);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].0, Verdict::Undecided, "{found:#?}");
+    assert_eq!(
+        found[0].2.as_deref(),
+        Some("moving the clock by 300000000.years runs past the end of the calendar")
+    );
 }

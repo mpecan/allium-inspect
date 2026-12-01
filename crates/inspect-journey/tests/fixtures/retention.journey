@@ -96,6 +96,19 @@ journey ARuleDecidingByConventionSaysSo {
         then p.short = true
 }
 
+-- Thirteen months is not under 365 days at 360 to a year, so the clock
+-- leaves the plan alone: an answer the convention gave, and says so.
+journey ARuleHeldBackByConventionSaysSo {
+    cast:
+        p: Plan
+    given:
+        p.term = 13.months
+        p.short = false
+    1. a day passes
+        after 1.day
+        then p.short = false
+}
+
 journey APeriodRestatedInDaysIsDecided {
     cast:
         o: Order
