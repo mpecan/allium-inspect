@@ -285,7 +285,7 @@ fn defined(
     let instance = match env.instance(id) {
         Ok(Some(instance)) => instance,
         Ok(None) => {
-            return Evaluation::unknown(format!("`{id}` is not in this world"), whole, env.source);
+            return Evaluation::unknown(super::words::absent(id), whole, env.source);
         }
         Err(removal) => return super::removed::removed_here(id, removal, whole, env),
     };
