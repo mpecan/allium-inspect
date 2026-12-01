@@ -40,7 +40,7 @@ pub struct Expected {
 }
 
 /// Never cached: each answer is a fact about one version of the spec.
-fn uncached(response: impl IntoResponse) -> Response {
+pub(crate) fn uncached(response: impl IntoResponse) -> Response {
     let mut response = response.into_response();
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response

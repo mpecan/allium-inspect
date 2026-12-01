@@ -38,7 +38,7 @@ pub use diagnostic::{Diagnostic, Finding, Location, Severity};
 pub use discover::discover;
 pub use graph::{
     ConstructDetail, Edge, EdgeKind, Module, ModuleDetail, Node, NodeDetail, NodeId, NodeKind,
-    NodeSummary, Obligation, Outline, OutlineNode, SpecGraph, digest,
+    NodeSummary, Obligation, Outline, OutlineNode, SpecGraph, SymbolIndex, Symbols, digest,
 };
 pub use ingest::{
     FileReader, IngestError, Ingestion, MemoryReader, SourceReader, ingest, module_name,

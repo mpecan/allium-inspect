@@ -132,8 +132,16 @@ source strip a spec does: selecting a step moves it to the line that step is
 written on, so the verdict and the sentence that earned it stay together.
 
 `/` opens search, which matches a construct's name, its kind or the module it
-is in — and opening a result clears whatever was in the way, turning its module
-back on and switching to a view that draws it.
+is in, and — listed after those, under "Found in text" — the words written in
+it: prose, clauses, conditions, fields, what a surface exposes and guarantees,
+and the obligation expressions found in the file. The server searches the
+words and says where each was found, with the author's text around the match;
+without the server, search still finds names. What `allium plan` wrote rather
+than the author — an obligation's description — is not searched. Opening a
+result clears whatever was in the way, turning its module back on and
+switching to a view that draws it. The same search is `GET
+/api/symbols?q=…&limit=…&scope=all|text`, shaped after the language server's
+`workspace/symbol` and answered from this tool's own reading of the spec.
 
 Tracing dims what the chain did not reach, which answers "which of these three
 hundred?" by leaving all three hundred on the canvas. **Double-clicking a

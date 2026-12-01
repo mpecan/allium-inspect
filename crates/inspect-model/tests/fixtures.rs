@@ -828,3 +828,132 @@ fn every_recorded_expression_is_located() {
     }
     assert!(unlocated.is_empty(), "not found in the source: {unlocated:#?}");
 }
+
+/// The browser's name search (`ui/src/lib/search.ts`), restated: every term in
+/// the name, kind or module; ranked 0 exact, 1 prefix, 2 inside, 3 neither, by
+/// the best term; ties on the id.
+fn names_search(graph: &SpecGraph, query: &str) -> Vec<String> {
+    let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(u8, &str)> = Vec::new();
+    for node in &graph.nodes {
+        let name = node.name.to_lowercase();
+        let fields =
+            [name.as_str(), node.kind.as_str(), &node.module.to_lowercase()].map(str::to_owned);
+        if !terms.iter().all(|term| fields.iter().any(|field| field.contains(term.as_str()))) {
+            continue;
+        }
+        let rank = |term: &String| -> u8 {
+            if name == *term {
+                0
+            } else if name.starts_with(term.as_str()) {
+                1
+            } else if name.contains(term.as_str()) {
+                2
+            } else {
+                3
+            }
+        };
+        found.push((terms.iter().map(rank).min().unwrap_or(3), node.id.as_str()));
+    }
+    found.sort();
+    found.into_iter().map(|(_, id)| id.to_owned()).collect()
+}
+
+/// Queries over the whole fixture set: a fixed list, and a seeded draw of one
+/// to three words from its names, kinds, modules and prose.
+fn symbol_queries(graph: &SpecGraph) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    for node in &graph.nodes {
+        words.push(node.name.clone());
+        words.push(node.kind.as_str().to_owned());
+        words.push(node.module.clone());
+        for line in node.prose.note.iter().chain(&node.prose.guidance) {
+            words.extend(line.split_whitespace().map(str::to_owned));
+        }
+    }
+    words.sort();
+    words.dedup();
+    let mut queries: Vec<String> =
+        ["overdue", "rule delivery queue", "copy", "rule queue", "—", "status", "BOOK loan", "é"]
+            .map(str::to_owned)
+            .to_vec();
+    // A fixed linear congruential generator: the same draw on every run.
+    let mut seed: u64 = 0x5eed;
+    let mut next = |below: usize| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(seed >> 33).expect("fits") % below
+    };
+    for _ in 0..300 {
+        let count = 1 + next(3);
+        let query: Vec<String> = (0..count)
+            .map(|_| {
+                let word = &words[next(words.len())];
+                // Sometimes a fragment, the way a person types.
+                let chars: Vec<char> = word.chars().collect();
+                let take = if chars.len() > 3 && next(2) == 0 { 3 } else { chars.len() };
+                chars[..take].iter().collect()
+            })
+            .collect();
+        queries.push(query.join(" "));
+    }
+    queries
+}
+
+#[test]
+fn symbol_search_agrees_with_the_browsers_name_search_over_the_fixture_set() {
+    use inspect_model::graph::{MAX_LIMIT, Matched, Scope};
+
+    let graph = whole_set();
+    let sources: Vec<(String, String)> = graph
+        .modules
+        .iter()
+        .map(|module| {
+            (module.name.clone(), read(&fixtures().join(format!("specs/{}.allium", module.name))))
+        })
+        .collect();
+    let index = inspect_model::SymbolIndex::new(
+        &graph,
+        sources.iter().map(|(module, text)| (module.as_str(), text.as_str())),
+    );
+    let mut text_hits = 0;
+    for query in symbol_queries(&graph) {
+        let all = index.find("d", &query, Scope::All, MAX_LIMIT);
+        let names: Vec<String> = all
+            .symbols
+            .iter()
+            .take_while(|symbol| symbol.rank <= 3)
+            .map(|symbol| symbol.id.as_str().to_owned())
+            .collect();
+        let expected = names_search(&graph, &query);
+        if expected.len() < MAX_LIMIT {
+            assert_eq!(names, expected, "{query:?}");
+        }
+        // Name matches first, then text, never interleaved.
+        let ranks: Vec<u8> = all.symbols.iter().map(|symbol| symbol.rank).collect();
+        assert!(ranks.windows(2).all(|pair| pair[0] <= pair[1]), "{query:?}");
+
+        let text = index.find("d", &query, Scope::Text, MAX_LIMIT);
+        assert_eq!(text.total, all.total - expected.len(), "{query:?}");
+        if all.total <= MAX_LIMIT {
+            assert_eq!(text.symbols, all.symbols[expected.len()..], "{query:?}");
+        }
+        for symbol in &text.symbols {
+            text_hits += 1;
+            let Matched::Text { excerpt: Some(excerpt), .. } = &symbol.matched else {
+                panic!("{query:?}: {} matched on text without an excerpt", symbol.id.as_str());
+            };
+            let folded: String = excerpt.hit.chars().flat_map(char::to_lowercase).collect();
+            assert!(
+                query.split_whitespace().any(|term| {
+                    folded == term.chars().flat_map(char::to_lowercase).collect::<String>()
+                }),
+                "{query:?}: the hit {:?} is not a term",
+                excerpt.hit
+            );
+        }
+    }
+    assert!(text_hits > 100, "the draw should exercise text matches, found {text_hits}");
+}

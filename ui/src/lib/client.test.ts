@@ -32,6 +32,15 @@ describe("InspectClient · the spec in two halves", () => {
     expect(fetcher.mock.calls[0]?.[0]).toBe("/api/spec/source/a%2Fb?digest=d%261");
   });
 
+  it("asks for symbols with the query encoded, and the scope and limit only when given", async () => {
+    const fetcher = answering(200, { digest: "d1", query: "a&b", total: 0, limit: 12, symbols: [] });
+    const client = new InspectClient(fetcher);
+    await client.symbols("a&b c");
+    await client.symbols("overdue", { scope: "text", limit: 5 });
+    expect(fetcher.mock.calls[0]?.[0]).toBe("/api/symbols?q=a%26b+c");
+    expect(fetcher.mock.calls[1]?.[0]).toBe("/api/symbols?q=overdue&scope=text&limit=5");
+  });
+
   it("turns a 409 into a refusal that names the version the server holds", async () => {
     const fetcher = answering(409, { digest: "d2", message: "the spec was re-read" });
     const asking = new InspectClient(fetcher).detail("lending", "d1");

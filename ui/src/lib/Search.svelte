@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** How long typing has to pause, in milliseconds, before the server is asked. */
+  export const PAUSE = 80;
+</script>
+
 <script lang="ts">
   // Finding a construct without knowing where it lives.
   //
@@ -5,23 +10,54 @@
   // A reader who has just typed six characters has their hands on the keys, and
   // making them reach for the mouse to take the first result is the sort of
   // thing that makes a tool feel like a form.
+  //
+  // Two lists, searched in two places. Names, kinds and modules are in the
+  // outline the browser holds, so they are searched here, synchronously, and
+  // still answer with the server gone. The words written in a construct —
+  // prose, clauses, located obligation expressions — are not in the outline
+  // any more, so the server searches those and they are listed after, under
+  // their own heading, saying where each was found.
 
+  import type { Symbol as Found } from "./api/Symbol";
+  import type { Symbols } from "./api/Symbols";
+  import type { TextSite } from "./api/TextSite";
   import type { OutlineNode } from "./api/OutlineNode";
+  import { ApiError, type InspectClient } from "./client";
   import { search, SHOWN } from "./search";
 
   interface Props {
     nodes: OutlineNode[];
     onpick: (id: string) => void;
+    /** The server, for searching text. Without it only names are searched. */
+    client?: Pick<InspectClient, "symbols">;
+    /** The digest of the outline on screen; an answer at another is dropped. */
+    digest?: string | null;
+    /** An answer came back from another version of the spec. */
+    onstale?: () => void;
   }
 
-  const { nodes, onpick }: Props = $props();
+  const { nodes, onpick, client, digest = null, onstale }: Props = $props();
+
+  type TextState =
+    | { kind: "idle" }
+    | { kind: "searching" }
+    | { kind: "found"; answer: Symbols }
+    | { kind: "unreachable" }
+    | { kind: "failed"; message: string };
 
   let query = $state("");
   let active = $state(0);
   let field = $state<HTMLInputElement | null>(null);
+  let text = $state.raw<TextState>({ kind: "idle" });
 
   const matches = $derived(search(nodes, query));
   const shown = $derived(matches.slice(0, SHOWN));
+  const textShown: Found[] = $derived(text.kind === "found" ? text.answer.symbols : []);
+  /** Every row on offer, names first, for the arrows and Enter. */
+  const rows: string[] = $derived([
+    ...shown.map((match) => match.node.id),
+    ...textShown.map((symbol) => symbol.id),
+  ]);
 
   // A new query is a new list, so the highlight goes back to the top rather
   // than staying on whichever row happens to be in that position now.
@@ -30,10 +66,70 @@
     active = 0;
   });
 
+  // Ask the server for text matches once typing pauses. The previous request
+  // is aborted, and an answer is kept only if it is for the query in the box
+  // now and the outline on screen now — the same rule a construct's detail
+  // follows, checked when the answer arrives rather than when it was asked.
+  $effect(() => {
+    const asked = query.trim();
+    const at = digest;
+    if (!client || asked === "" || at === null) {
+      text = { kind: "idle" };
+      return;
+    }
+    text = { kind: "searching" };
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      client
+        .symbols(asked, { scope: "text", limit: SHOWN }, controller.signal)
+        .then((answer) => {
+          if (controller.signal.aborted || answer.query !== query.trim()) {
+            return;
+          }
+          if (answer.digest !== digest) {
+            // Searched in another version of the spec. Its ids may not be on
+            // this canvas; the poll fetches the new outline, and that change
+            // asks again.
+            onstale?.();
+            return;
+          }
+          text = { kind: "found", answer };
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          text =
+            error instanceof ApiError && error.status === 0
+              ? { kind: "unreachable" }
+              : {
+                  kind: "failed",
+                  message: error instanceof Error ? error.message : String(error),
+                };
+        });
+    }, PAUSE);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  });
+
+  /** Where a match was found, in words. */
+  const SITES: Record<TextSite, string> = {
+    note: "in the note",
+    guidance: "in guidance",
+    clause: "in a clause",
+    condition: "in a condition",
+    field: "in a field",
+    surface: "in what the surface shows",
+    invariant: "in the invariant",
+    obligation: "in an obligation",
+  };
+
   function pick(index: number) {
-    const match = shown[index];
-    if (match) {
-      onpick(match.node.id);
+    const id = rows[index];
+    if (id !== undefined) {
+      onpick(id);
     }
   }
 
@@ -43,13 +139,13 @@
       field?.blur();
       return;
     }
-    if (shown.length === 0) {
+    if (rows.length === 0) {
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      active = (active + step + shown.length) % shown.length;
+      active = (active + step + rows.length) % rows.length;
       return;
     }
     if (event.key === "Enter") {
@@ -79,7 +175,7 @@
     type="search"
     bind:this={field}
     bind:value={query}
-    placeholder="name, kind or module"
+    placeholder={client ? "a name, or words written in it" : "name, kind or module"}
     autocomplete="off"
     spellcheck="false"
     {onkeydown}
@@ -88,8 +184,8 @@
   {#if query.trim().length > 0}
     {#if shown.length === 0}
       <p class="prose caveat">
-        Nothing in this spec set is called that. Search matches a construct's
-        name, its kind, or the module it is in.
+        Nothing in this spec set is called that.
+        {#if !client}Search matches a construct's name, its kind, or the module it is in.{/if}
       </p>
     {:else}
       <ul class="results">
@@ -112,6 +208,52 @@
           {shown.length} of {matches.length} — keep typing to narrow it
         </p>
       {/if}
+    {/if}
+
+    {#if text.kind === "searching"}
+      <p class="prose caveat" aria-busy="true">Searching the words written in it…</p>
+    {:else if text.kind === "found" && textShown.length > 0}
+      <h3 class="in-text">Found in text</h3>
+      <ul class="results text">
+        {#each textShown as symbol, index (symbol.id)}
+          {@const row = shown.length + index}
+          <li>
+            <button
+              type="button"
+              class:active={row === active}
+              onmouseenter={() => (active = row)}
+              onclick={() => pick(row)}
+            >
+              <span class="found">{symbol.name}</span>
+              <span class="where">{symbol.kind} · {symbol.container}</span>
+              {#if symbol.matched.on === "text"}
+                <span class="excerpt"
+                  ><span class="site">{SITES[symbol.matched.site]}:</span>
+                  {#if symbol.matched.excerpt}{symbol.matched.excerpt.clipped_before
+                      ? "…"
+                      : ""}{symbol.matched.excerpt.before}<mark>{symbol.matched.excerpt.hit}</mark
+                    >{symbol.matched.excerpt.after}{symbol.matched.excerpt.clipped_after
+                      ? "…"
+                      : ""}{/if}</span
+                >
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if text.answer.total > textShown.length}
+        <p class="address more">
+          {text.answer.total - textShown.length} more found in text — keep typing to narrow it
+        </p>
+      {/if}
+    {:else if text.kind === "found" && shown.length === 0}
+      <p class="prose caveat">Nor do the words written in it say that.</p>
+    {:else if text.kind === "unreachable"}
+      <p class="prose caveat">
+        Names only; searching the words written in the spec needs allium-inspect running.
+      </p>
+    {:else if text.kind === "failed"}
+      <p class="prose caveat">Could not search the words written in the spec: {text.message}</p>
     {/if}
   {/if}
 </section>
@@ -171,5 +313,31 @@
 
   .more {
     margin: var(--gap-1) 0 0;
+  }
+
+  .in-text {
+    margin: var(--gap-2) 0 0;
+    font-size: var(--t-micro);
+    font-weight: normal;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* The author's words around the match, so the reader can tell why a rule
+   * whose name says nothing of the query is listed at all. */
+  .excerpt {
+    display: block;
+    font-size: var(--t-micro);
+    color: var(--ink-dim);
+    overflow-wrap: anywhere;
+  }
+  .excerpt .site {
+    color: var(--ink-faint);
+  }
+  .excerpt mark {
+    background: none;
+    color: var(--ink);
+    font-weight: 600;
   }
 </style>

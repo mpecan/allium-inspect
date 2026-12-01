@@ -170,6 +170,16 @@ never shown under a picture of another. `SpecGraph` and `Node` deliberately
 have no generated TypeScript, so a UI read of `.detail` off something it holds
 up front is a type error.
 
+Search is split the same way. Names, kinds and modules are in the outline, so
+`ui/src/lib/search.ts` searches them in the browser and keeps answering with
+the server gone. The author's text is not, so `/api/symbols`
+(`graph/symbols.rs`, after the language server's `workspace/symbol`) searches
+it and ranks those matches after every name match. Ranks 0–3 therefore exist
+twice, and `crates/inspect-model/tests/fixtures/search-cases.json` is read by
+both test suites so the two cannot drift. Case is folded per character with a
+map back to the author's bytes (`graph/fold.rs`), and an excerpt goes over the
+wire as three strings, never as offsets — stipulation 4.
+
 ### 7. Gates must be able to fail
 
 Every gate is driven in both directions by `scripts/gates-selftest.sh`, which

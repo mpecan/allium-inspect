@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+// The same table the server's symbol search is tested against
+// (`crates/inspect-model/tests/search_cases.rs`). Ranking names is done twice,
+// here and in Rust, and this file is what keeps the two from disagreeing.
+import table from "../../../crates/inspect-model/tests/fixtures/search-cases.json";
 import type { OutlineNode } from "./api/OutlineNode";
 import { search, SHOWN } from "./search";
 
@@ -15,61 +19,30 @@ function node(kind: OutlineNode["kind"], name: string, module = "catalogue"): Ou
   };
 }
 
-const spec = [
-  node("entity", "Copy"),
-  node("entity", "CopyRequest"),
-  node("rule", "BorrowCopy", "lending"),
-  node("rule", "QueueOnSend", "delivery"),
-  node("entity", "Message", "delivery"),
-  node("surface", "Desk", "lending"),
-];
+interface Declared {
+  kind: OutlineNode["kind"];
+  name: string;
+  module: string;
+}
 
-const names = (query: string) => search(spec, query).map((match) => match.node.name);
+const sets = table.sets as Record<string, Declared[]>;
+
+describe("search · the case table shared with the server", () => {
+  it("has the cases it is meant to", () => {
+    expect(table.cases.length).toBeGreaterThanOrEqual(10);
+  });
+
+  for (const testCase of table.cases) {
+    it(`${testCase.about} (${JSON.stringify(testCase.query)})`, () => {
+      const nodes = (sets[testCase.set] ?? []).map((n) => node(n.kind, n.name, n.module));
+      expect(nodes.length).toBeGreaterThan(0);
+      expect(search(nodes, testCase.query).map((match) => match.node.id)).toEqual(testCase.ids);
+    });
+  }
+});
 
 describe("search", () => {
-  it("finds a construct by part of its name", () => {
-    expect(names("borrow")).toEqual(["BorrowCopy"]);
-  });
-
-  it("ignores case, because nobody types the capitals", () => {
-    expect(names("BORROWCOPY")).toEqual(["BorrowCopy"]);
-  });
-
-  it("puts the exact name first, then what starts with it, then what contains it", () => {
-    // Typing a name in full and getting it third is the search telling you it
-    // knows better than you do.
-    expect(names("copy")).toEqual(["Copy", "CopyRequest", "BorrowCopy"]);
-  });
-
-  it("narrows on every term rather than widening", () => {
-    // `rule delivery` is one request, not two. Matching either would return
-    // most of the spec, which is the state the reader was trying to leave.
-    expect(names("rule delivery")).toEqual(["QueueOnSend"]);
-  });
-
-  it("lets a term match the kind or the module, not only the name", () => {
-    expect(names("surface")).toEqual(["Desk"]);
-    // Neither name contains the word, so they rank together and the tie breaks
-    // on the id — the same order every time, which is the point.
-    expect(names("delivery")).toEqual(["Message", "QueueOnSend"]);
-  });
-
-  it("ranks on the term that matched the name best", () => {
-    // `delivery` matches both on module alone; `send` is what names one of
-    // them, and that is the one the reader meant.
-    expect(names("delivery send")).toEqual(["QueueOnSend"]);
-  });
-
-  it("matches nothing on an empty query", () => {
-    // Listing all three hundred constructs is what the canvas already does.
-    for (const query of ["", "   ", "\t"]) {
-      expect(search(spec, query)).toEqual([]);
-    }
-  });
-
-  it("returns nothing rather than something near for a query nothing matches", () => {
-    expect(names("zzz")).toEqual([]);
-  });
+  const spec = (sets.spec ?? []).map((n) => node(n.kind, n.name, n.module));
 
   it("orders identically every time it is asked", () => {
     // Two constructs can match equally well, and a reader who searches twice

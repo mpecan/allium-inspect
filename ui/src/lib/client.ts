@@ -19,6 +19,7 @@ import type { ModuleSource } from "./api/ModuleSource";
 import type { Obligation } from "./api/Obligation";
 import type { Outline } from "./api/Outline";
 import type { RefusedDetail } from "./api/RefusedDetail";
+import type { Symbols } from "./api/Symbols";
 
 export type {
   Diagnostic,
@@ -32,6 +33,7 @@ export type {
   Obligation,
   Outline,
   StepOutcome,
+  Symbols,
   World,
 };
 
@@ -138,6 +140,28 @@ export class InspectClient {
       `/api/spec/source/${encodeURIComponent(module)}?digest=${encodeURIComponent(digest)}`,
       signal,
     );
+  }
+
+  /**
+   * Constructs matching `query`, after the language server's
+   * `workspace/symbol`. `scope: "text"` asks only for what matched on the
+   * words written in a construct, which the browser no longer holds; names it
+   * searches itself. The answer carries the digest it was searched at, and the
+   * caller drops it when that is not the outline on screen.
+   */
+  async symbols(
+    query: string,
+    options: { scope?: "all" | "text"; limit?: number } = {},
+    signal?: AbortSignal,
+  ): Promise<Symbols> {
+    const params = new URLSearchParams({ q: query });
+    if (options.scope) {
+      params.set("scope", options.scope);
+    }
+    if (options.limit !== undefined) {
+      params.set("limit", String(options.limit));
+    }
+    return this.json<Symbols>(`/api/symbols?${params.toString()}`, signal);
   }
 
   /**

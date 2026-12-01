@@ -18,6 +18,7 @@ mod outline;
 mod routes;
 mod sim;
 mod state;
+mod symbols;
 
 pub use evidence::Evidence;
 pub use journeys::{JourneyFile, JourneyReport};

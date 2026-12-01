@@ -16,7 +16,7 @@ use std::{
 
 use inspect_model::{
     AlliumRunner, FileReader, IngestError, Ingestion, Outline, Program, SourceReader, SpecGraph,
-    digest, ingest, module_name,
+    SymbolIndex, digest, ingest, module_name,
 };
 use inspect_sim::step::Sources;
 use serde::Serialize;
@@ -47,6 +47,8 @@ pub struct Inspection {
     pub digest: String,
     /// What the browser is sent first, cut once per inspection.
     pub outline: Outline,
+    /// Every construct and the words written in it, for `/api/symbols`.
+    pub symbols: SymbolIndex,
     /// The clause ASTs. Never sent to the browser — the simulator runs here.
     pub program: Program,
     sources: BTreeMap<String, ModuleSource>,
@@ -97,11 +99,12 @@ impl Inspection {
         let texts: Sources =
             sources.iter().map(|(module, source)| (module.clone(), source.text.clone())).collect();
         let journeys = JourneyReport::build(journeys, &graph, &program, &texts, evidence);
-        let (digest, outline) = stamp(&graph, &mut sources);
+        let (digest, outline, symbols) = stamp(&graph, &mut sources);
         Ok(Self {
             graph,
             digest,
             outline,
+            symbols,
             program,
             sources,
             texts,
@@ -121,11 +124,12 @@ impl Inspection {
             sources.into_iter().map(|source| (source.module.clone(), source)).collect();
         let texts =
             sources.iter().map(|(module, source)| (module.clone(), source.text.clone())).collect();
-        let (digest, outline) = stamp(&graph, &mut sources);
+        let (digest, outline, symbols) = stamp(&graph, &mut sources);
         Self {
             graph,
             digest,
             outline,
+            symbols,
             program: Program::new(),
             sources,
             texts,
@@ -175,9 +179,12 @@ impl Inspection {
     }
 }
 
-/// The digest of `graph` and `sources`, stamped on every source, and the
-/// outline cut at that digest.
-fn stamp(graph: &SpecGraph, sources: &mut BTreeMap<String, ModuleSource>) -> (String, Outline) {
+/// The digest of `graph` and `sources`, stamped on every source; the outline
+/// cut at that digest; and the symbol index over both.
+fn stamp(
+    graph: &SpecGraph,
+    sources: &mut BTreeMap<String, ModuleSource>,
+) -> (String, Outline, SymbolIndex) {
     let digest = digest(
         graph,
         sources.iter().map(|(module, source)| (module.as_str(), source.text.as_str())),
@@ -186,7 +193,11 @@ fn stamp(graph: &SpecGraph, sources: &mut BTreeMap<String, ModuleSource>) -> (St
         source.digest.clone_from(&digest);
     }
     let outline = Outline::of(graph, &digest);
-    (digest, outline)
+    let symbols = SymbolIndex::new(
+        graph,
+        sources.iter().map(|(module, source)| (module.as_str(), source.text.as_str())),
+    );
+    (digest, outline, symbols)
 }
 
 /// The current inspection, swappable while requests are in flight.

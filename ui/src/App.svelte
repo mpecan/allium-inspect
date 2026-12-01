@@ -623,6 +623,9 @@
     {traceIsEmpty}
     {chainable}
     {nodes}
+    {client}
+    digest={graph?.digest ?? null}
+    onstale={() => wake()}
     onfind={find}
     onreports={() => (reportsOpen = true)}
   />

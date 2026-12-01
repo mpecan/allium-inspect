@@ -7,7 +7,7 @@
 
   import type { Module } from "./api/Module";
   import type { OutlineNode } from "./api/OutlineNode";
-  import type { Mode, ViewKind } from "./client";
+  import type { InspectClient, Mode, ViewKind } from "./client";
   import { ANSWERS } from "./graph/views";
   import Search from "./Search.svelte";
 
@@ -29,6 +29,12 @@
     version: string;
     /** Every construct in the spec set, for search — not only the drawn ones. */
     nodes: OutlineNode[];
+    /** The server, for searching the words written in the spec. */
+    client?: Pick<InspectClient, "symbols">;
+    /** The digest of the outline on screen. */
+    digest?: string | null;
+    /** A search answer came back from another version of the spec. */
+    onstale?: () => void;
     /** Whether each file is ringed on the canvas. */
     grouped: boolean;
     onmode: (mode: Mode) => void;
@@ -57,6 +63,9 @@
     reports,
     version,
     nodes,
+    client,
+    digest = null,
+    onstale,
     grouped,
     onmode,
     onmodule,
@@ -144,7 +153,7 @@
     {#if version}<p class="address">{version}</p>{/if}
   </header>
 
-  <Search {nodes} onpick={onfind} />
+  <Search {nodes} {client} {digest} {onstale} onpick={onfind} />
 
   <section>
     <h2>View</h2>

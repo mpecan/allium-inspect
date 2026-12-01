@@ -93,6 +93,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/spec/outline", get(crate::outline::outline))
         .route("/api/spec/detail/{module}", get(crate::outline::detail))
         .route("/api/spec/source/{module}", get(crate::outline::source))
+        .route("/api/symbols", get(crate::symbols::symbols))
         .route("/api/journeys", get(journeys))
         .route("/api/evidence/{image}", get(evidence))
         .route("/api/sim/setup", get(crate::sim::setup))

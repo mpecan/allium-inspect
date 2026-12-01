@@ -18,8 +18,10 @@
 
 mod detail;
 mod digest;
+mod fold;
 mod obligation;
 mod outline;
+mod symbols;
 
 pub use detail::{
     ActorDetail, ConfigDetail, ConfigParameter, EntityDetail, EntityField, EntityKind, EnumDetail,
@@ -27,12 +29,17 @@ pub use detail::{
     TransitionEdge, TransitionGraph, TriggerDetail, TriggerSource,
 };
 pub use digest::digest;
+pub use fold::Excerpt;
 pub use obligation::{Obligation, ObligationExpression, SourcePart};
 pub use outline::{
     ActorSummary, ConstructDetail, EntitySummary, FieldSummary, InvariantSummary, ModuleDetail,
     NodeSummary, Outline, OutlineNode, RuleSummary, SurfaceSummary, TriggerSummary,
 };
 use serde::{Deserialize, Serialize};
+pub use symbols::{
+    DEFAULT_LIMIT, MAX_LIMIT, Matched, Scope, Symbol, SymbolIndex, SymbolLocation, Symbols,
+    TextSite, clamp_limit,
+};
 use ts_rs::TS;
 
 use crate::{
