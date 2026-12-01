@@ -717,7 +717,7 @@ fn every_recorded_obligation_survives_into_the_graph() {
 fn the_outline_and_module_details_together_hold_everything_the_graph_has() {
     // The split the browser reads is only honest if nothing falls between its
     // two halves. Rebuilt from them, the fixture set's nodes come back whole.
-    use inspect_model::{ModuleDetail, Node, NodeSummary, Outline};
+    use inspect_model::{ModuleDetail, Node, Outline};
 
     let graph = whole_set();
     let outline = Outline::of(&graph, "d");
@@ -734,7 +734,12 @@ fn the_outline_and_module_details_together_hold_everything_the_graph_has() {
     assert_eq!(constructs.len(), graph.nodes.len(), "every node has a detail entry");
 
     for (summary, node) in outline.nodes.iter().zip(&graph.nodes) {
-        assert_eq!(summary.summary, NodeSummary::from(&node.detail), "{}", node.id);
+        // Not `== NodeSummary::from(&node.detail)`: that is what built it, so
+        // the two sides would move together. Read against the detail's JSON
+        // instead, which says independently what the summary may claim.
+        let summary_json = serde_json::to_value(&summary.summary).expect("serialises");
+        let detail_json = serde_json::to_value(&node.detail).expect("serialises");
+        summary_agrees(&summary_json, &detail_json, &summary.id.to_string());
         let construct = &constructs[&summary.id];
         let rebuilt = Node {
             id: summary.id.clone(),
@@ -762,24 +767,71 @@ fn every_module_detail(graph: &SpecGraph) -> Vec<inspect_model::ModuleDetail> {
         .collect()
 }
 
+/// Whether every value `summary` carries is the value `detail` has under the
+/// same name — recursively, list for list — or one of the two counts a summary
+/// keeps instead of a list: a rule's `requires` clauses and a surface's
+/// `provides`. A summary that dropped, emptied or mangled what it carries fails
+/// here, on every shape the recordings hold.
+///
+/// What it cannot see is something the detail has and the summary was never
+/// given: the summary is a subset by design, and which subset is pinned by the
+/// hand-written `summary_from_detail` in `graph/outline.rs`.
+fn summary_agrees(summary: &serde_json::Value, detail: &serde_json::Value, at: &str) {
+    use serde_json::Value;
+    match summary {
+        Value::Object(map) => {
+            for (key, value) in map {
+                let here = format!("{at}.{key}");
+                match (key.as_str(), detail.get(key)) {
+                    ("requires", None) => {
+                        let clauses = detail["clauses"].as_array().expect("a rule's clauses");
+                        let requires =
+                            clauses.iter().filter(|clause| clause["keyword"] == "requires").count();
+                        assert_eq!(value.as_u64(), Some(requires as u64), "{here}");
+                    }
+                    ("provides", Some(Value::Array(operations))) => {
+                        assert_eq!(value.as_u64(), Some(operations.len() as u64), "{here}");
+                    }
+                    (_, Some(theirs)) => summary_agrees(value, theirs, &here),
+                    (_, None) => panic!("{here}: the summary carries what the detail does not"),
+                }
+            }
+        }
+        Value::Array(items) => {
+            let theirs = detail.as_array().unwrap_or_else(|| panic!("{at}: a list in the detail"));
+            assert_eq!(items.len(), theirs.len(), "{at}: as many in the summary as the detail");
+            for (index, (item, their)) in items.iter().zip(theirs).enumerate() {
+                summary_agrees(item, their, &format!("{at}[{index}]"));
+            }
+        }
+        other => assert_eq!(other, detail, "{at}"),
+    }
+}
+
 #[test]
 fn the_module_details_together_hold_every_obligation() {
     // Obligations reach the browser only attached to a construct or listed as
-    // attached to none. Either way each one must arrive: a join that loses one
-    // shows a construct owing fewer tests than the spec says, silently.
+    // attached to none. Either way each one must arrive, and arrive once: a
+    // join that loses one shows a construct owing fewer tests than the spec
+    // says, and one that attaches it twice shows a construct owing a test that
+    // is another's — a rule's obligations listed again on the trigger named
+    // after it. Counted, not collected into a set, so a duplicate shows.
     let graph = whole_set();
     let key = |obligation: &inspect_model::Obligation| {
         serde_json::to_string(obligation).expect("serialises")
     };
-    let mut carried = std::collections::BTreeSet::new();
+    let mut carried: Vec<String> = Vec::new();
     for detail in every_module_detail(&graph) {
         for construct in &detail.constructs {
             carried.extend(construct.obligations.iter().map(key));
         }
         carried.extend(detail.unattached.iter().map(key));
     }
-    let expected: std::collections::BTreeSet<String> = graph.obligations.iter().map(key).collect();
+    let mut expected: Vec<String> = graph.obligations.iter().map(key).collect();
     assert_eq!(expected.len(), 798, "every recorded obligation is in the graph");
+    carried.sort();
+    expected.sort();
+    assert_eq!(carried.len(), expected.len(), "each obligation is carried exactly once");
     assert_eq!(carried, expected);
 }
 

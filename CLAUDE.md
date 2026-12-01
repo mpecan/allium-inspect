@@ -156,11 +156,15 @@ The browser does not get the `SpecGraph` either; `--print-graph` and
 `NodeSummary` — what its box and the lifecycle view need — and every edge,
 diagnostic and finding. A module's full `NodeDetail`, `Prose` and obligations
 come from `/api/spec/detail/{module}` when something in it is selected. The two
-halves rebuild the graph's nodes exactly, and a test says so; a summary that
-quietly drops something is a reader shown less than the spec says. Obligations
-are attached to constructs on the server (`Obligation::is_about`), and what
-attaches to none is carried as the module's `unattached`, so the join cannot
-lose one. An obligation's `expression` is located in the source
+halves rebuild the graph's nodes exactly, and a test says so — the detail and
+prose, that is: the rebuild never reads a summary. What a summary carries is
+pinned by `summary_from_detail` and, over the recordings, by reading each
+summary against its detail's JSON; a summary that quietly drops something is a
+reader shown less than the spec says. Obligations are attached on the server,
+each to exactly one construct (`Obligation::owner`: a rule and the trigger named
+after it share a name, and the rule owns it), and what attaches to none is
+carried as the module's `unattached`, so the join can neither lose one nor list
+one twice. An obligation's `expression` is located in the source
 (`ingest/expression.rs`) and shown as sliced; when it cannot be found, the CLI's
 text is kept and labelled as the CLI's, per stipulation 3. Every half
 carries the `digest` of the inspection (`graph/digest.rs`), the server refuses

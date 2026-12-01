@@ -13,11 +13,14 @@
 //!   module is selected.
 //!
 //! **Nothing is dropped by the split.** The two halves together rebuild the
-//! graph's nodes exactly, and every outline summary is the summary of the
-//! detail the module answer carries; `tests` asserts both over the fixture set
-//! and a hand-built graph with an unresolved reference in it. Every obligation
-//! is in its module's answer, attached to the construct it is about or listed
-//! as `unattached` when it is about none. A reader shown
+//! graph's nodes exactly — identity from the outline, detail and prose from
+//! the module answer — and `tests` asserts it over the fixture set and a
+//! hand-built graph with an unresolved reference in it. The rebuild never
+//! reads a summary, so what a summary *carries* is pinned separately: by the
+//! hand-written `summary_from_detail` here, and over the fixture set by a test
+//! reading each summary against its detail's JSON. Every obligation is in its
+//! module's answer exactly once, attached to the one construct that owns it
+//! ([`Obligation::owner`]) or listed as `unattached` when none does. A reader shown
 //! "loading" is being told the rest is coming; a reader shown a summary where
 //! the detail should be would be shown less than the spec says, silently.
 //!
@@ -257,8 +260,19 @@ impl ModuleDetail {
         let nodes: Vec<&Node> = graph.nodes.iter().filter(|node| node.module == module).collect();
         let owed: Vec<&Obligation> =
             graph.obligations.iter().filter(|obligation| obligation.module == module).collect();
+        // One owner each, so the constructs' lists and `unattached` together
+        // hold every obligation of the module exactly once.
+        let owners: Vec<(&Obligation, Option<&Node>)> = owed
+            .iter()
+            .map(|obligation| (*obligation, obligation.owner(nodes.iter().copied())))
+            .collect();
         let about = |node: &Node| -> Vec<Obligation> {
-            in_order(owed.iter().copied().filter(|obligation| obligation.is_about(node)))
+            in_order(
+                owners
+                    .iter()
+                    .filter(|(_, owner)| owner.is_some_and(|owner| owner.id == node.id))
+                    .map(|(obligation, _)| *obligation),
+            )
         };
         Some(Self {
             digest: digest.to_owned(),
@@ -273,9 +287,10 @@ impl ModuleDetail {
                 })
                 .collect(),
             unattached: in_order(
-                owed.iter()
-                    .copied()
-                    .filter(|obligation| !nodes.iter().any(|node| obligation.is_about(node))),
+                owners
+                    .iter()
+                    .filter(|(_, owner)| owner.is_none())
+                    .map(|(obligation, _)| *obligation),
             ),
         })
     }

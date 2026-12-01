@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::Node;
+use super::{Node, NodeKind};
 use crate::span::Span;
 
 /// One test a construct owes, as `allium plan` derives it.
@@ -48,6 +48,41 @@ impl Obligation {
                 .construct
                 .strip_prefix(node.name.as_str())
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    }
+
+    /// The one node of `nodes` that owns this obligation, if any does.
+    ///
+    /// Every node it [is about](Self::is_about) is a candidate, and more than
+    /// one is common: a rule and the trigger named after it share a name. The
+    /// obligation goes to exactly one of them — by kind (see `owning_rank`),
+    /// then by id — so a construct never lists a test another construct owes,
+    /// and the module's obligations add up to the module's obligations.
+    #[must_use]
+    pub fn owner<'n>(&self, nodes: impl IntoIterator<Item = &'n Node>) -> Option<&'n Node> {
+        nodes
+            .into_iter()
+            .filter(|node| self.is_about(node))
+            .min_by(|a, b| (owning_rank(a.kind), &a.id).cmp(&(owning_rank(b.kind), &b.id)))
+    }
+}
+
+/// Which kind owns an obligation when several nodes in a module share the
+/// name it gives, lowest first. A construct that declares behaviour or state
+/// comes before one that merely carries its name: a trigger is named after the
+/// rule it starts, and an actor may be named after the entity it identifies.
+fn owning_rank(kind: NodeKind) -> u8 {
+    match kind {
+        NodeKind::Rule => 0,
+        NodeKind::Entity => 1,
+        NodeKind::Value => 2,
+        NodeKind::Variant => 3,
+        NodeKind::Surface => 4,
+        NodeKind::Invariant => 5,
+        NodeKind::Config => 6,
+        NodeKind::Enum => 7,
+        NodeKind::External => 8,
+        NodeKind::Actor => 9,
+        NodeKind::Trigger => 10,
     }
 }
 
@@ -94,7 +129,6 @@ pub(super) fn order(obligation: &Obligation) -> impl Ord + '_ {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::NodeKind;
 
     fn owed_by(module: &str, construct: &str) -> Obligation {
         Obligation {
@@ -127,5 +161,24 @@ mod tests {
                 "{module}/{construct} about catalogue/Book"
             );
         }
+    }
+
+    #[test]
+    fn of_two_nodes_sharing_a_name_the_declaring_one_owns_the_obligation() {
+        // A rule and the trigger it is named after (`rule Poll` / `when:
+        // Poll(u)`) are two nodes called `Poll`; an actor and an entity may
+        // share a name too. One obligation, one owner.
+        let rule = Node::new("m", NodeKind::Rule, "Poll");
+        let trigger = Node::new("m", NodeKind::Trigger, "Poll");
+        let actor = Node::new("m", NodeKind::Actor, "Reader");
+        let entity = Node::new("m", NodeKind::Entity, "Reader");
+        let elsewhere = Node::new("n", NodeKind::Rule, "Poll");
+        let nodes = [&trigger, &rule, &actor, &entity, &elsewhere];
+        let id = |node: Option<&Node>| node.map(|node| node.id.to_string());
+        assert_eq!(id(owed_by("m", "Poll").owner(nodes)), Some(rule.id.to_string()));
+        assert_eq!(id(owed_by("m", "Reader.status").owner(nodes)), Some(entity.id.to_string()));
+        assert_eq!(id(owed_by("m", "Nobody").owner(nodes)), None);
+        // A trigger alone with an obligation still owns it.
+        assert_eq!(id(owed_by("m", "Poll").owner([&trigger])), Some(trigger.id.to_string()));
     }
 }
