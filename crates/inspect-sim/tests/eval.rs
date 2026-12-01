@@ -880,7 +880,9 @@ fn every_undecided_result_carries_at_least_one_reason() {
     let world = library();
     // `silent`: a name bound to something undecided, which says nothing of
     // its own — the shape an operator has to speak for.
-    let env = env(&world, "lending").bind("silent", Value::Unknown);
+    let env = env(&world, "lending")
+        .bind("silent", Value::Unknown)
+        .bind("copies", Value::Set(vec![Value::Ref(EntityId::new("Copy", 1))]));
     let cases: Vec<(&str, Expr)> = vec![
         ("an unbound name", ident("nobody")),
         ("a field of an unbound name", field(ident("nobody"), "x")),
@@ -957,6 +959,16 @@ fn every_undecided_result_carries_at_least_one_reason() {
         (
             "membership in a projection through a null",
             within(text("x"), field(set_of(vec![null()]), "name")),
+        ),
+        // A copy has no `name`: a member that exists, with the field unset.
+        (
+            "membership in a projection over an unset field",
+            within(text("x"), field(ident("copies"), "name")),
+        ),
+        ("a projection over a silent member", field(set_of(vec![ident("silent")]), "name")),
+        (
+            "membership in a projection over a silent member",
+            within(text("x"), field(set_of(vec![ident("silent")]), "name")),
         ),
     ];
     for (described, node) in cases {
@@ -3879,6 +3891,83 @@ fn a_projection_across_a_reference_to_something_absent_says_so() {
     let node = field(ident("xs"), "name");
     assert_eq!(value_of(&node, &here), Value::Set(vec![Value::Unknown]));
     assert_eq!(reasons(&node, &here), ["`Order#99` is not in this world"]);
+}
+
+/// A member that exists, with the field nobody set, says which member and
+/// which field — as the same read on a lone reference does.
+#[test]
+fn a_projection_across_a_member_with_the_field_unset_says_which() {
+    let mut world = World::new();
+    let ada = world.create("Member", "m");
+    let here = env(&world, "m").bind("xs", Value::Set(vec![Value::Ref(ada.clone())]));
+    let node = field(ident("xs"), "name");
+    assert_eq!(value_of(&node, &here), Value::Set(vec![Value::Unknown]));
+    assert_eq!(reasons(&node, &here), [format!("`{ada}` has no `name` set")]);
+    let asked = within(text("Bob"), node);
+    assert_eq!(truth_of(&asked, &here), Truth::Unknown);
+    assert!(!reasons(&asked, &here).is_empty());
+}
+
+/// A field the spec derives is computed across a collection, as it is on a
+/// lone reference, rather than read as one nobody set.
+#[test]
+fn a_projection_across_a_collection_computes_a_derived_field() {
+    let mut world = World::new();
+    let ada = world.create("Member", "m");
+    let mut derived = inspect_model::Derivations::default();
+    derived.fields.insert(inspect_model::derived_key("m", "Member", "greeting"), text("hi"));
+    let here = env(&world, "m").deriving(&derived).bind("xs", Value::Set(vec![Value::Ref(ada)]));
+    let node = field(ident("xs"), "greeting");
+    assert_eq!(value_of(&node, &here), Value::Set(vec![Value::Str("hi".to_owned())]));
+    assert!(reasons(&node, &here).is_empty());
+}
+
+/// A member nothing settled is not a value with no fields: under `.` and `?.`
+/// alike it stays undecided and says it was not settled.
+#[test]
+fn a_projection_across_an_undecided_member_says_it_was_not_settled() {
+    let world = World::new();
+    let here = env(&world, "m").bind("xs", Value::Set(vec![Value::Unknown]));
+    let plain = field(ident("xs"), "name");
+    let optional = Expr::OptionalAccess {
+        span: NOWHERE,
+        object: Box::new(ident("xs")),
+        field: Ident { span: NOWHERE, name: "name".to_owned() },
+    };
+    for node in [plain, optional] {
+        assert_eq!(value_of(&node, &here), Value::Set(vec![Value::Unknown]));
+        assert_eq!(reasons(&node, &here), ["`name` was read from a member nothing settled"]);
+    }
+}
+
+/// `orders.assignee.name` with one assignee unset: the inner read says which
+/// order, and the outer adds nothing claiming the member has no fields.
+#[test]
+fn a_chained_projection_through_an_unset_member_names_the_unset_field() {
+    let mut world = World::new();
+    let order = world.create("Order", "m");
+    let here = env(&world, "m").bind("orders", Value::Set(vec![Value::Ref(order.clone())]));
+    let node = field(field(ident("orders"), "assignee"), "name");
+    assert_eq!(value_of(&node, &here), Value::Set(vec![Value::Unknown]));
+    assert_eq!(reasons(&node, &here), [format!("`{order}` has no `assignee` set")]);
+}
+
+/// Several reasons across one projection are said in the order first met, not
+/// sorted: the order a reader sees is the order the collection holds.
+#[test]
+fn a_projections_reasons_are_said_in_the_order_first_met() {
+    let world = World::new();
+    let absent = Value::Ref(EntityId::new("Order", 99));
+    let here = env(&world, "m").bind("xs", Value::Set(vec![Value::Int(1), absent.clone()]));
+    assert_eq!(
+        reasons(&field(ident("xs"), "name"), &here),
+        ["`name` was read from an integer, which has no fields", "`Order#99` is not in this world"]
+    );
+    let here = env(&world, "m").bind("xs", Value::Set(vec![absent, Value::Int(1)]));
+    assert_eq!(
+        reasons(&field(ident("xs"), "name"), &here),
+        ["`Order#99` is not in this world", "`name` was read from an integer, which has no fields"]
+    );
 }
 
 // --- a config default in calendar units (issue #41) ----------------------------

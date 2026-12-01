@@ -7,9 +7,9 @@ use allium_parser::ast::{Expr, Ident};
 
 use super::{
     Env, Evaluation, Unresolved, ast::is_ident_named, eval, field_of, removed::removed_here, told,
-    unset_field,
+    unset_field, words,
 };
-use crate::value::Value;
+use crate::value::{EntityId, Instance, Value};
 
 /// `object.field`, including `config.x` and `collection.count`.
 pub(super) fn member(whole: &Expr, object: &Expr, field: &Ident, env: &Env<'_>) -> Evaluation {
@@ -86,80 +86,73 @@ pub(super) fn member(whole: &Expr, object: &Expr, field: &Ident, env: &Env<'_>) 
         Value::Ref(id) => match env.instance(id) {
             Err(removal) => removed_here(id, removal, whole, env).carrying(unresolved),
             Ok(Some(instance)) => {
-                let read = field_of(instance, field, env);
-                // One *stored* undecided — two rules woken by one trigger
-                // disagreed about it, or a rule wrote something it could not
-                // settle — comes back saying so (`field_of`), and the note is
-                // anchored here: a `requires` reading `box.out` names
-                // `box.out`, not a sub-expression of the rule that wrote it.
-                if instance.fields.contains_key(field) {
-                    unresolved.extend(
-                        read.unresolved
-                            .into_iter()
-                            .map(|note| told::anchored_at(note, whole, env.source)),
-                    );
-                    return Evaluation { value: read.value, unresolved };
-                }
-                // A field nobody set and nobody computes is undecided, and
-                // saying *which* field on which instance is the difference
-                // between a panel a reader can act on and one that says only
-                // "unknown".
+                let read = read_member(id, instance, field, whole, env);
                 unresolved.extend(read.unresolved);
-                if read.value.is_unknown() {
-                    unresolved.push(told::anchored_at(
-                        Unresolved { reason: unset_field(id, field), expression: None, span: None },
-                        whole,
-                        env.source,
-                    ));
-                }
                 Evaluation { value: read.value, unresolved }
             }
             Ok(None) => {
-                Evaluation::unknown(format!("`{id}` is not in this world"), whole, env.source)
-                    .carrying(unresolved)
+                Evaluation::unknown(words::absent(id), whole, env.source).carrying(unresolved)
             }
         },
         // A field read across a collection is a projection: `receipts.reporter`
-        // is every reporter, not an error.
+        // is every reporter, not an error. Each member that exists is read as
+        // a lone reference is (`read_member`): computed when the spec derives
+        // it, and saying which member when nobody set it.
         //
         // `?.` across a collection: a null member reads as null, as `?.` on a
         // lone null does (issue #40); under `.` it is a read from a null, kept
         // undecided and said. A member that is not in the world is undecided
-        // and said too. Each reason is said once however many members share
-        // it, in the order first met, so a set of fifty nulls is one note.
+        // and said too, and so is one nothing settled — unless the collection
+        // already said why, which is the inner read of `orders.assignee.name`
+        // naming the order whose `assignee` nobody set. Each reason is said
+        // once however many members share it, in the order first met, so a
+        // set of fifty nulls is one note.
         Value::Set(items) => {
+            let base_said_nothing = unresolved.is_empty();
             let mut projected = Vec::with_capacity(items.len());
-            let mut said: Vec<String> = Vec::new();
+            let mut notes: Vec<Unresolved> = Vec::new();
+            let say = |reason: String| {
+                told::anchored_at(
+                    Unresolved { reason, expression: None, span: None },
+                    whole,
+                    env.source,
+                )
+            };
             for item in items {
                 projected.push(match item {
                     Value::Ref(id) => match env.instance(id) {
                         Err(removal) => {
                             return removed_here(id, removal, whole, env).carrying(unresolved);
                         }
-                        Ok(Some(instance)) => instance.field(field),
+                        Ok(Some(instance)) => {
+                            let read = read_member(id, instance, field, whole, env);
+                            notes.extend(read.unresolved);
+                            read.value
+                        }
                         Ok(None) => {
-                            said.push(format!("`{id}` is not in this world"));
+                            notes.push(say(words::absent(id)));
                             Value::Unknown
                         }
                     },
                     Value::Null if optional => Value::Null,
+                    Value::Unknown => {
+                        if base_said_nothing {
+                            notes.push(say(format!(
+                                "`{field}` was read from a member nothing settled"
+                            )));
+                        }
+                        Value::Unknown
+                    }
                     other => {
-                        said.push(format!(
-                            "`{field}` was read from {}, which has no fields",
-                            other.described()
-                        ));
+                        notes.push(say(words::fieldless(field, other)));
                         Value::Unknown
                     }
                 });
             }
             let mut seen = std::collections::BTreeSet::new();
-            for reason in said {
-                if seen.insert(reason.clone()) {
-                    unresolved.push(told::anchored_at(
-                        Unresolved { reason, expression: None, span: None },
-                        whole,
-                        env.source,
-                    ));
+            for note in notes {
+                if seen.insert((note.reason.clone(), note.expression.clone())) {
+                    unresolved.push(note);
                 }
             }
             Evaluation { value: Value::Set(projected), unresolved }
@@ -174,13 +167,45 @@ pub(super) fn member(whole: &Expr, object: &Expr, field: &Ident, env: &Env<'_>) 
             env.source,
         ),
         Value::Unknown => Evaluation { value: Value::Unknown, unresolved },
-        other => Evaluation::unknown(
-            format!("`{field}` was read from {}, which has no fields", other.described()),
+        other => Evaluation::unknown(words::fieldless(field, other), whole, env.source)
+            .carrying(unresolved),
+    }
+}
+
+/// `field` of one instance that exists: what a lone `ref.field` reads, and
+/// what each member of a projection reads.
+fn read_member(
+    id: &EntityId,
+    instance: &Instance,
+    field: &str,
+    whole: &Expr,
+    env: &Env<'_>,
+) -> Evaluation {
+    let read = field_of(instance, field, env);
+    // One *stored* undecided — two rules woken by one trigger disagreed about
+    // it, or a rule wrote something it could not settle — comes back saying so
+    // (`field_of`), and the note is anchored here: a `requires` reading
+    // `box.out` names `box.out`, not a sub-expression of the rule that wrote it.
+    if instance.fields.contains_key(field) {
+        let unresolved = read
+            .unresolved
+            .into_iter()
+            .map(|note| told::anchored_at(note, whole, env.source))
+            .collect();
+        return Evaluation { value: read.value, unresolved };
+    }
+    // A field nobody set and nobody computes is undecided, and saying *which*
+    // field on which instance is the difference between a panel a reader can
+    // act on and one that says only "unknown".
+    let mut unresolved = read.unresolved;
+    if read.value.is_unknown() {
+        unresolved.push(told::anchored_at(
+            Unresolved { reason: unset_field(id, field), expression: None, span: None },
             whole,
             env.source,
-        )
-        .carrying(unresolved),
+        ));
     }
+    Evaluation { value: read.value, unresolved }
 }
 
 /// `source -> field`: each member of a collection mapped to its field.
@@ -205,11 +230,7 @@ pub(super) fn projection(whole: &Expr, source: &Expr, field: &Ident, env: &Env<'
         let Value::Ref(id) = item else {
             unresolved.push(told::anchored_at(
                 Unresolved {
-                    reason: format!(
-                        "`{}` was read from {}, which has no fields",
-                        field.name,
-                        item.described()
-                    ),
+                    reason: words::fieldless(&field.name, item),
                     expression: None,
                     span: None,
                 },
@@ -222,11 +243,7 @@ pub(super) fn projection(whole: &Expr, source: &Expr, field: &Ident, env: &Env<'
             Err(removal) => return removed_here(id, removal, whole, env).carrying(unresolved),
             Ok(None) => {
                 unresolved.push(told::anchored_at(
-                    Unresolved {
-                        reason: format!("`{id}` is not in this world"),
-                        expression: None,
-                        span: None,
-                    },
+                    Unresolved { reason: words::absent(id), expression: None, span: None },
                     whole,
                     env.source,
                 ));

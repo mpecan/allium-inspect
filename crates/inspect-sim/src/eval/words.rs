@@ -30,6 +30,20 @@ pub fn unset_field(id: &EntityId, field: &str) -> String {
     format!("`{id}` has no `{field}` set")
 }
 
+/// The reason given for a reference to something not in the world.
+///
+/// One wording wherever it is said, so the same absence reads the same inside
+/// a collection as on its own.
+pub(super) fn absent(id: &EntityId) -> String {
+    format!("`{id}` is not in this world")
+}
+
+/// The reason given for a field read from a value that has none: a null, a
+/// number, a string. Shared for the reason [`absent`] is.
+pub(super) fn fieldless(field: &str, value: &Value) -> String {
+    format!("`{field}` was read from {}, which has no fields", value.described())
+}
+
 /// `name`, unbound, read inside a definition on `instance`: one of its own
 /// stored fields nobody set, or a state the spec declares — or neither, and
 /// the caller goes on to say nothing is bound to it.
