@@ -45,9 +45,27 @@ impl Found {
 /// Sorted because ingestion order decides nothing but the answer is compared
 /// between runs, and an unsorted directory read is a different order on a
 /// different machine.
+///
+/// A `.allium` or `.journey` file named outright is kept even when it is not
+/// there, so reading it fails and says which file. The shared search drops a
+/// missing path, which is right for a watcher whose spec was deleted, but here
+/// a typo in `walk specs/ journeys/chekout.journey` would otherwise walk every
+/// other journey and never mention the one that was asked for.
 #[must_use]
 pub fn resolve(paths: &[PathBuf]) -> Found {
-    let inspect_model::discover::Found { specs, journeys, .. } = inspect_model::discover(paths);
+    let inspect_model::discover::Found { mut specs, mut journeys, .. } =
+        inspect_model::discover(paths);
+    for path in paths.iter().filter(|path| !path.exists()) {
+        match path.extension().and_then(|extension| extension.to_str()) {
+            Some("allium") => specs.push(path.clone()),
+            Some("journey") => journeys.push(path.clone()),
+            _ => {}
+        }
+    }
+    for list in [&mut specs, &mut journeys] {
+        list.sort();
+        list.dedup();
+    }
     Found { specs, journeys }
 }
 
@@ -187,6 +205,21 @@ mod tests {
         let found = resolve(&[tree.path().join(".specs")]);
         assert_eq!(names(&found.specs), ["a.allium"]);
         assert_eq!(names(&found.journeys), ["b.journey"]);
+    }
+
+    /// A file named outright that is not there is kept, so reading it is
+    /// what fails and the message names it. Dropped, a typo would leave the
+    /// journey that was asked for unwalked while the others report as usual.
+    #[test]
+    fn a_named_file_that_is_not_there_is_kept_to_be_reported() {
+        let tree = Tree::of(&["a.allium", "b.journey"]);
+        let typo = tree.path().join("chekout.journey");
+        let gone = tree.path().join("gone.allium");
+        let found = resolve(&[tree.path(), typo.clone(), gone.clone()]);
+        assert!(found.journeys.contains(&typo), "{:?}", found.journeys);
+        assert!(found.specs.contains(&gone), "{:?}", found.specs);
+        assert_eq!(found.journeys.len(), 2, "{:?}", found.journeys);
+        assert_eq!(found.specs.len(), 2, "{:?}", found.specs);
     }
 
     #[test]
