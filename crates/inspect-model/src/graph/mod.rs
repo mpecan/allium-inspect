@@ -552,9 +552,24 @@ impl SpecGraph {
         self.nodes.dedup_by(|a, b| a.id == b.id);
         self.edges.sort();
         self.edges.dedup();
-        self.obligations.sort_by(|a, b| a.id.cmp(&b.id));
-        self.obligations.dedup_by(|a, b| a.id == b.id);
+        // `allium plan` ids are unique neither across modules nor within one
+        // file, so only a whole-value duplicate (a module ingested twice) goes.
+        self.obligations.sort_by(|a, b| obligation_order(a).cmp(&obligation_order(b)));
+        self.obligations.dedup();
     }
+}
+
+/// A total order over every field of an obligation: module, id and span
+/// first, because those are what tell two obligations apart in practice.
+fn obligation_order(obligation: &Obligation) -> (&str, &str, Option<Span>, &str, &str, &str) {
+    (
+        &obligation.module,
+        &obligation.id,
+        obligation.span,
+        &obligation.category,
+        &obligation.construct,
+        &obligation.description,
+    )
 }
 
 #[cfg(test)]
@@ -937,6 +952,70 @@ mod tests {
         assert_eq!(owed, ["a"], "not the other module's, and not the other rule's");
         assert_eq!(graph.obligations_for("lending", "Absent").count(), 0);
         assert_eq!(graph.obligations_for("absent", "BorrowCopy").count(), 0);
+    }
+
+    fn obligation(module: &str, id: &str, span: Option<Span>) -> Obligation {
+        Obligation {
+            id: id.to_owned(),
+            category: "rule_success".to_owned(),
+            description: String::new(),
+            construct: "BorrowCopy".to_owned(),
+            module: module.to_owned(),
+            span,
+        }
+    }
+
+    #[test]
+    fn two_modules_owing_an_obligation_with_the_same_id_keep_both() {
+        // `allium plan` ids are per file: every module with a `BorrowCopy`
+        // rule owes `rule-success.BorrowCopy`.
+        let mut graph = SpecGraph::new("v");
+        graph.obligations.push(obligation("lending", "rule-success.BorrowCopy", None));
+        graph.obligations.push(obligation("catalogue", "rule-success.BorrowCopy", None));
+        graph.normalise();
+        let modules: Vec<&str> =
+            graph.obligations.iter().map(|obligation| obligation.module.as_str()).collect();
+        assert_eq!(modules, ["catalogue", "lending"]);
+    }
+
+    #[test]
+    fn one_module_owing_the_same_id_at_two_spans_keeps_both() {
+        // Not even unique within a file: `watches.plan.json` names
+        // `surface-provides.S` twice, for two different operations.
+        let mut graph = SpecGraph::new("v");
+        let late = Some(Span::new(967, 984));
+        let early = Some(Span::new(945, 962));
+        graph.obligations.push(obligation("watches", "surface-provides.S", late));
+        graph.obligations.push(obligation("watches", "surface-provides.S", early));
+        graph.normalise();
+        let spans: Vec<Option<Span>> =
+            graph.obligations.iter().map(|obligation| obligation.span).collect();
+        assert_eq!(spans, [early, late]);
+    }
+
+    #[test]
+    fn an_obligation_ingested_twice_is_kept_once() {
+        let mut graph = SpecGraph::new("v");
+        let span = Some(Span::new(1, 2));
+        graph.obligations.push(obligation("lending", "rule-success.BorrowCopy", span));
+        graph.obligations.push(obligation("lending", "rule-success.BorrowCopy", span));
+        graph.normalise();
+        assert_eq!(graph.obligations.len(), 1);
+    }
+
+    #[test]
+    fn obligations_differing_past_the_span_are_both_kept_in_a_fixed_order() {
+        let mut graph = SpecGraph::new("v");
+        let mut b = obligation("m", "x", None);
+        b.category = "b".to_owned();
+        let mut a = obligation("m", "x", None);
+        a.category = "a".to_owned();
+        graph.obligations.push(b);
+        graph.obligations.push(a);
+        graph.normalise();
+        let categories: Vec<&str> =
+            graph.obligations.iter().map(|obligation| obligation.category.as_str()).collect();
+        assert_eq!(categories, ["a", "b"]);
     }
 
     #[test]

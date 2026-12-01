@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Node } from "../api/Node";
+import type { Obligation } from "../api/Obligation";
 import type { Prose } from "../api/Prose";
 import Inspector from "./Inspector.svelte";
 
@@ -36,7 +37,7 @@ function entity(prose: Partial<Prose>, fieldNote: string[] = []): Node {
   };
 }
 
-function show(node: Node | null) {
+function show(node: Node | null, obligations: Obligation[] = []) {
   render(Inspector, {
     props: {
       node,
@@ -44,7 +45,7 @@ function show(node: Node | null) {
       modulePath: "specs/delivery.allium",
       diagnostics: [],
       findings: [],
-      obligations: [],
+      obligations,
       links: { points: new Map(), written: new Map() },
       onselect: vi.fn(),
       onselectByName: vi.fn(),
@@ -126,5 +127,25 @@ describe("Inspector · prose", () => {
   it("survives having nothing selected", () => {
     show(null);
     expect(screen.getByText(/Pick a construct/)).toBeTruthy();
+  });
+});
+
+describe("Inspector · obligations", () => {
+  it("lists two obligations that share an id", () => {
+    // `allium plan` ids are not unique within a file: `watches` owes
+    // `surface-provides.S` twice, for two operations. Keyed on the id alone,
+    // the second throws `each_key_duplicate` and unmounts the panel.
+    const owed = (start: number, description: string): Obligation => ({
+      id: "surface-provides.S",
+      category: "surface_provides",
+      description,
+      construct: "S",
+      module: "watches",
+      span: { start, end: start + 17 },
+    });
+    show(entity({}), [owed(945, "Verify the first operation"), owed(967, "Verify the second operation")]);
+    expect(screen.getByRole("heading", { name: "Owes 2 tests" })).toBeTruthy();
+    expect(screen.getByText("Verify the first operation")).toBeTruthy();
+    expect(screen.getByText("Verify the second operation")).toBeTruthy();
   });
 });

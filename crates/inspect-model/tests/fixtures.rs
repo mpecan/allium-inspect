@@ -674,3 +674,41 @@ fn only_a_relationship_with_a_singular_name_is_recorded_singular() {
     }
     assert_eq!(singular.len(), 1, "{singular:?}");
 }
+
+/// Every module the fixtures recorded, in name order.
+fn every_recorded_module() -> Vec<String> {
+    let mut modules: Vec<String> = std::fs::read_dir(fixtures().join("cli"))
+        .expect("the recordings are listable")
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            name.strip_suffix(".plan.json").map(str::to_owned)
+        })
+        .collect();
+    modules.sort();
+    modules
+}
+
+/// The whole recorded fixture set, ingested at once.
+fn whole_set() -> SpecGraph {
+    let modules = every_recorded_module();
+    let names: Vec<&str> = modules.iter().map(String::as_str).collect();
+    let (runner, reader, paths) = replay_of(&names);
+    ingest(&runner, &reader, &paths).expect("the whole recorded set ingests").graph
+}
+
+#[test]
+fn every_recorded_obligation_survives_into_the_graph() {
+    // `allium plan` ids are unique neither across modules nor within one file
+    // (`watches` names `surface-provides.S` twice), so a graph that keyed on
+    // the id kept one in seven and said nothing about the rest.
+    let recorded: usize = every_recorded_module()
+        .iter()
+        .map(|module| {
+            let document = read(&fixtures().join(format!("cli/{module}.plan.json")));
+            let value: serde_json::Value = serde_json::from_str(&document).expect("plan is JSON");
+            value["obligations"].as_array().map_or(0, Vec::len)
+        })
+        .sum();
+    assert_eq!(recorded, 798, "the recordings changed; re-read what this test counts");
+    assert_eq!(whole_set().obligations.len(), recorded);
+}

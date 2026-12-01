@@ -338,7 +338,11 @@
       <section>
         <h3>Owes {obligations.length} test{obligations.length === 1 ? "" : "s"}</h3>
         <ul class="obligations">
-          {#each obligations as obligation (obligation.id)}
+          <!-- Not keyed on the id alone: `allium plan` ids repeat within a
+               file (`watches` owes `surface-provides.S` twice), and a
+               duplicate key unmounts the panel. The index makes it unique
+               whatever the CLI repeats; the rest keeps it readable. -->
+          {#each obligations as obligation, index (`${obligation.id}@${obligation.span?.start ?? ""}#${index}`)}
             <li>
               <span class="category">{obligation.category.replace(/_/g, " ")}</span>
               <span class="prose">{obligation.description}</span>
