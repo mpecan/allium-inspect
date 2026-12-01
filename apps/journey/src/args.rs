@@ -7,8 +7,8 @@
 //! Three things carry that over, and each is a decision the sibling made:
 //!
 //! - a bare list of paths, mixing files and directories, searched
-//!   **recursively** — `allium-inspect` searches one level, deliberately, but a
-//!   spec set under a directory tree is what the CLI is pointed at;
+//!   **recursively**, as `allium` and `allium-inspect` search, skipping
+//!   `target/`, `node_modules/` and dot-directories unless named;
 //! - JSON on stdout, one document per input file, streamed rather than wrapped
 //!   in an array, which is what `allium analyse specs/` prints;
 //! - exit 0 for nothing to say, 1 for something reported, 2 for no usable
@@ -21,7 +21,8 @@ use clap::{Parser, Subcommand};
 /// Walk user journeys against an Allium specification.
 ///
 /// Each PATH is a `.allium` spec, a `.journey` file, or a directory holding
-/// either. Directories are searched recursively.
+/// either. Directories are searched recursively, skipping `target/`,
+/// `node_modules/` and dot-directories unless named.
 ///
 /// Exit codes:
 ///   0  Nothing reported
