@@ -285,3 +285,10 @@ graph *ARGS:
 # Re-record the allium CLI outputs the model tests run against.
 refresh-fixtures:
     @bash scripts/refresh-fixtures.sh
+
+# A large spec set for measuring: the fixture specs repeated COPIES times
+# (10 copies is 480 files). Not in `check`; it produces input, not a verdict.
+
+# Write the fixture specs COPIES times into OUT, each copy a closed module set.
+large-set COPIES OUT:
+    node scripts/large-spec-set.mjs crates/inspect-model/tests/fixtures/specs {{OUT}} {{COPIES}}
