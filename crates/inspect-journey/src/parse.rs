@@ -252,11 +252,11 @@ fn body(name: &str, opened: usize, lines: &mut Lines<'_>) -> Result<Journey, Par
 
         match block {
             Block::Goal => {
-                prose_line(text, trimmed, line, key_indent, "goal")?;
+                prose_line(trimmed, line, indent_of(text) > key_indent, "goal")?;
                 push_prose(&mut journey.goal, trimmed);
             }
             Block::Ends => {
-                prose_line(text, trimmed, line, key_indent, "ends")?;
+                prose_line(trimmed, line, indent_of(text) > key_indent, "ends")?;
                 push_prose(&mut journey.ends, trimmed);
             }
             Block::Cast => journey.cast.push(cast(trimmed, line)?),
@@ -339,27 +339,26 @@ fn step_header(text: &str) -> Option<(u32, String)> {
 }
 
 /// Refuses a clause word under `goal:`/`ends:` that is not prose: absorbed, it
-/// would run the journey with fewer assertions than somebody wrote. Level with
-/// the key it is told to indent; a whole clause deeper than the key, to move.
-/// Deeper and not a clause it is prose ("and the desk / then hands it over",
-/// #43) — even a clause with a typo, as no indentation tells it from a wrap.
-fn prose_line(text: &str, trimmed: &str, line: usize, indent: usize, key: &str) -> Parsed<()> {
+/// would run the journey with fewer assertions than somebody wrote. One reading
+/// as a clause is refused at any depth: move it, or reword it if it is prose
+/// (`then the bell fires`). Otherwise, level with the key it is told to indent;
+/// deeper it is prose (#43) — even a clause with a typo, as nothing tells it
+/// from a wrap.
+fn prose_line(trimmed: &str, line: usize, deeper: bool, key: &str) -> Result<(), ParseError> {
     let Some(word) = trimmed.split_whitespace().next() else { return Ok(()) };
     if !matches!(word, "then" | "after" | "stipulate") {
         return Ok(());
     }
     let opens = format!("`{word}` opens a clause, and a clause belongs under a step");
-    if indent_of(text) <= indent {
-        let how = format!("if it continues the {key}, indent it under the prose");
-        return fail(line, format!("{opens}; {how}"));
-    }
     if clause(trimmed, line).is_ok() {
-        return fail(line, format!("{opens}: move it under a step"));
+        let how = format!("if it is prose, reword it so the line does not open with `{word}`");
+        return fail(line, format!("{opens}: move it there, or {how}"));
+    }
+    if !deeper {
+        return fail(line, format!("{opens}; if it continues `{key}:`, indent it under the prose"));
     }
     Ok(())
 }
-
-type Parsed<T> = Result<T, ParseError>;
 
 fn push_prose(into: &mut Vec<String>, text: &str) {
     let trimmed = text.trim();

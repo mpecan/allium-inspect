@@ -501,7 +501,7 @@ fn a_clause_word_level_with_the_goal_is_refused() {
     assert!(error.contains("belongs under a step"), "{error}");
     // It may equally be prose the author meant to wrap, so the message says
     // how to write that too.
-    assert!(error.contains("if it continues the goal, indent it under the prose"), "{error}");
+    assert!(error.contains("if it continues `goal:`, indent it under the prose"), "{error}");
 }
 
 /// The same hint for `ends:`, naming the block it is under.
@@ -512,7 +512,7 @@ fn a_clause_word_level_with_ends_gets_the_same_hint() {
     );
     assert!(error.contains("line 5"), "{error}");
     assert!(error.contains("belongs under a step"), "{error}");
-    assert!(error.contains("if it continues the ends, indent it under the prose"), "{error}");
+    assert!(error.contains("if it continues `ends:`, indent it under the prose"), "{error}");
 }
 
 /// A whole clause already deeper than the key would be refused however far it
@@ -521,9 +521,38 @@ fn a_clause_word_level_with_ends_gets_the_same_hint() {
 #[test]
 fn a_whole_clause_under_the_goal_is_told_to_move_not_indent() {
     let error = refuse("journey J {\n    goal: g\n        then loan.status = open\n}\n");
-    assert!(error.contains("belongs under a step"), "{error}");
-    assert!(error.contains("move it under a step"), "{error}");
+    assert!(error.contains("belongs under a step: move it there"), "{error}");
     assert!(!error.contains("indent"), "{error}");
+}
+
+/// Level with the key, a whole clause is told the same: indenting it would
+/// only reach the refusal above. Which message wins depends on the order the
+/// two checks run in, so this pins it.
+#[test]
+fn a_whole_clause_level_with_the_goal_is_told_to_move_not_indent() {
+    let error = refuse("journey J {\n    goal: g\n    then loan.status = open\n}\n");
+    assert!(error.contains("line 3"), "{error}");
+    assert!(error.contains("belongs under a step: move it there"), "{error}");
+    assert!(!error.contains("indent"), "{error}");
+}
+
+/// A known limit, pinned: prose that happens to read as a clause — `then the
+/// bell fires` parses as an assertion about a rule named `the bell` — is
+/// refused even deeper than the key. Indenting cannot help, so the message
+/// offers the way out that can: rewording the line.
+#[test]
+fn prose_that_reads_as_a_clause_is_told_to_reword() {
+    for wrap in ["then the bell fires", "then hands it in person", "then a < b, roughly"] {
+        let error = refuse(&format!(
+            "journey J {{\n    goal: The member rings, and the desk\n        {wrap}\n}}\n"
+        ));
+        assert!(error.contains("line 3"), "{wrap}: {error}");
+        assert!(
+            error.contains("if it is prose, reword it so the line does not open with `then`"),
+            "{wrap}: {error}"
+        );
+        assert!(!error.contains("move it under a step"), "{wrap}: {error}");
+    }
 }
 
 /// `goal:` alone on its line, with the prose beneath it: a clause word deeper

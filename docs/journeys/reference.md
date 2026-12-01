@@ -57,9 +57,16 @@ the clause above it continues that clause. That is how a long act wraps.
 is still refused when it is level with its `goal:` or `ends:`, or when it reads
 as a whole clause (`then loan.status = open`): that is a clause written before
 any step, and absorbing it into the prose would run the journey with one
-assertion fewer than somebody wrote. The error says which: level with the key,
-indent it under the prose if it continues it; a whole clause, move it under a
-step.
+assertion fewer than somebody wrote. The error says which: a line that reads as
+a clause, move it under a step; otherwise, level with the key, indent it under
+the prose if it continues it.
+
+"Reads as a clause" is wider than it looks, because the clause grammar is
+forgiving. `then the bell fires` reads as an assertion about a rule named
+`the bell`, `then hands it in person` as a test that `hands it` is in
+`person`, and `then a < b, roughly` as a comparison. Prose like that is
+refused at any depth, and indenting it will not help: reword the line so it
+does not open with `then`, `after` or `stipulate`. The error says so.
 
 `goal:` alone on its line, with the prose beneath it, wraps the same way: the
 prose lines are deeper than the key, so a line in them starting with `then`
