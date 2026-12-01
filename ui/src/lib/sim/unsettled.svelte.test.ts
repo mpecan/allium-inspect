@@ -38,6 +38,7 @@ function fired(name: string, to: string, unapplied: boolean): RuleOutcome {
     effects: [painted(to)],
     unresolved: notes,
     unapplied: notes,
+    assumed: [],
   };
 }
 

@@ -89,6 +89,9 @@ impl Duration {
         if let Some(millis) = inspect_model::units::millis(unit) {
             return amount.checked_mul(millis).map(Self::of_millis).ok_or(Unread::TooLong);
         }
+        if let Some(months) = inspect_model::units::months(unit) {
+            return amount.checked_mul(months).map(Self::of_months).ok_or(Unread::TooLong);
+        }
         Err(Unread::Unit(unit.to_owned()))
     }
 
@@ -339,6 +342,10 @@ mod tests {
 
     #[test]
     fn a_duration_reads_and_writes_the_way_a_spec_does() {
+        assert_eq!(Duration::parse("13.months"), Ok(Duration::of_months(13)));
+        assert_eq!(Duration::parse("1.year"), Ok(Duration::of_months(12)));
+        assert_eq!(Duration::parse("2.years"), Ok(Duration::of_months(24)));
+        assert_eq!(Duration::parse("9223372036854775807.years"), Err(Unread::TooLong));
         assert_eq!(Duration::parse(" 1_000.ms "), Ok(Duration::of_millis(1_000)));
         assert_eq!(Duration::parse("3.weeks"), Ok(days(21)));
         assert_eq!(Duration::parse("days"), Err(Unread::NotADuration));

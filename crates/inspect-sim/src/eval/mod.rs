@@ -1,11 +1,11 @@
 //! Evaluating an Allium expression against a world.
 //!
-//! The contract, and the only thing that really matters here: **this never
-//! guesses**. Every construct it does not understand, every name it cannot
-//! resolve, every comparison between things that are not comparable produces
-//! [`Value::Unknown`] together with a note saying which sub-expression it was
-//! and why. Those notes travel out through the step and into the interface,
-//! where undecided is the loudest verdict on the panel.
+//! The contract: **this never guesses**. Every construct it does not
+//! understand, every name it cannot resolve, every comparison between things
+//! that are not comparable produces [`Value::Unknown`] with a note saying which
+//! sub-expression and why. One stated, fixed convention may decide instead —
+//! months against days with no date, at 30 to a month — and every use of it
+//! is recorded as an [`Assumption`], as every unknown carries an [`Unresolved`].
 //!
 //! The supported subset is the one a real spec actually uses. Counted across
 //! `../friend-mesh/specs` — 6,700 lines, five modules — the node kinds handled
@@ -28,6 +28,7 @@
 //! the decision is made in the comparison, where the other side says which was
 //! meant. See the `ops` module for how.
 
+mod assumed;
 mod ast;
 mod calls;
 mod collections;
@@ -47,6 +48,7 @@ use std::{
 use allium_parser::ast::{CondBranch, Expr, Ident, QualifiedName};
 // Re-exported for `apply`, which walks the same tree to decide what a
 // postcondition changes.
+pub use assumed::{Assumption, Notes};
 pub use ast::{bare_name, span_of};
 use ast::{literal_text, truth_value};
 pub use calls::{answers_only, asked_in, split_module, whose_call};
@@ -193,6 +195,9 @@ pub struct Env<'a> {
     /// a definition another module wrote is computed: a call asked there is
     /// that module's, and the reason says so (issue #32).
     asking: &'a str,
+    /// Where a decided answer that relied on a convention is recorded, shared
+    /// by every scope made from this one: see the `assumed` module.
+    notes: Notes,
 }
 
 /// The empty set of definitions, for an environment given none.
@@ -220,6 +225,7 @@ impl<'a> Env<'a> {
             removed_here: &NOTHING_REMOVED,
             held: &removed::NOTHING_HELD,
             asking: module,
+            notes: Notes::default(),
         }
     }
 
@@ -253,16 +259,6 @@ impl<'a> Env<'a> {
             return None;
         }
         self.derived.fields.get(key.as_str()).map(|expr| (expr, key))
-    }
-
-    /// The default `config.{parameter}` is written with, when it is in
-    /// calendar units and nothing has set the parameter since.
-    #[must_use]
-    pub fn calendar_default(&self, parameter: &str) -> Option<&'a str> {
-        if self.world.has_config(self.module, parameter) {
-            return None;
-        }
-        self.derived.calendar.get(&format!("{}.{parameter}", self.module)).map(String::as_str)
     }
 
     /// `field` on `instance`, computed from its `definition`.
@@ -319,6 +315,7 @@ impl<'a> Env<'a> {
             removed_here: self.removed_here,
             held: self.held,
             asking: self.asking,
+            notes: self.notes.clone(),
         }
     }
 
@@ -372,6 +369,7 @@ impl<'a> Env<'a> {
             // The definition's names are its own, never the rule's.
             held: &removed::NOTHING_HELD,
             asking: self.asking,
+            notes: self.notes.clone(),
         };
         // Bare, and each undecided one saying why: `shown: out + "!"` over an
         // `out` a rule could not settle names what it could not settle.

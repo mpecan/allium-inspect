@@ -129,7 +129,7 @@ impl<'a> Removed<'a> {
             span: when.and_then(span_of),
         };
         why.insert(0, note);
-        Some(ClauseVerdict { text: text.to_owned(), truth, unresolved: why })
+        Some(ClauseVerdict { text: text.to_owned(), truth, unresolved: why, assumed: Vec::new() })
     }
 }
 
@@ -163,6 +163,7 @@ pub(crate) fn outcome(
         effects: Vec::new(),
         unresolved,
         unapplied: Vec::new(),
+        assumed: Vec::new(),
     }
 }
 
@@ -196,6 +197,7 @@ mod tests {
                 .collect(),
             unresolved: Vec::new(),
             unapplied: Vec::new(),
+            assumed: Vec::new(),
         }
     }
 
@@ -341,7 +343,7 @@ mod tests {
     }
 
     fn clause(truth: Truth) -> ClauseVerdict {
-        ClauseVerdict { text: WHEN.to_owned(), truth, unresolved: Vec::new() }
+        ClauseVerdict { text: WHEN.to_owned(), truth, unresolved: Vec::new(), assumed: Vec::new() }
     }
 
     /// The disposition is reckoned from every clause: a decided no refuses

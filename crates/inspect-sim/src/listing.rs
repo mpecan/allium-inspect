@@ -41,12 +41,14 @@ pub fn enabled(
         let mut over = Vec::new();
         let mut undecided = Vec::new();
         let mut unsettled_over = Vec::new();
+        let notes = crate::eval::Notes::default();
 
         for instance in world.instances_of(entity) {
             let scope = about(
                 Env::new(world, &node.module, source)
                     .deriving(program.derivations())
-                    .quoting(sources),
+                    .quoting(sources)
+                    .noting(&notes),
                 entity,
                 binding,
                 &instance.id,
@@ -77,6 +79,7 @@ pub fn enabled(
                 binding: binding.to_owned(),
                 undecided,
                 unsettled_over,
+                assumed: notes.take(),
             });
         }
     }

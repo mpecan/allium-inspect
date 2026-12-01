@@ -3969,30 +3969,3 @@ fn a_projections_reasons_are_said_in_the_order_first_met() {
         ["`Order#99` is not in this world", "`name` was read from an integer, which has no fields"]
     );
 }
-
-// --- a config default in calendar units (issue #41) ----------------------------
-
-/// Unset, `config.keep` says it is the calendar; set, it is what was set.
-#[test]
-fn a_calendar_default_says_it_is_the_calendar_until_something_sets_it() {
-    let mut derived = inspect_model::Derivations::default();
-    derived.calendar.insert("m.keep".to_owned(), "13.months".to_owned());
-    let node = field(ident("config"), "keep");
-
-    let world = World::new();
-    let here = env(&world, "m").deriving(&derived);
-    assert_eq!(value_of(&node, &here), Value::Unknown);
-    let said = reasons(&node, &here);
-    assert!(
-        said.iter().any(|it| it.contains("defaults to `13.months`, which is in calendar units")),
-        "{said:?}"
-    );
-    // Another module's parameter of the same name is not this one.
-    let elsewhere = env(&world, "other").deriving(&derived);
-    assert!(reasons(&node, &elsewhere).iter().all(|it| !it.contains("calendar")));
-
-    let mut world = World::new();
-    world.set_config("m", "keep", Value::Duration(inspect_sim::Duration::of_millis(1)));
-    let here = env(&world, "m").deriving(&derived);
-    assert_eq!(value_of(&node, &here), Value::Duration(inspect_sim::Duration::of_millis(1)));
-}

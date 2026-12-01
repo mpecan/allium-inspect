@@ -1,13 +1,15 @@
 -- allium: 3
 -- Issue #41: a Duration written in calendar units. `.months` and `.years`
--- are units the language lists and gives no length, so neither is read into
--- one. What that must not do is make every rule guarded by one undecided:
--- `closed_at + config.keep` with `closed_at` null is no deadline whatever a
--- month is, and the clock moving leaves `Archive` unfired, decided.
+-- are kept as months — a year is twelve — and a date anchors them: an order
+-- closed on 31 January and kept `13.months` is due on the last day of
+-- February a year on, computed on the calendar, with nothing assumed.
 --
--- Once `closed_at` is set the question is a real one, and the simulator says
--- what it could not answer: a length in calendar units. A journey that wants
--- an answer states the period in days.
+-- `closed_at + config.keep` with `closed_at` null is still no deadline.
+--
+-- With no date to anchor them, months meet fixed time by a stated
+-- convention: 30 days to a month, 360 to a year. `Shorten` asks whether a
+-- plan's term is under 365 days; a term of `1.year` is, by that convention,
+-- and the answer says it relied on it. So does the invariant, at 730.
 
 entity Order {
     closed_at: Timestamp?
@@ -17,6 +19,11 @@ entity Order {
 entity Ledger {
     opened_at: Timestamp?
     purged: Boolean
+}
+
+entity Plan {
+    term: Duration
+    short: Boolean
 }
 
 config {
@@ -33,4 +40,15 @@ rule Purge {
     when: ledger: Ledger.opened_at + 2.years <= now
     requires: not ledger.purged
     ensures: ledger.purged = true
+}
+
+rule Shorten {
+    when: plan: Plan.term < 365.days
+    requires: not plan.short
+    ensures: plan.short = true
+}
+
+invariant TermsAreUnderTwoYears {
+    for p in Plans:
+        p.term < 730.days
 }

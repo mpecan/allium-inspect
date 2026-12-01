@@ -37,7 +37,7 @@ pub mod world;
 pub use apply::{Against, Application, Applied, Effect};
 pub use calendar::Duration;
 pub use creation::reactions;
-pub use eval::{Env, Evaluation, Unresolved, eval};
+pub use eval::{Assumption, Env, Evaluation, Notes, Unresolved, eval};
 pub use seed::seed;
 pub use step::{
     ClauseVerdict, Disposition, Enabled, InvariantVerdict, RuleOutcome, Sources, StepOutcome,

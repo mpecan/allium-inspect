@@ -215,14 +215,56 @@ impl Value {
     /// Comparing values of different kinds is `false`, not undecided: the spec
     /// asked a question with a definite answer, and the answer is no. The one
     /// exception is a number against a number of the other numeric kind.
+    ///
+    /// Two lengths whose answer turns on how long a month is — `1.month`
+    /// against `30.days` — are undecided here: this applies no convention.
+    /// What answers a spec's own comparison is [`Value::equals_noting`].
     #[must_use]
     pub fn equals(&self, other: &Value) -> Truth {
+        self.equality(other, &mut None)
+    }
+
+    /// [`Value::equals`], deciding two lengths no date anchors by
+    /// [`crate::calendar::CONVENTION`], and whether the answer relied on it.
+    #[must_use]
+    pub fn equals_noting(&self, other: &Value) -> (Truth, bool) {
+        let mut relied = Some(false);
+        let truth = self.equality(other, &mut relied);
+        (truth, relied == Some(true))
+    }
+
+    /// Order two values, as [`Value::compare`] does, deciding two lengths no
+    /// date anchors by the convention, and whether the answer relied on it.
+    #[must_use]
+    pub fn compare_noting(&self, other: &Value) -> (Option<std::cmp::Ordering>, bool) {
+        match (self, other) {
+            (Value::Duration(left), Value::Duration(right)) => {
+                let (ordering, relied) = crate::calendar::order(*left, *right);
+                (Some(ordering), relied)
+            }
+            _ => (self.compare(other), false),
+        }
+    }
+
+    /// Equality, with the convention applied when `convention` is `Some`, and
+    /// set to `Some(true)` there whenever an answer relied on it.
+    fn equality(&self, other: &Value, convention: &mut Option<bool>) -> Truth {
         match (self, other) {
             (Value::Unknown, _) | (_, Value::Unknown) => Truth::Unknown,
             (Value::Int(left), Value::Float(right)) | (Value::Float(right), Value::Int(left)) => {
                 Truth::from_bool(close(*left as f64, *right))
             }
             (Value::Float(left), Value::Float(right)) => Truth::from_bool(close(*left, *right)),
+            (Value::Duration(left), Value::Duration(right)) => {
+                match (crate::calendar::order(*left, *right), convention) {
+                    ((ordering, false), _) => Truth::from_bool(ordering.is_eq()),
+                    ((ordering, true), Some(relied)) => {
+                        *relied = true;
+                        Truth::from_bool(ordering.is_eq())
+                    }
+                    ((_, true), None) => Truth::Unknown,
+                }
+            }
             // A set is equal to another holding the same members in any order:
             // `{"a", "b"}` is `{"b", "a"}`. Compared by position, a journey
             // that wrote a set back in another order than the spec stored it
@@ -239,8 +281,10 @@ impl Value {
             // anywhere the two are unequal only if some member has nothing on
             // the other side it could be.
             (Value::Set(left), Value::Set(right)) => {
-                let pairs: Vec<Vec<Truth>> =
-                    left.iter().map(|a| right.iter().map(|b| a.equals(b)).collect()).collect();
+                let pairs: Vec<Vec<Truth>> = left
+                    .iter()
+                    .map(|a| right.iter().map(|b| a.equality(b, convention)).collect())
+                    .collect();
                 if left.len() == right.len() && paired(&pairs, |truth| truth == Truth::True) {
                     Truth::True
                 } else if self.holds_unknown() || other.holds_unknown() {
@@ -251,8 +295,8 @@ impl Value {
                     // More members definitely distinct on one side than the
                     // other holds at all, counting a repeat once: `{x} = {a,
                     // b}` is no, whatever `x` is.
-                    let outnumbered =
-                        distinct_known(left) > right.len() || distinct_known(right) > left.len();
+                    let outnumbered = distinct_known(left, convention) > right.len()
+                        || distinct_known(right, convention) > left.len();
                     if stranded_left || stranded_right || outnumbered {
                         Truth::False
                     } else {
@@ -270,13 +314,17 @@ impl Value {
     ///
     /// `None` when they are not — comparing a string to a duration is a question
     /// with no answer rather than a question answered no, so the caller reports
-    /// it as undecided.
+    /// it as undecided. `None` too for two lengths whose order turns on how
+    /// long a month is: see [`Value::compare_noting`].
     #[must_use]
     pub fn compare(&self, other: &Value) -> Option<std::cmp::Ordering> {
         use std::cmp::Ordering;
         match (self, other) {
             (Value::Int(left), Value::Int(right)) => Some(left.cmp(right)),
-            (Value::Duration(left), Value::Duration(right)) => Some(left.millis.cmp(&right.millis)),
+            (Value::Duration(left), Value::Duration(right)) => {
+                let (ordering, relied) = crate::calendar::order(*left, *right);
+                (!relied).then_some(ordering)
+            }
             (Value::Timestamp(left), Value::Timestamp(right)) => Some(left.cmp(right)),
             (Value::Float(left), Value::Float(right)) => {
                 if close(*left, *right) {
@@ -313,10 +361,10 @@ impl Value {
 
 /// How many members of `items` are settled and definitely distinct from each
 /// other: a lower bound on how many members the collection has.
-fn distinct_known(items: &[Value]) -> usize {
+fn distinct_known(items: &[Value], convention: &mut Option<bool>) -> usize {
     let mut members: Vec<&Value> = Vec::new();
     for item in items.iter().filter(|item| !item.holds_unknown()) {
-        if !members.iter().any(|member| member.equals(item) == Truth::True) {
+        if !members.iter().any(|member| member.equality(item, convention) == Truth::True) {
             members.push(item);
         }
     }

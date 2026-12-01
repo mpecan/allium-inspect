@@ -14,6 +14,7 @@ function entry(trigger: string, over: string[]): Enabled {
     binding: "o",
     undecided: [],
     unsettled_over: [],
+    assumed: [],
   };
 }
 

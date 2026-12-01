@@ -38,19 +38,15 @@ pub fn number(written: &str, at: &Expr, env: &Env<'_>) -> Evaluation {
     }
 }
 
-/// `21.days`, `200.seconds`, `24.hours`.
+/// `21.days`, `200.seconds`, `24.hours`, `13.months`.
 ///
-/// Reduced to milliseconds, which is the only unit the world's clock has. The
-/// *kind* is kept as a duration rather than an integer, so that a spec
-/// comparing a duration to a bare number is reported as incomparable instead of
-/// quietly answered.
+/// Fixed time reduced to milliseconds, and calendar units to months — a year
+/// is twelve — kept apart, because how many days a month is depends on which
+/// (see [`crate::calendar`]). The *kind* is kept as a duration rather than an
+/// integer, so that a spec comparing a duration to a bare number is reported
+/// as incomparable instead of quietly answered.
 #[must_use]
 pub fn duration(raw: &str, at: &Expr, env: &Env<'_>) -> Evaluation {
-    if let Some((_, unit)) = raw.split_once('.')
-        && inspect_model::units::is_calendar(unit)
-    {
-        return Evaluation::unknown(format!("`{raw}` {CALENDAR}"), at, env.source);
-    }
     let reason = match Duration::parse(raw) {
         Ok(length) => return Evaluation::known(Value::Duration(length)),
         Err(Unread::NotADuration) => format!("`{raw}` is not a duration"),
@@ -60,11 +56,6 @@ pub fn duration(raw: &str, at: &Expr, env: &Env<'_>) -> Evaluation {
     };
     Evaluation::unknown(reason, at, env.source)
 }
-
-/// Why a duration in calendar units is undecided, said of something already
-/// named: `13.months` is a length that depends on which months, and the clock
-/// here is not a date.
-pub const CALENDAR: &str = "is in calendar units: they have no fixed length, and this simulator does not model the calendar";
 
 /// `{a, b, c}`, and the ordered `[a, b, c]` beside it.
 ///
@@ -238,16 +229,13 @@ mod tests {
         );
     }
 
-    /// A calendar unit is not unrecognised; it is unmeasured, and says so.
+    /// A calendar unit is months, not a number of days.
     #[test]
-    fn a_calendar_unit_says_it_is_the_calendar() {
+    fn a_calendar_unit_is_read_as_months() {
         let evaluated = evaluate("DurationLiteral", "13.months");
-        assert_eq!(evaluated.value, Value::Unknown);
-        assert!(
-            evaluated.unresolved[0].reason.contains("`13.months` is in calendar units"),
-            "{:?}",
-            evaluated.unresolved
-        );
+        assert_eq!(evaluated.value, Value::Duration(Duration::of_months(13)));
+        let evaluated = evaluate("DurationLiteral", "2.years");
+        assert_eq!(evaluated.value, Value::Duration(Duration::of_months(24)));
     }
 
     #[test]

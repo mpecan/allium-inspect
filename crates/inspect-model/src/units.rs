@@ -2,11 +2,11 @@
 //!
 //! Allium spells a duration `24.hours`, singular or plural, and lists
 //! `.months` and `.years` among the units without saying how long either is.
-//! A month is 28 to 31 days and a year 365 or 366 depending on which one, and
-//! `now` here is a number the user advances, not a date — so neither has a
-//! length this tool could use without guessing which month it is. They are
-//! recognised, so what reads one can say *that* is why it stopped, instead of
-//! "no default this simulator can read" (issue #41).
+//! So a unit is one of two kinds: fixed time, counted in milliseconds, or
+//! calendar months — a year is twelve — whose length in days depends on
+//! which months they are. This module says which kind and how many; it does
+//! not decide what a month is. The simulator keeps the two apart, and
+//! `inspect_sim::calendar` says how they meet (issue #41).
 //!
 //! The table was written twice, once for a config default and once for a
 //! literal in a rule, and the two had drifted: the second de-pluralised `ms`
@@ -27,19 +27,16 @@ pub fn millis(unit: &str) -> Option<i64> {
     }
 }
 
-/// Whether `unit` is a calendar unit: a duration with no fixed length.
+/// Calendar months in one `unit`, singular or plural: a month is one and a
+/// year twelve. How many days either is depends on which, and is not decided
+/// here: see `inspect_sim::calendar`.
 #[must_use]
-pub fn is_calendar(unit: &str) -> bool {
-    matches!(singular(unit), "month" | "year")
-}
-
-/// Whether `written` — `13.months`, `1_000.years` — is a whole number of a
-/// calendar unit.
-#[must_use]
-pub fn is_calendar_duration(written: &str) -> bool {
-    written.trim().split_once('.').is_some_and(|(amount, unit)| {
-        amount.replace('_', "").parse::<i64>().is_ok() && is_calendar(unit)
-    })
+pub fn months(unit: &str) -> Option<i64> {
+    match singular(unit) {
+        "month" => Some(1),
+        "year" => Some(12),
+        _ => None,
+    }
 }
 
 /// One `s` off, not every trailing `s`: `ms` is a unit in its own right, and
@@ -72,21 +69,12 @@ mod tests {
     }
 
     #[test]
-    fn a_calendar_unit_has_no_length_but_is_recognised() {
-        for unit in ["month", "months", "year", "years"] {
+    fn a_calendar_unit_is_months_and_has_no_fixed_length() {
+        for (unit, count) in [("month", 1), ("months", 1), ("year", 12), ("years", 12)] {
             assert_eq!(millis(unit), None, "{unit}");
-            assert!(is_calendar(unit), "{unit}");
+            assert_eq!(months(unit), Some(count), "{unit}");
         }
-        assert!(!is_calendar("days"));
-        assert!(!is_calendar("fortnights"));
-    }
-
-    #[test]
-    fn a_calendar_duration_is_a_whole_number_of_one() {
-        assert!(is_calendar_duration("13.months"));
-        assert!(is_calendar_duration(" 1_000.years "));
-        assert!(!is_calendar_duration("396.days"));
-        assert!(!is_calendar_duration("months"));
-        assert!(!is_calendar_duration("x.months"));
+        assert_eq!(months("days"), None);
+        assert_eq!(months("fortnights"), None);
     }
 }

@@ -35,7 +35,7 @@ use crate::{
     apply::Against,
     apply::Effect,
     binding, creation, due,
-    eval::{Env, Told, Unresolved, eval, remember},
+    eval::{Assumption, Env, Notes, Told, Unresolved, eval, remember},
     gone::{self, Removed},
     per_member,
     siblings::Written,
@@ -59,6 +59,10 @@ pub struct ClauseVerdict {
     /// and is never among the rule's `unresolved`, because nothing about it
     /// was undecided.
     pub unresolved: Vec<Unresolved>,
+    /// What its answer relied on, when a convention decided it: see
+    /// [`Assumption`]. Never a reason the clause is undecided.
+    #[serde(default)]
+    pub assumed: Vec<Assumption>,
 }
 
 /// An invariant, checked against the world a step produced.
@@ -74,6 +78,9 @@ pub struct InvariantVerdict {
     /// got here", which a reader needs and the truth value alone cannot give.
     pub already_broken: bool,
     pub unresolved: Vec<Unresolved>,
+    /// What its answer relied on, when a convention decided it.
+    #[serde(default)]
+    pub assumed: Vec<Assumption>,
 }
 
 /// How a rule responded to the trigger.
@@ -109,6 +116,10 @@ pub struct RuleOutcome {
     /// What counts is listed on `Applied::unapplied`.
     #[serde(default)]
     pub unapplied: Vec<Unresolved>,
+    /// Everything its `let`s, `when`, `requires` and `ensures` relied on a
+    /// convention for, each once: its clauses' and the rest.
+    #[serde(default)]
+    pub assumed: Vec<Assumption>,
 }
 
 /// A state-condition rule that holds now, or a rule reacting to something the
@@ -141,6 +152,10 @@ pub struct Enabled {
     /// read — so anything that goes on to ask *why* asks only those, rather
     /// than every instance the condition already said no about.
     pub unsettled_over: Vec<Value>,
+    /// What deciding its condition relied on a convention for, over every
+    /// instance it was read about.
+    #[serde(default)]
+    pub assumed: Vec<Assumption>,
 }
 
 /// Everything one step produced.
@@ -315,11 +330,12 @@ fn run_rule(
     // the precondition that reads it says which sub-expression could not be
     // settled — better than "nothing is bound to `existing`", which points at
     // the `let` rather than at what defeated it.
+    let notes = Notes::default();
     let mut told = Told::new();
     for (name, value) in &ast.lets {
         let evaluated = {
             let scope = rule_scope(
-                Env::new(world, module, source).quoting(sources),
+                Env::new(world, module, source).quoting(sources).noting(&notes),
                 program,
                 &declared,
                 (&bindings, &told),
@@ -329,6 +345,8 @@ fn run_rule(
         remember(&mut told, name, &evaluated.value, evaluated.unresolved);
         bindings.insert(name.clone(), evaluated.value);
     }
+    // What the `let`s relied on is the rule's, not any one clause's.
+    let mut assumed = notes.take();
 
     // A state event is about one instance, whatever each rule calls it.
     // `HoldIsGranted` says `hold` and `HoldIsAnnounced` says `news`, and the
@@ -359,6 +377,7 @@ fn run_rule(
             text: when_text.clone(),
             truth: Truth::Unknown,
             unresolved: gaps,
+            assumed: Vec::new(),
         });
     }
 
@@ -382,7 +401,12 @@ fn run_rule(
             source,
         );
         unresolved.extend(why.clone());
-        requires.push(ClauseVerdict { text: when_text.clone(), truth, unresolved: why });
+        requires.push(ClauseVerdict {
+            text: when_text.clone(),
+            truth,
+            unresolved: why,
+            assumed: Vec::new(),
+        });
     }
 
     // A state rule's own condition, first, as a precondition. Nobody names a
@@ -402,11 +426,14 @@ fn run_rule(
             |before, id| {
                 let scope = Env::new(before, module, source)
                     .deriving(program.derivations())
-                    .quoting(sources);
+                    .quoting(sources)
+                    .noting(&notes);
                 due::trigger(condition, &about(scope, &detail.trigger, binding, id))
             },
         ) {
-            return gone::outcome((id, name, module), requires, unresolved, gone);
+            let mut outcome = gone::outcome((id, name, module), requires, unresolved, gone);
+            outcome.assumed = merged(assumed, notes.take());
+            return outcome;
         }
         let evaluated = match bindings.get(binding) {
             Some(Value::Ref(id)) => due::trigger(
@@ -414,7 +441,8 @@ fn run_rule(
                 &about(
                     Env::new(world, module, source)
                         .deriving(program.derivations())
-                        .quoting(sources),
+                        .quoting(sources)
+                        .noting(&notes),
                     &detail.trigger,
                     binding,
                     id,
@@ -434,10 +462,13 @@ fn run_rule(
             },
         };
         unresolved.extend(evaluated.unresolved.clone());
+        let said = notes.take();
+        assumed = merged(assumed, said.clone());
         requires.push(ClauseVerdict {
             text: when_text.clone(),
             truth: evaluated.truth(),
             unresolved: evaluated.unresolved,
+            assumed: said,
         });
     }
 
@@ -448,7 +479,7 @@ fn run_rule(
     let mut top_level = detail.clauses_of("requires");
     let scope = || {
         rule_scope(
-            Env::new(world, module, source).quoting(sources),
+            Env::new(world, module, source).quoting(sources).noting(&notes),
             program,
             &declared,
             (&bindings, &told),
@@ -473,7 +504,9 @@ fn run_rule(
         let truth = evaluated.truth();
         let mut said = evaluated.unresolved;
         said.splice(0..0, refused_by);
-        requires.push(ClauseVerdict { text, truth, unresolved: said });
+        let relied = notes.take();
+        assumed = merged(assumed, relied.clone());
+        requires.push(ClauseVerdict { text, truth, unresolved: said, assumed: relied });
     }
 
     let verdict = Truth::all(requires.iter().map(|clause| clause.truth));
@@ -492,7 +525,7 @@ fn run_rule(
             (Against { spec, module, source, sources, derived: program.derivations() }, name),
             (world, next),
             (bindings, told),
-            &ast.ensures,
+            (&ast.ensures, &notes),
         )
     } else {
         crate::Applied::default()
@@ -509,7 +542,18 @@ fn run_rule(
         effects,
         unresolved,
         unapplied,
+        assumed: merged(assumed, notes.take()),
     }
+}
+
+/// `more` after `assumed`, each assumption once.
+pub(crate) fn merged(mut assumed: Vec<Assumption>, more: Vec<Assumption>) -> Vec<Assumption> {
+    for assumption in more {
+        if !assumed.contains(&assumption) {
+            assumed.push(assumption);
+        }
+    }
+    assumed
 }
 
 /// Check every invariant the spec states a condition for.
@@ -533,6 +577,7 @@ fn check_invariants(
                 truth: evaluated.truth(),
                 already_broken: false,
                 unresolved: evaluated.unresolved,
+                assumed: scope.notes().take(),
             })
         })
         .collect()
