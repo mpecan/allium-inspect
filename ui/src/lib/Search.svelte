@@ -340,11 +340,14 @@
     margin: var(--gap-1) 0 0;
   }
 
+  /* Dim rather than faint, here and on `.site`: at this size faint ink is
+   * under 3:1 on the raised ground in the dark theme, and these say why a
+   * result is listed at all. */
   .in-text {
     margin: var(--gap-2) 0 0;
     font-size: var(--t-micro);
     font-weight: normal;
-    color: var(--ink-faint);
+    color: var(--ink-dim);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
@@ -358,7 +361,7 @@
     overflow-wrap: anywhere;
   }
   .excerpt .site {
-    color: var(--ink-faint);
+    font-style: italic;
   }
   .excerpt mark {
     background: none;
