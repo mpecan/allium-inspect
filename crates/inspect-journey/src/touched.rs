@@ -5,10 +5,15 @@
 //! A sentence can be read; it cannot be drawn. Kept as ids, a step becomes a
 //! route through the spec graph the browser already draws.
 //!
-//! Only ids the graph has are kept. A trigger nobody declares (an act at a
-//! name the spec does not have is refused before it runs), or a state rule's
-//! "trigger", which is its entity, has no box to point at, and an id the canvas
-//! cannot find would be a step pointing at nothing.
+//! Only ids the graph has are kept: an id the canvas cannot find would be a
+//! step pointing at nothing.
+//!
+//! What is kept agrees with what the step *says*, which is not the same as
+//! everything the engine was asked. An act the walk tries and then puts back
+//! (a surface that does not face the actor) fired nothing and made nothing,
+//! whatever the trial ran; a state rule that was not due when the clock moved
+//! was not refused, only not due; and a rule the walk reports undecided is
+//! named undecided even where it was decided on a copy of the world.
 
 use inspect_model::{NodeId, NodeKind, SpecGraph};
 use inspect_sim::{Disposition, Effect, Event, StepOutcome};
@@ -24,6 +29,8 @@ pub enum Touched {
     SetOff,
     /// A rule that ran.
     Fired,
+    /// A rule that ran, and part of what it ensures could not be applied.
+    FiredInPart,
     /// A rule the spec would not run: a precondition was false.
     Refused,
     /// A rule this simulator could not decide about.
@@ -45,7 +52,18 @@ pub struct Touch {
 
 /// Add what one turn of the engine touched to `into`, in the order it was
 /// touched, each construct once per way.
-pub(crate) fn record(into: &mut Vec<Touch>, spec: &SpecGraph, event: &Event, turn: &StepOutcome) {
+///
+/// `due` is the rules a settling round fired this event for. The event wakes
+/// every state rule on its entity, and one whose `when` is false comes back
+/// refused; it was not due, and saying the spec refused it would be a claim
+/// the walk never makes. With `due`, only those rules, or one that fired, are
+/// kept.
+pub(crate) fn record(
+    into: &mut Vec<Touch>,
+    spec: &SpecGraph,
+    (event, due): (&Event, Option<&[String]>),
+    turn: &StepOutcome,
+) {
     let modules = std::iter::once(event.module.as_str())
         .chain(turn.rules.iter().map(|rule| rule.module.as_str()));
     let trigger = modules
@@ -55,7 +73,12 @@ pub(crate) fn record(into: &mut Vec<Touch>, spec: &SpecGraph, event: &Event, tur
         add(into, id.as_str(), Touched::SetOff);
     }
     for rule in &turn.rules {
+        let fired = rule.disposition == Disposition::Fired;
+        if !fired && due.is_some_and(|due| !due.contains(&rule.rule)) {
+            continue;
+        }
         let how = match rule.disposition {
+            Disposition::Fired if crate::outcome::unapplied(rule).is_some() => Touched::FiredInPart,
             Disposition::Fired => Touched::Fired,
             Disposition::Refused => Touched::Refused,
             Disposition::Undecided => Touched::Undecided,
@@ -98,8 +121,34 @@ fn made(spec: &SpecGraph, module: &str, entity: &str) -> Option<NodeId> {
     )
 }
 
+/// Name `node` as touched `how`, if the graph has it: a rule the walk decided
+/// about on a copy of the world, which no turn of its own recorded.
+pub(crate) fn note(into: &mut Vec<Touch>, spec: &SpecGraph, node: &str, how: Touched) {
+    if spec.nodes.iter().any(|it| it.id.as_str() == node) {
+        add(into, node, how);
+    }
+}
+
+/// An act tried and put back: what it set off stays, every rule it woke is
+/// `how` instead of what the trial made of it, and nothing it made was made.
+pub(crate) fn undo(into: &mut Vec<Touch>, from: usize, how: Touched) {
+    let tried = into.split_off(from.min(into.len()));
+    for touch in tried {
+        match touch.how {
+            Touched::SetOff => add(into, &touch.node, Touched::SetOff),
+            Touched::Created => {}
+            _ => add(into, &touch.node, how),
+        }
+    }
+}
+
 fn has(spec: &SpecGraph, id: &NodeId) -> bool {
     spec.nodes.iter().any(|node| &node.id == id)
+}
+
+/// Name `node`, already known to be one of the graph's ids, as touched `how`.
+pub(crate) fn add_id(into: &mut Vec<Touch>, node: &str, how: Touched) {
+    add(into, node, how);
 }
 
 fn add(into: &mut Vec<Touch>, node: &str, how: Touched) {
@@ -159,7 +208,7 @@ mod tests {
         // never touched.
         let (spec, event, turn) = made_in_catalogue();
         let mut touched = Vec::new();
-        record(&mut touched, &spec, &event, &turn);
+        record(&mut touched, &spec, (&event, None), &turn);
         assert_eq!(
             touched,
             [
@@ -177,7 +226,7 @@ mod tests {
         spec.nodes.push(Node::new("lending", NodeKind::Entity, "Copy"));
         turn.world = World::new();
         let mut touched = Vec::new();
-        record(&mut touched, &spec, &event, &turn);
+        record(&mut touched, &spec, (&event, None), &turn);
         assert_eq!(touched.last().map(|t| t.node.as_str()), Some("lending::entity::Copy"));
     }
 }

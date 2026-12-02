@@ -3,4 +3,4 @@
 /**
  * How a step touched a construct.
  */
-export type Touched = "set_off" | "fired" | "refused" | "undecided" | "not_simulated" | "created";
+export type Touched = "set_off" | "fired" | "fired_in_part" | "refused" | "undecided" | "not_simulated" | "created";

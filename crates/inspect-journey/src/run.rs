@@ -76,6 +76,7 @@ pub fn walk(
         cast: Vec::new(),
         fired: Vec::new(),
         touched: Vec::new(),
+        due: None,
         undecided: Vec::new(),
         unapplied: Vec::new(),
         refused: Vec::new(),
@@ -175,6 +176,9 @@ pub(crate) struct Walker<'a> {
     /// What this step has touched in the spec so far (see `touched`). Not
     /// cleared by `forget`: an act undone still woke what it woke.
     pub(crate) touched: Vec<crate::touched::Touch>,
+    /// The rules a settling round is about to fire an event for, taken by the
+    /// next turn: see `touched::record`.
+    pub(crate) due: Option<Vec<String>>,
     /// Rules that could not be decided since it, for the same, and why.
     pub(crate) undecided: Vec<Undecided>,
     /// Rules that fired since it and left part of what they ensure unapplied,

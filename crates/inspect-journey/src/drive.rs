@@ -131,7 +131,10 @@ impl Walker<'_> {
         use inspect_sim::Disposition;
         self.firings += 1;
         let outcome = step(self.spec, self.program, self.sources, &self.world, event);
-        crate::touched::record(&mut self.touched, self.spec, event, &outcome);
+        // Taken, so only the turn a settling round fired is filtered, not the
+        // emissions it sets off after.
+        let due = self.due.take();
+        crate::touched::record(&mut self.touched, self.spec, (event, due.as_deref()), &outcome);
         let turn = self.firings;
         // Refused or fired, a rule decided by a convention says so on the step.
         self.assumed.extend(outcome.rules.iter().flat_map(|rule| rule.assumed.iter().cloned()));
@@ -308,6 +311,7 @@ impl Walker<'_> {
                         continue;
                     }
                 }
+                self.due = Some(woken.clone());
                 let outcome = self.fire(&event);
                 // What woke it, and whatever else the same firing ran: a rule
                 // that became true between the listing and the firing has run

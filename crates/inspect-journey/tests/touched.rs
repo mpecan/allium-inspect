@@ -9,12 +9,16 @@
 
 mod common;
 
-use common::LENDING;
+use common::{CLEANUP, FACING, LENDING, SIBLINGS};
 use inspect_journey::{Touch, Touched, Walk, parse, walk};
 
 fn walked(source: &str, at: usize) -> (Walk, inspect_model::SpecGraph) {
+    walked_in(LENDING, source, at)
+}
+
+fn walked_in(modules: &[&str], source: &str, at: usize) -> (Walk, inspect_model::SpecGraph) {
     let journeys = parse(source).expect("the journey parses");
-    let (graph, program, sources) = common::library(LENDING);
+    let (graph, program, sources) = common::library(modules);
     let walked = walk(&journeys[at], &journeys, &graph, &program, &sources);
     (walked, graph)
 }
@@ -51,17 +55,105 @@ fn a_step_names_the_trigger_it_set_off_the_rule_that_fired_and_what_it_made() {
 }
 
 #[test]
-fn a_step_that_only_lets_time_pass_touches_only_what_the_clock_woke() {
-    // A fortnight with nothing falling due: no act, so no trigger set off,
-    // and nothing may be listed as fired that did not fire.
+fn a_rule_the_clock_left_undecided_is_named_undecided() {
+    // A fortnight on, `LoanFallsOverdue` could not be decided — the step says
+    // so — and the route must name it, not come back empty.
     let (walk, _) = walked(BORROWING, 0);
     let waiting = &walk.steps[1];
     assert!(
-        waiting.touched.iter().all(|touch| touch.how != Touched::Fired),
+        waiting.touched.contains(&touch("lending::rule::LoanFallsOverdue", Touched::Undecided)),
         "{:?}",
         waiting.touched
     );
-    assert!(!waiting.touched.iter().any(|touch| touch.how == Touched::SetOff));
+    assert!(waiting.touched.iter().all(|touch| touch.how != Touched::Fired));
+}
+
+const CLEANUP_JOURNEYS: &str = include_str!("fixtures/cleanup.journey");
+
+fn named(source: &str, name: &str) -> usize {
+    parse(source)
+        .expect("parses")
+        .iter()
+        .position(|journey| journey.name == name)
+        .expect("the fixture has the journey")
+}
+
+#[test]
+fn rules_that_were_not_due_when_the_clock_moved_are_not_called_refused() {
+    // Moving the clock wakes every state rule on an entity, and each whose
+    // `when` is false comes back refused. None of them was due; listing them
+    // under "refused by the spec" sends a reader to fix rules that are fine.
+    let at = named(CLEANUP_JOURNEYS, "ADeliveryCleanedUpHasNoTimeoutToCheck");
+    let (walk, _) = walked_in(CLEANUP, CLEANUP_JOURNEYS, at);
+    let step = &walk.steps[0];
+    assert!(step.touched.contains(&touch("cleanup::rule::Cleanup", Touched::Fired)));
+    assert!(step.touched.iter().all(|touch| touch.how != Touched::Refused), "{:?}", step.touched);
+}
+
+#[test]
+fn a_rule_left_undecided_by_a_race_is_named_undecided() {
+    let at = named(CLEANUP_JOURNEYS, "AParcelOnAClosedRouteRacesGivingUp");
+    let (walk, _) = walked_in(CLEANUP, CLEANUP_JOURNEYS, at);
+    let all: Vec<&Touch> = walk.steps.iter().flat_map(|step| &step.touched).collect();
+    assert!(all.contains(&&touch("cleanup::rule::GiveUp", Touched::Undecided)), "{all:?}");
+}
+
+#[test]
+fn a_rule_that_fired_with_part_of_it_unapplied_says_so() {
+    let source = include_str!("fixtures/siblings.journey");
+    let at = named(source, "TwoPaintersOneLamp");
+    let (walk, _) = walked_in(SIBLINGS, source, at);
+    let all: Vec<&Touch> = walk.steps.iter().flat_map(|step| &step.touched).collect();
+    assert!(all.iter().any(|touch| touch.how == Touched::FiredInPart), "{all:?}");
+}
+
+const AT_A_SURFACE: &str = "\
+journey Closed {
+    cast:
+        bob: User
+    given:
+        bob.is_admin = false
+        bob.flag = false
+    1. he tries a surface that does not face him
+        bob does Flip(bob) on AdminPanel
+        then Flip does not fire
+}
+
+journey Unsettled {
+    cast:
+        bob: User
+    given:
+        bob.flag = false
+    1. he tries one nobody can say faces him
+        bob cannot do Lock(bob) on AdminPanel
+        then Lock does not fire
+}
+";
+
+#[test]
+fn an_act_a_closed_surface_undid_fired_nothing_and_made_nothing() {
+    // The act is tried to learn what it would wake, and put back. What it woke
+    // did not fire — the step says `Flip` does not — so the route must not.
+    let (walk, _) = walked_in(FACING, AT_A_SURFACE, 0);
+    assert_eq!(
+        walk.steps[0].touched,
+        [
+            touch("admins::trigger::Flip", Touched::SetOff),
+            touch("admins::rule::Flip", Touched::Refused),
+        ]
+    );
+}
+
+#[test]
+fn an_act_an_unsettled_surface_undid_is_undecided_not_fired() {
+    let (walk, _) = walked_in(FACING, AT_A_SURFACE, 1);
+    assert_eq!(
+        walk.steps[0].touched,
+        [
+            touch("admins::trigger::Lock", Touched::SetOff),
+            touch("admins::rule::Lock", Touched::Undecided),
+        ]
+    );
 }
 
 #[test]
