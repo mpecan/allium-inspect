@@ -801,3 +801,105 @@ journey Both {
     let over: Vec<_> = walk.stipulated.iter().map(|told| told.over.as_deref()).collect();
     assert_eq!(over, [None, Some("TightLimit")]);
 }
+
+/// The hint is for names a use kept. A name it handed over, read under its old
+/// name, is nobody here, and saying it was kept would send the reader to hand
+/// over what already was.
+#[test]
+fn a_name_handed_over_under_another_is_not_called_kept() {
+    let walk = walked(
+        "\
+journey OldName {
+    uses: SheJoins with user as ines
+    1. under the old name
+        then user.open_loan_count = 0
+}",
+        "OldName",
+    );
+    let line = &walk.steps[0].outcomes[0];
+    let why = line.detail.clone().unwrap_or_default();
+    assert!(!why.contains("keeps to itself"), "{why}");
+    assert!(why.contains("names nothing this journey has bound"), "{why}");
+}
+
+/// A `given` instance of the same name as one a use handed over is two
+/// people under one name, as a cast member would be.
+#[test]
+fn a_name_a_use_hands_over_cannot_be_given_again() {
+    let walk = walked(
+        "\
+journey GivenAgain {
+    uses: SheJoins with user as ada
+    given:
+        ada: Member { name: \"other\" }
+}",
+        "GivenAgain",
+    );
+    let note = walk.notes.iter().find(|note| note.line == at(4)).expect("the given line");
+    let used = format!("used on line {}", at(2));
+    assert!(note.detail.as_deref().is_some_and(|why| why.contains(&used)), "{note:#?}");
+}
+
+/// The JSON carries each `uses:` line with what it handed over, and says
+/// nothing of uses for a journey that has only `after:`.
+#[test]
+fn the_json_report_lists_uses_only_where_there_are_some() {
+    let lends = walked(
+        "\
+journey Lends {
+    after: SheJoins
+    uses: SheJoins with user as bea
+}",
+        "Lends",
+    );
+    let only_after = walked("journey OnlyAfter {\n    after: SheJoins\n}", "OnlyAfter");
+    let json = inspect_journey::as_json(&[lends, only_after]);
+    assert_eq!(json[0]["uses"].as_array().map(Vec::len), Some(1), "{json:#}");
+    assert_eq!(json[0]["uses"][0]["handed"][0]["to"], "bea");
+    assert_eq!(json[0]["after"]["journey"], "SheJoins");
+    assert!(json[1].get("uses").is_none(), "{json:#}");
+}
+
+/// A call answered by one use and answered again by a later one: the later
+/// answer is the one asked, and the ledger says whom it overrode.
+#[test]
+fn a_call_answered_again_by_a_later_use_is_listed_over_the_first() {
+    let source = "\
+journey Allows {
+    cast:
+        repo: Repo
+    given:
+        can(repo, code) = true
+}
+
+journey Forbids {
+    cast:
+        repo: Repo
+    given:
+        can(repo, code) = false
+}
+
+journey Both {
+    uses: Allows with repo as r
+    uses: Forbids with repo as r
+    1. the later answer is the one asked
+        r cannot do Grant(r) on Settings
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(common::GRANTS);
+    let walk = walk(&journeys[2], &journeys, &graph, &program, &sources);
+    held(&walk);
+    let told: Vec<_> = walk
+        .stipulated
+        .iter()
+        .map(|told| (told.said.as_str(), told.through.as_deref(), told.over.as_deref()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("can(repo, code) = true", Some("Allows (as r)"), None),
+            ("can(repo, code) = false", Some("Forbids (as r)"), Some("Allows (as r)")),
+        ]
+    );
+}
