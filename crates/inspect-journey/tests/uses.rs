@@ -566,3 +566,32 @@ journey OnlyMine {
     assert_eq!(walk.steps[0].title, "mine");
     assert_eq!((walk.ground[0].held, walk.ground[0].of), (1, 1));
 }
+
+// --- the fixture ----------------------------------------------------------
+
+/// The fixture the documentation describes: every journey in it holds, two
+/// joined people are two members, and a person handed in twice is one.
+#[test]
+fn the_fixture_walks_as_the_reference_says() {
+    let journeys = parse(include_str!("fixtures/uses.journey")).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let walks: Vec<Walk> = journeys
+        .iter()
+        .map(|journey| walk(journey, &journeys, &graph, &program, &sources))
+        .collect();
+    for walk in &walks {
+        held(walk);
+    }
+    let lends = walks.iter().find(|walk| walk.name == "InesLendsOmarABook").expect("there");
+    assert_eq!(instances(lends, "Member"), 2);
+    let twice = walks.iter().find(|walk| walk.name == "InesBorrowsTwice").expect("there");
+    assert_eq!((instances(twice, "Member"), instances(twice, "Loan")), (1, 2));
+    let report = render(&walks);
+    assert!(
+        report.contains(
+            "Ines Lends Omar A Book  —  1 of 1 steps hold\n    uses   SheJoins with user as ines  \
+             —  1 of 1 steps held\n"
+        ),
+        "{report}"
+    );
+}

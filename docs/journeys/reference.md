@@ -533,6 +533,95 @@ A chain also carries its **stipulations** forward, each marked with whose it
 was. An agent that could make this journey pass by stipulating in the one before
 it would have found the loophole that rule exists to close.
 
+## `uses` — another journey, as setup
+
+`after:` makes setup a prefix: it runs once, and its people keep the names it
+gave them. A journey about Ines lending Omar a book needs two people who each
+joined, and `after:` can say one of them. `uses:` can be written as often as it
+is needed, and each line says which of the used journey's names this one takes
+over, and as what:
+
+```
+journey SheJoins {
+    cast:
+        user: Member
+    given:
+        user.name = "someone"
+
+    1. she is on the books with nothing out
+        then user.open_loan_count = 0
+}
+
+journey ACopyIsShelved {
+    cast:
+        copy: catalogue/Copy
+    given:
+        copy.status = available
+
+    1. it is on the shelf
+        then copy.status = available
+}
+
+journey InesLendsOmarABook {
+    uses: SheJoins with user as ines
+    uses: SheJoins with user as omar
+    uses: ACopyIsShelved with copy as book
+
+    1. ines borrows the book
+        ines does MemberBorrows(ines, book) on MemberShelf creating loan: Loan
+        then loan.member = ines
+}
+```
+
+Each line walks the named journey to its end, in the world the line before it
+left, in the order they are written — then this journey's own `cast` and
+`given`, then its steps. `with a as b` gives the used journey's `a` to this one
+as `b`; several are separated by commas. A use with no `with` adds what it did to
+the world and lends this journey no names.
+
+The rules, each chosen so that nothing a use does is invisible:
+
+- **Names are private unless taken.** Whatever a use binds and does not hand
+  over still exists in the world, and no line here can name it — so a second use
+  of the same journey makes its own `user`, and the two cannot collide. A line
+  that reads one is told which use kept it, and how to hand it over.
+- **A name taken twice is refused.** A use handing over a name this journey also
+  casts, or one another use already made, would leave the name meaning whichever
+  ran last.
+- **Handing in somebody who already exists.** `uses: SheBorrowsACopy with user
+  as ines`, after Ines joined, means its `user` *is* Ines: she is not made again.
+  Only a name in the used journey's own `cast` can be handed in; a name it makes
+  in a step, or gets from its own ground, is refused, and the check says why.
+- **The file's world is laid out once**, as with `after:`, and its names are
+  this journey's whichever use laid it out.
+- **The clock adds up.** A use that waits a fortnight moves the clock for
+  everything after it; moving a line moves time.
+- **An override is said.** A use setting a parameter or an answer another use
+  already set is listed `over` that one: the later is what holds.
+- **Every use is ground.** It is reported as `after:` is, with what it handed
+  over, and a use that did not hold caps this journey's verdict. So does a use
+  two levels down.
+- **Stipulations travel with their source**, marked `through SheJoins (as
+  ines)`.
+- **Circles are refused across both keys**, and the journeys in one are still
+  walked.
+
+`after: X` is the use that keeps every name: `uses: X` with each name handed
+over as itself, walked first wherever it is written. The two are one mechanism,
+so they cannot drift apart. A use's steps are run and not reported, as
+`after:`'s are.
+
+```text
+Ines Lends Omar A Book  —  1 of 1 steps hold
+    uses   SheJoins with user as ines  —  1 of 1 steps held
+    uses   SheJoins with user as omar  —  1 of 1 steps held
+    uses   ACopyIsShelved with copy as book  —  1 of 1 steps held
+   1. ines borrows the book                            holds
+```
+
+Not yet: values passed into a use (`with email = "x"`) — this journey's own
+`given` overrides instead — and uses across spec sets.
+
 ## Steps
 
 A step is a line beginning `<number>.` followed by a sentence:
