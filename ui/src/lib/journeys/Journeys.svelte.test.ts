@@ -316,6 +316,9 @@ describe("Journeys", () => {
     });
     expect(screen.getByRole("heading", { name: "Stands on" })).toBeTruthy();
     expect(screen.getByText("SheBorrowsACopy")).toBeTruthy();
+    // Named in the sentence, not only in the list: "the world this journey
+    // left" read as this one.
+    expect(screen.getByText("She Borrows A Copy")).toBeTruthy();
     expect(screen.getByText(/3 of 3 steps held/)).toBeTruthy();
   });
 
@@ -346,6 +349,9 @@ describe("Journeys", () => {
     ]);
     // Any one of them not holding is the journey not holding.
     expect(container.querySelector(".ground.unsound")).toBeTruthy();
+    const prose = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ");
+    expect(prose).toContain("Not all of them hold,");
+    expect(prose).not.toContain("do not hold");
   });
 
   // The one thing here a reader must not skim past.

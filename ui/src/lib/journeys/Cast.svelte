@@ -62,7 +62,7 @@
     <p class="prose empty">This journey names nobody.</p>
   {:else}
     <ul class="members">
-      {#each walk.cast as member (member.name)}
+      {#each walk.cast as member, at (`${at}:${member.name}`)}
         {@const instance = instanceOf(world, member)}
         {@const isOpen = opened.includes(member.name)}
         <li>

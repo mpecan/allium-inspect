@@ -370,17 +370,28 @@
         <div class="stipulated ground" class:unsound>
           <h3>Stands on</h3>
           <p class="prose">
-            This journey starts in the world
-            {walk.ground.length === 1 ? "this journey" : "these journeys, walked in order,"}
-            left, and never says again what {walk.ground.length === 1 ? "it" : "they"}
-            established.
-            {#if !unsound}
-              {walk.ground.length === 1 ? "It holds" : "Each holds"} end to end, so this
-              one begins somewhere the specification supports.
+            {#if walk.ground.length === 1}
+              This journey starts in the world <strong>{walk.ground[0]?.title}</strong>
+              left, and never says again what it established.
+              {#if !unsound}
+                That one holds end to end, so this one begins somewhere the
+                specification supports.
+              {:else}
+                <strong>That one does not hold</strong>, so this one begins
+                somewhere the specification does not fully support — and cannot
+                come out better than it.
+              {/if}
             {:else}
-              <strong>{walk.ground.length === 1 ? "That one does" : "Not all of them do"} not hold</strong>,
-              so this one begins somewhere the specification does not fully support —
-              and cannot come out better than the worst of {walk.ground.length === 1 ? "it" : "them"}.
+              This journey starts in the world these journeys left, walked in
+              order, and never says again what they established.
+              {#if !unsound}
+                Each holds end to end, so this one begins somewhere the
+                specification supports.
+              {:else}
+                <strong>Not all of them hold</strong>, so this one begins
+                somewhere the specification does not fully support — and cannot
+                come out better than the worst of them.
+              {/if}
             {/if}
           </p>
           <ul>
@@ -469,7 +480,7 @@
             act. Everything below stands on them.
           </p>
           <ul>
-            {#each walk.stipulated as fact (fact.said + (fact.through ?? ""))}
+            {#each walk.stipulated as fact, at (`${at}:${fact.said}`)}
               <li>
                 {#if fact.through}<span class="whereabouts">through {fact.through}</span>{/if}
                 <code>{fact.said}</code>
@@ -486,7 +497,7 @@
              because they make every step below them meaningless, and a reader
              who stops at the first thing they see has still been told. -->
         <ul class="notes">
-          {#each walk.notes as note (note.line + note.about)}
+          {#each walk.notes as note, at (`${at}:${note.line}:${note.about}`)}
             <li>
               <Verdict kind={MARK[note.verdict]} label={MEANING[note.verdict]} />
               <div class="line-body">
