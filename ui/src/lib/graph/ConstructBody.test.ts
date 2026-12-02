@@ -30,6 +30,16 @@ describe("ConstructBody", () => {
     expect(screen.getByText("entity")).toBeTruthy();
   });
 
+  it("calls a file's box a module and a journey's box a journey, not the shape they borrow", () => {
+    // Both are drawn as `config` boxes for the census rows; saying "config"
+    // over a journey would name a kind of construct it is not.
+    draw({ ...node("config", "lending", { type: "none" }), id: "lending::module" });
+    expect(screen.getByText("module")).toBeTruthy();
+    draw({ ...node("config", "Signs Up", { type: "none" }), id: "SignsUp::journey" });
+    expect(screen.getByText("journey")).toBeTruthy();
+    expect(screen.queryByText("config")).toBeNull();
+  });
+
   it("renders a rule that creates two entities", () => {
     // The shape that took the whole canvas down. `summaryRows` emits one row
     // per created entity, both labelled `creates`, and keying the list by label

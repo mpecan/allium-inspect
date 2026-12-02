@@ -189,6 +189,7 @@ mod tests {
                 number: 1,
                 title: "she does it".to_owned(),
                 line: 8,
+                touched: Vec::new(),
                 world: inspect_sim::World::new(),
                 outcomes: outcomes
                     .into_iter()

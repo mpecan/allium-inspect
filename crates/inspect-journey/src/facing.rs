@@ -332,8 +332,10 @@ impl Walker<'_> {
         match self.faces(act.surface, act.actor, &At::Acting(&placed)) {
             Facing::Faced => self.fire_act(act, line, about),
             Facing::Closed(why) => {
+                let mark = self.touched.len();
                 let (_, woken, before) = self.trial(act, line, &about);
                 self.put_back(before);
+                crate::touched::undo(&mut self.touched, mark, crate::touched::Touched::Refused);
                 self.refused.extend(woken.into_iter().map(|rule| Undecided {
                     rule,
                     why: why.clone(),
@@ -344,6 +346,7 @@ impl Walker<'_> {
                 Outcome { line, verdict, about, detail: Some(why) }
             }
             Facing::Undecided(why) => {
+                let mark = self.touched.len();
                 let (mut outcome, woken, before) = self.trial(act, line, &about);
                 let settled = if act.negated {
                     outcome.verdict == Verdict::Specified
@@ -363,6 +366,7 @@ impl Walker<'_> {
                     return outcome;
                 }
                 self.put_back(before);
+                crate::touched::undo(&mut self.touched, mark, crate::touched::Touched::Undecided);
                 self.undecided.extend(woken.into_iter().map(|rule| Undecided {
                     rule,
                     why: why.clone(),

@@ -166,6 +166,7 @@ fn statically(
                 number: step.number,
                 title: step.title.clone(),
                 line: step.line,
+                touched: Vec::new(),
                 world: inspect_sim::World::new(),
                 outcomes: outcomes.into_iter().map(as_outcome).collect(),
                 asides: asides.into_iter().map(as_outcome).collect(),

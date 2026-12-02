@@ -652,7 +652,18 @@
 
   {#if mode === "journeys"}
     <div class="stage">
-      <Journeys {report} failure={reportFailure} />
+      <Journeys
+        {report}
+        failure={reportFailure}
+        {nodes}
+        {edges}
+        {severities}
+        onshow={(id) => {
+          // Back to the graph view last read, then wherever the construct is.
+          choose(view);
+          find(id);
+        }}
+      />
     </div>
   {:else if mode === "simulate"}
     <div class="stage">

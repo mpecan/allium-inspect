@@ -18,6 +18,19 @@ export const MARK = {
 } as const satisfies Record<Verdict, string>;
 
 /**
+ * A verdict in a word or two, for a box on the journeys map whose rows are too
+ * narrow for a sentence. Kept beside `MEANING` so the two cannot drift apart.
+ */
+export const BRIEF = {
+  specified: "holds",
+  undecided: "undecided",
+  refused: "spec differs",
+  unspecified: "not in spec",
+  unexposed: "not shown",
+  remark: "remark",
+} as const satisfies Record<Verdict, string>;
+
+/**
  * What each verdict means, in the reader's terms rather than the tool's.
  *
  * The wording matters more here than anywhere else in the interface. Three of

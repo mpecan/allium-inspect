@@ -75,6 +75,8 @@ pub fn walk(
         worlds: Vec::new(),
         cast: Vec::new(),
         fired: Vec::new(),
+        touched: Vec::new(),
+        due: None,
         undecided: Vec::new(),
         unapplied: Vec::new(),
         refused: Vec::new(),
@@ -171,6 +173,12 @@ pub(crate) struct Walker<'a> {
     pub(crate) cast: Vec<CastMember>,
     /// Rules that ran since the last clause, for `then … fires`.
     pub(crate) fired: Vec<String>,
+    /// What this step has touched in the spec so far (see `touched`). Not
+    /// cleared by `forget`: an act undone still woke what it woke.
+    pub(crate) touched: Vec<crate::touched::Touch>,
+    /// The rules a settling round is about to fire an event for, taken by the
+    /// next turn: see `touched::record`.
+    pub(crate) due: Option<Vec<String>>,
     /// Rules that could not be decided since it, for the same, and why.
     pub(crate) undecided: Vec<Undecided>,
     /// Rules that fired since it and left part of what they ensure unapplied,
@@ -244,6 +252,8 @@ impl Walker<'_> {
         self.moved = false;
         // What laying the world out assumed is no step's.
         let _ = self.assumed.take();
+        // Nor is what laying it out, or the step before, touched.
+        self.touched.clear();
         for clause in &step.clauses {
             // What `check` remarked on this line, shown beside the step and
             // never as its verdict (see `Walked::asides`).
@@ -352,6 +362,7 @@ impl Walker<'_> {
             outcomes,
             asides,
             assumed: self.assumed.take(),
+            touched: std::mem::take(&mut self.touched),
             world: self.world.clone(),
         }
     }

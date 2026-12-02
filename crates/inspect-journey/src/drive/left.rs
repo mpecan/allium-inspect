@@ -41,6 +41,12 @@ impl Walker<'_> {
                     .iter()
                     .find(|it| it.rule == rule.rule && it.disposition == Disposition::Undecided);
                 if let Some(woken) = woken {
+                    crate::touched::note(
+                        &mut self.touched,
+                        self.spec,
+                        &woken.rule,
+                        crate::touched::Touched::Undecided,
+                    );
                     let why = crate::outcome::undecided(woken, |note| self.said_of_the_cast(note));
                     self.undecided.push(crate::answers::noted(woken, why, self.firings));
                     break;
@@ -65,6 +71,7 @@ impl Walker<'_> {
             else {
                 continue;
             };
+            crate::touched::add_id(&mut self.touched, id, crate::touched::Touched::Undecided);
             let why = self.said_of_the_cast(&Unresolved {
                 reason: format!(
                     "`{}` was due on `{instance}` in the same round, and `{by}` removed it; the \
