@@ -586,27 +586,31 @@ The rules, each chosen so that nothing a use does is invisible:
   of the same journey makes its own `user`, and the two cannot collide. A line
   that reads one is told which use kept it, and how to hand it over.
 - **A name taken twice is refused.** A use handing over a name this journey also
-  casts, or one another use already made, would leave the name meaning whichever
-  ran last.
+  casts, or its file's world names, or one another use already made, would leave
+  the name meaning whichever ran last.
 - **Handing in somebody who already exists.** `uses: SheBorrowsACopy with user
   as ines`, after Ines joined, means its `user` *is* Ines: she is not made again.
-  Only a name in the used journey's own `cast` can be handed in; a name it makes
-  in a step, or gets from its own ground, is refused, and the check says why.
+  Only a name in the used journey's own `cast` can be handed in, and only
+  somebody of that member's type; a name it makes in a step, or gets from its
+  own ground, is refused, and the check says why.
 - **The file's world is laid out once**, as with `after:`, and its names are
   this journey's whichever use laid it out.
 - **The clock adds up.** A use that waits a fortnight moves the clock for
   everything after it; moving a line moves time.
-- **An override is said.** A use setting a parameter or an answer another use
-  already set is listed `over` that one: the later is what holds.
+- **An override is said.** A parameter set again — in a later use's `given` or
+  `stipulate`, or in this journey's own — is listed `over` the use that set it
+  first, and so is a call answered again in a `given`: the later is what holds.
 - **Every use is ground.** It is reported as `after:` is, with what it handed
   over, and a use that did not hold caps this journey's verdict. So does a use
   two levels down.
 - **Stipulations travel with their source**, marked `through SheJoins (as
-  ines)`.
+  ines)` — or `through Wrap → SheJoins (as ines)` when a use's journey used it.
+  A journey used twice tells the ledger the same thing once.
 - **Circles are refused across both keys**, and the journeys in one are still
   walked.
 
-`after: X` is the use that keeps every name: `uses: X` with each name handed
+`uses:` lines go above the steps, which they run before. `after: X` is the use
+that keeps every name: `uses: X` with each name handed
 over as itself, walked first wherever it is written. The two are one mechanism,
 so they cannot drift apart. A use's steps are run and not reported, as
 `after:`'s are.

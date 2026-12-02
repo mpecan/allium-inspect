@@ -33,7 +33,7 @@ use crate::{
     Outcome,
     check::Verdict,
     journey::{Cast, Subject, Term, Where},
-    run::{Stipulation, Undecided, Walker},
+    run::{Undecided, Walker},
 };
 
 /// An answer `given` or a file's world put in force, by what it resolved to.
@@ -188,7 +188,7 @@ impl Walker<'_> {
             made,
             waited,
         });
-        self.stipulated.push(Stipulation { said, through: self.standing_on.clone(), over: None });
+        self.tell(said, None);
     }
 
     /// Put a `given` answer in force, or say why it could not be.
@@ -292,7 +292,7 @@ impl Walker<'_> {
             said: said.clone(),
         });
         if listed {
-            self.stipulated.push(Stipulation { said, through: self.standing_on.clone(), over });
+            self.tell(said, over);
         }
     }
 
@@ -314,11 +314,12 @@ impl Walker<'_> {
             // false receipt.
             Subject::Path(path) => match self.assign(path, value) {
                 Ok(()) => {
-                    self.stipulated.push(Stipulation {
-                        said: written,
-                        through: self.standing_on.clone(),
-                        over: None,
-                    });
+                    let over = if crate::config::is_config(path) {
+                        self.said_before(&path.as_written())
+                    } else {
+                        None
+                    };
+                    self.tell(written, over);
                     Outcome { line, verdict: Verdict::Specified, about, detail: None }
                 }
                 Err(crate::config::Unwritten { verdict, reason }) => {
@@ -362,11 +363,7 @@ impl Walker<'_> {
                 // In the journey's words, as every answer to a call is
                 // listed, wherever it is said.
                 let said = format!("{} = {}", subject.as_written(), stipulated.as_written());
-                self.stipulated.push(Stipulation {
-                    said,
-                    through: self.standing_on.clone(),
-                    over: None,
-                });
+                self.tell(said, None);
                 Outcome { line, verdict: Verdict::Specified, about, detail }
             }
         }

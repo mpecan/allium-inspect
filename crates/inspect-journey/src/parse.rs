@@ -206,6 +206,12 @@ fn body(name: &str, opened: usize, lines: &mut Lines<'_>) -> Result<Journey, Par
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("uses:") {
+            // Walked before step 1, so written before it: below a step it
+            // would read in one order and run in another, and the order is the
+            // clock and which override wins.
+            if !journey.steps.is_empty() {
+                return fail(line, "a `uses:` line goes above the steps, which it runs before");
+            }
             journey.uses.push(crate::uses::read(rest, line)?);
             block = Block::None;
             continue;

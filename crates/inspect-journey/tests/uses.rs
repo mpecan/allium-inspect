@@ -291,7 +291,7 @@ journey OneNameTwoLoans {
     assert_eq!(note.verdict, Verdict::Unspecified);
     let why = note.detail.clone().unwrap_or_default();
     assert!(why.contains(&format!("already named, on line {}", at(2))), "{why}");
-    assert!(why.contains("makes `loan` itself"), "{why}");
+    assert!(why.contains("`loan` of `SheBorrowsACopy` is not in its own `cast`"), "{why}");
 }
 
 /// `with nobody as x`: the used journey binds no such name, and the line says
@@ -645,4 +645,159 @@ journey Elsewhere {
     let walk = walk(&journeys[1], &journeys, &graph, &program, &sources);
     held(&walk);
     assert_eq!(walk.ground[0].handed.len(), 1);
+}
+
+/// The file's world names `ada`, and a use hands over `ada` too: two people
+/// under one name, and which one a line meant would depend on which file the
+/// used journey sat in.
+#[test]
+fn a_name_a_use_hands_over_cannot_be_one_the_file_world_names() {
+    let source = "\
+world {
+    cast:
+        ada: Member
+}
+
+journey SheJoins {
+    world: none
+    cast:
+        user: Member
+}
+
+journey Clash {
+    uses: SheJoins with user as ada
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let walk = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    let note = walk.notes.iter().find(|note| note.line == 3).expect("the world's line");
+    assert!(note.detail.as_deref().is_some_and(|why| why.contains("used on line 13")), "{note:#?}");
+}
+
+/// Handing a copy in as a member is not handing in somebody who already
+/// exists: it is a second kind of thing under the first's name.
+#[test]
+fn only_somebody_of_the_cast_members_type_can_be_handed_in() {
+    let walk = walked(
+        "\
+journey AMemberMadeOfACopy {
+    uses: ACopyIsShelved with copy as thing
+    uses: SheJoins with user as thing
+    1. look
+        then 1 = 1
+}",
+        "AMemberMadeOfACopy",
+    );
+    let note = walk.notes.iter().find(|note| note.line == at(3)).expect("the second use");
+    let why = note.detail.clone().unwrap_or_default();
+    assert!(why.contains("`thing` is a `catalogue/Copy`"), "{why}");
+    assert!(why.contains("`user` of `SheJoins` is a `Member`"), "{why}");
+    // And the walk does not write a member's fields onto a copy.
+    assert_eq!(instances(&walk, "Member"), 1, "a member of her own");
+}
+
+/// A journey used twice says what it says twice: once in the report, or the
+/// panel cannot key the list — and once is all a reader needs.
+#[test]
+fn a_journey_used_twice_is_reported_once() {
+    let walk = walked(
+        "\
+journey Limits {
+    after: NobodyWroteThis
+    given:
+        config.loan_limit = 3
+}
+
+journey Twice {
+    uses: Limits
+    uses: Limits
+    1. look
+        then 1 = 1
+}",
+        "Twice",
+    );
+    let told: Vec<_> = walk.stipulated.iter().map(|told| told.said.as_str()).collect();
+    assert_eq!(told, ["config.loan_limit = 3"]);
+    let missing: Vec<_> =
+        walk.notes.iter().filter(|note| note.about == "after NobodyWroteThis").collect();
+    assert_eq!(missing.len(), 1, "{:#?}", walk.notes);
+    // And the row of each use says it did not hold, not only the journey.
+    assert!(walk.ground.iter().all(|ground| ground.verdict == Verdict::Unspecified));
+}
+
+/// A use whose file has a world, walked from a journey whose file has none:
+/// that world's lines are the use's, and this journey's ledger is empty.
+#[test]
+fn a_uses_file_world_is_not_listed_as_this_journeys() {
+    let world = "\
+world {
+    cast:
+        librarian: Member
+}
+
+journey OpensUp {
+    1. she is there
+        then librarian.open_loan_count = 0
+}
+";
+    let mut journeys = parse(world).expect("parses");
+    journeys.extend(
+        parse("journey Elsewhere {\n    uses: OpensUp\n    1. x\n        then 1 = 1\n}\n")
+            .expect("parses"),
+    );
+    let (graph, program, sources) = common::library(LENDING);
+    let walk = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    assert!(walk.inherited.is_empty(), "{:#?}", walk.inherited);
+}
+
+/// Told inside a use of a use: listed through the use this journey wrote, and
+/// the one it walked — never through a name this journey never wrote alone.
+#[test]
+fn a_stipulation_two_uses_down_says_the_way_it_came() {
+    let walk = walked(
+        "\
+journey Inner {
+    cast:
+        user: Member
+    given:
+        config.loan_limit = 3
+}
+
+journey Wrap {
+    uses: Inner with user as u
+}
+
+journey Outer {
+    uses: Wrap
+}",
+        "Outer",
+    );
+    let through: Vec<_> = walk.stipulated.iter().map(|told| told.through.as_deref()).collect();
+    assert_eq!(through, [Some("Wrap → Inner (as u)")]);
+}
+
+/// `stipulate` in a use's step is as much an override as a `given` line.
+#[test]
+fn a_parameter_stipulated_in_a_step_is_listed_over_what_it_replaced() {
+    let walk = walked(
+        "\
+journey TightLimit {
+    given:
+        config.loan_limit = 1
+}
+
+journey LoosensInAStep {
+    1. loosen
+        stipulate config.loan_limit = 3
+}
+
+journey Both {
+    uses: TightLimit
+    uses: LoosensInAStep
+}",
+        "Both",
+    );
+    let over: Vec<_> = walk.stipulated.iter().map(|told| told.over.as_deref()).collect();
+    assert_eq!(over, [None, Some("TightLimit")]);
 }

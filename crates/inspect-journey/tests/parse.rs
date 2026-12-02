@@ -245,6 +245,15 @@ fn after_is_the_first_use_and_keeps_every_name() {
     assert_eq!(uses[1].journey, "B");
 }
 
+/// Written below a step, it would walk before step 1 and read after it.
+#[test]
+fn a_use_goes_above_the_steps() {
+    let error = parse("journey B {\n    1. one\n        then x = 1\n    uses: A\n}\n")
+        .expect_err("below the steps");
+    assert_eq!(error.line, 4);
+    assert!(error.message.contains("above the steps"), "{error:?}");
+}
+
 #[test]
 fn using_nothing_named_is_refused() {
     let error = parse("journey B {\n    uses:\n}\n").expect_err("names none");
@@ -259,7 +268,11 @@ fn a_use_is_one_journey_and_what_it_hands_over() {
         ("uses: A with user", "`user as other`"),
         ("uses: A with user as", "`user as other`"),
         ("uses: A with user as ines omar", "`user as other`"),
-        ("uses: A with user as ines,", "`with` names nothing"),
+        ("uses: A with user as ines,", "an empty pair"),
+        ("uses: A with user as x.y", "`x.y` is not a name"),
+        ("uses: A with user.name as y", "`user.name` is not a name"),
+        ("uses: A with user as config", "`config` is the spec's"),
+        ("uses: A, with user as y", "`A,` is not a journey's name"),
         ("uses: A with user as ines, user as omar", "`user` is handed over twice"),
         ("uses: A with user as ines, other as ines", "`ines` is given twice"),
     ] {

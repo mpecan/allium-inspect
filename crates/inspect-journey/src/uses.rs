@@ -48,6 +48,9 @@ pub(crate) fn read(rest: &str, line: usize) -> Result<Use, ParseError> {
     if journey.is_empty() {
         return fail(line, "a journey uses one named journey, and this names none");
     }
+    if !is_name(journey) {
+        return fail(line, format!("`{journey}` is not a journey's name: expected {SHAPE}"));
+    }
     let renames = match handed {
         None => Vec::new(),
         Some(handed) => {
@@ -69,14 +72,27 @@ fn renames(pairs: &str, line: usize) -> Result<Vec<Rename>, ParseError> {
     for pair in pairs.split(',') {
         let words: Vec<&str> = pair.split_whitespace().collect();
         let [from, "as", to] = words.as_slice() else {
-            if words.is_empty() {
+            if words.is_empty() && pairs.trim().is_empty() {
                 return fail(line, "`with` names nothing to hand over");
+            }
+            if words.is_empty() {
+                return fail(line, "an empty pair between commas: expected `name as other`");
             }
             return fail(
                 line,
                 format!("expected `{} as other` after `with`, found `{}`", words[0], pair.trim()),
             );
         };
+        // A name a path can read, so it is not handed over to be unreadable.
+        for name in [from, to] {
+            if !is_name(name) {
+                return fail(line, format!("`{name}` is not a name a journey can bind"));
+            }
+        }
+        // `config` is the one root every spec has, and is never somebody.
+        if *to == "config" {
+            return fail(line, "`config` is the spec's, and cannot name somebody handed over");
+        }
         // Either would make the line say two things: one name arriving under
         // two, or two names arriving under one, and whichever won the walk
         // would be decided by the order of a list nobody reads that way.
@@ -89,6 +105,13 @@ fn renames(pairs: &str, line: usize) -> Result<Vec<Rename>, ParseError> {
         renames.push(Rename { from: (*from).to_owned(), to: (*to).to_owned() });
     }
     Ok(renames)
+}
+
+/// A word a journey can bind or name: letters, digits and `_`, not starting
+/// with a digit.
+fn is_name(word: &str) -> bool {
+    word.chars().next().is_some_and(|first| first.is_alphabetic() || first == '_')
+        && word.chars().all(|it| it.is_alphanumeric() || it == '_')
 }
 
 /// The names a walk can read, set aside while a `uses:` line walks its
@@ -149,6 +172,23 @@ impl Walker<'_> {
         };
 
         chain.push(named.clone());
+        // What it says outside its steps, counted against it below.
+        let mark = self.notes.len();
+        // A use's file world is its own to list: this journey's ledger is laid
+        // out by its own `lay_out`, or there is none.
+        let ledger = used.renames.as_ref().map(|_| std::mem::take(&mut self.inherited));
+        // Whatever it says it was told is said in its name from here on, so a
+        // reader can tell what this journey was told from what it walked in on
+        // — through the use that walked it, when a use's journey uses another:
+        // `Wrap → Inner (as u)`, rather than a name this journey never wrote.
+        let label = match (&used.renames, &self.standing_on) {
+            (Some(_), Some(outer)) => format!("{outer} → {}", used.as_said()),
+            _ => used.as_said(),
+        };
+        let mut was = None;
+        if used.renames.is_some() {
+            was = Some(self.standing_on.replace(label.clone()));
+        }
         let (outside, handing) = match &used.renames {
             Some(renames) => {
                 let (outside, handing) = self.enter(renames, earlier);
@@ -166,9 +206,12 @@ impl Walker<'_> {
         let below = std::mem::replace(&mut self.ground, mine);
         chain.pop();
 
-        // Whatever it says it was told is said in its name from here on, so a
-        // reader can tell what this journey was told from what it walked in on.
-        let was = self.standing_on.replace(used.as_said());
+        // `after:` names itself only once its own ground has run, as it always
+        // has: a chain's stipulations are the nearest journey's.
+        let was = match was {
+            Some(was) => was,
+            None => self.standing_on.replace(label),
+        };
         // Handed in now rather than on the way in: laying out its own ground
         // above would have taken them.
         self.handing = handing;
@@ -183,6 +226,19 @@ impl Walker<'_> {
             (Some(renames), Some(outside)) => self.leave(renames, outside, used.line),
             _ => Vec::new(),
         };
+        if let Some(ledger) = ledger {
+            self.inherited = ledger;
+        }
+        // What it said outside its steps counts against it. Once: a journey
+        // used twice says the same thing twice, and a report listing it twice
+        // says nothing more — and cannot be keyed by what it says.
+        let said: Vec<crate::Outcome> = self.notes.split_off(mark);
+        let notes: Vec<check::Verdict> = said.iter().map(|note| note.verdict).collect();
+        for note in said {
+            if used.renames.is_none() || !self.notes.contains(&note) {
+                self.notes.push(note);
+            }
+        }
         let held = steps.iter().filter(|step| step.verdict().holds()).count();
         // A journey whose own ground did not hold did not hold either, however
         // its steps came out — and nor did one whose lines outside its steps
@@ -195,7 +251,8 @@ impl Walker<'_> {
                 .iter()
                 .map(Walked::verdict)
                 .chain(below.iter().map(|ground| ground.verdict))
-                .chain(off_the_steps.iter().map(|note| note.verdict)),
+                .chain(off_the_steps.iter().map(|note| note.verdict))
+                .chain(notes),
         );
         self.ground.push(Ground {
             journey: named.clone(),
@@ -225,11 +282,17 @@ impl Walker<'_> {
             cast: std::mem::take(&mut self.cast),
             gone: std::mem::take(&mut self.gone),
         };
+        // Only somebody of the cast member's type: the checker refuses any
+        // other, and a copy handed in as a member would have a member's
+        // fields written onto it.
         let handing = renames
             .iter()
-            .filter(|rename| earlier.cast.iter().any(|member| member.name == rename.from))
             .filter_map(|rename| {
-                outside.bound.get(&rename.to).map(|id| (rename.from.clone(), id.clone()))
+                let member = earlier.cast.iter().find(|member| member.name == rename.from)?;
+                let id = outside.bound.get(&rename.to)?;
+                let instance = self.world.instance(id)?;
+                crate::grounds::same_type(&instance.entity, &member.type_expr)
+                    .then(|| (rename.from.clone(), id.clone()))
             })
             .collect();
         (outside, handing)

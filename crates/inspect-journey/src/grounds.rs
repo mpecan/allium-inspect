@@ -143,7 +143,7 @@ pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
     // Every name bound before the use being read, the line that bound it, and
     // whether a `uses:` line gave it — `after:` hands over every name, and a
     // journey casting one of them again is what it has always been allowed to.
-    let mut named: BTreeMap<String, (usize, bool)> = BTreeMap::new();
+    let mut named: BTreeMap<String, (usize, bool, String)> = BTreeMap::new();
     let mut seen = BTreeSet::from([journey.name.clone()]);
     for used in &journey.uses {
         let Some(earlier) = find(everything, &used.journey) else {
@@ -151,8 +151,8 @@ pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
             continue;
         };
         let Some(renames) = &used.renames else {
-            for name in through(used, everything, &mut seen).into_keys() {
-                named.insert(name, (used.line, false));
+            for (name, type_expr) in through(used, everything, &mut seen) {
+                named.insert(name, (used.line, false, type_expr));
             }
             continue;
         };
@@ -162,7 +162,7 @@ pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
         let ended = ends_with(earlier, everything, &mut seen);
         seen.remove(&used.journey);
         for rename in renames {
-            if !ended.contains_key(&rename.from) {
+            let Some(type_expr) = ended.get(&rename.from) else {
                 notes.push(refused(
                     used.line,
                     format!(
@@ -173,21 +173,33 @@ pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
                     ),
                 ));
                 continue;
-            }
-            let Some(&(first, _)) = named.get(&rename.to) else {
-                named.insert(rename.to.clone(), (used.line, true));
+            };
+            let Some((first, _, already)) = named.get(&rename.to).cloned() else {
+                named.insert(rename.to.clone(), (used.line, true, type_expr.clone()));
                 continue;
             };
             // Already somebody: handed *in*, which only a member of the used
-            // journey's own cast can be — anything else it makes itself, and
-            // the name would end up meaning whichever line ran last.
+            // journey's own cast can be — anything else it makes or inherits
+            // itself, and the name would end up meaning whichever line ran last.
             if !earlier.cast.iter().any(|member| member.name == rename.from) {
                 notes.push(refused(
                     used.line,
                     format!(
-                        "`{}` is already named, on line {first}, and `{}` makes `{}` itself, so \
-                         it cannot be handed in: only a name in its own `cast` can be",
-                        rename.to, used.journey, rename.from
+                        "`{}` is already named, on line {first}, and `{}` of `{}` is not in its \
+                         own `cast` — it is made or handed to it there — so it cannot be handed \
+                         in: only a name in its own `cast` can be",
+                        rename.to, rename.from, used.journey
+                    ),
+                ));
+            } else if !same_type(&already, type_expr) {
+                // Handed in, it *is* that instance: a copy handed in as a
+                // member would have a member's fields written onto it.
+                notes.push(refused(
+                    used.line,
+                    format!(
+                        "`{}` is a `{already}`, named on line {first}, and `{}` of `{}` is a \
+                         `{type_expr}`, so it cannot be handed in",
+                        rename.to, rename.from, used.journey
                     ),
                 ));
             }
@@ -196,7 +208,7 @@ pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
     // A name a use hands over and this journey names again would be two
     // people under one name, and the walk would quietly keep the second.
     for (name, line) in own(journey) {
-        if let Some(&(by, true)) = named.get(&name) {
+        if let Some(&(by, true, _)) = named.get(&name) {
             notes.push(refused(
                 line,
                 format!("`{name}` is already named by the journey used on line {by}"),
@@ -206,14 +218,30 @@ pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
     notes
 }
 
-/// The names a journey casts and gives itself, and where.
+/// The names a journey casts and gives itself, its file's world's included,
+/// and where.
 fn own(journey: &Journey) -> Vec<(String, usize)> {
-    let cast = journey.cast.iter().map(|member| (member.name.clone(), member.line));
-    let given = journey.given.iter().filter_map(|given| match given {
+    let world = journey.inherits.iter().flat_map(|shared| named_in(&shared.cast, &shared.given));
+    world.chain(named_in(&journey.cast, &journey.given)).collect()
+}
+
+fn named_in<'a>(
+    cast: &'a [crate::journey::Cast],
+    given: &'a [Given],
+) -> impl Iterator<Item = (String, usize)> + 'a {
+    let cast = cast.iter().map(|member| (member.name.clone(), member.line));
+    let given = given.iter().filter_map(|given| match given {
         Given::Instance { name, line, .. } => Some((name.clone(), *line)),
         _ => None,
     });
-    cast.chain(given).collect()
+    cast.chain(given)
+}
+
+/// Whether two types as written name the same entity: `catalogue/Copy` and
+/// `Copy` do, because the walk makes an instance of the bare name.
+pub(crate) fn same_type(one: &str, other: &str) -> bool {
+    let bare = |written: &str| written.rsplit('/').next().unwrap_or(written).to_owned();
+    bare(one) == bare(other)
 }
 
 fn refused(line: usize, message: String) -> Note {

@@ -180,8 +180,7 @@ impl Walker<'_> {
                         // credit that journey with a line it never wrote.
                         Ok(()) if config::is_config(path) && told == Told::Here => {
                             let over = self.said_before(&path.as_written());
-                            let through = self.standing_on.clone();
-                            self.stipulated.push(Stipulation { said, through, over });
+                            self.tell(said, over);
                         }
                         Ok(()) => {}
                     }
@@ -200,10 +199,22 @@ impl Walker<'_> {
         }
     }
 
+    /// List something the journey was told, in the name of whoever told it.
+    ///
+    /// Once: a journey used twice tells the same thing twice in the same
+    /// name, and a ledger listing it twice is a ledger nobody can key.
+    pub(crate) fn tell(&mut self, said: String, over: Option<String>) {
+        let told = Stipulation { said, through: self.standing_on.clone(), over };
+        if told.through.is_some() && self.stipulated.contains(&told) {
+            return;
+        }
+        self.stipulated.push(told);
+    }
+
     /// The journey this one stands on that set `key` before, when it is not
     /// the one setting it now: the later is what holds, and the ledger says
     /// whom it overrode.
-    fn said_before(&self, key: &str) -> Option<String> {
+    pub(crate) fn said_before(&self, key: &str) -> Option<String> {
         self.stipulated
             .iter()
             .rev()
