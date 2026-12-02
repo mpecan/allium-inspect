@@ -233,6 +233,33 @@ rule ReportUnreadableSource {
     ensures: SourceWentMissing(module: module)
 }
 
+-- A construct's detail, asked for when it is selected.
+--
+-- The browser is sent an outline first — every construct with what its box on
+-- the canvas shows — and reads a construct's clauses, notes and operations from
+-- its module when something there is selected. Between the two requests the
+-- author can save, so each answer belongs to one revision of the set.
+--
+-- An answer for a revision the set has moved past is refused rather than sent,
+-- and the reader is shown that the construct is being read until the picture
+-- has caught up. Old text under a new picture is the failure this rule exists
+-- to prevent: it would show the reader a construct the file no longer says.
+rule RefuseADetailFromAnotherRevision {
+    when: SomebodyAsksForADetail(reader, construct, revision)
+
+    requires: revision != construct.home.revision
+
+    ensures: DetailRefused(construct: construct, current: construct.home.revision)
+}
+
+rule SendADetailAtTheRevisionAsked {
+    when: SomebodyAsksForADetail(reader, construct, revision)
+
+    requires: revision = construct.home.revision
+
+    ensures: DetailSent(construct: construct)
+}
+
 -- A reference that did not resolve.
 --
 -- A state condition rather than something anybody fires: nobody *decides* a
@@ -324,6 +351,7 @@ surface SetOfFiles {
 
     provides:
         SomebodyPointsAtASpecSet(reader, root)
+        SomebodyAsksForADetail(reader, construct, revision)
 
     @guarantee WhatCouldNotBeReadIsSaid
         -- A set that failed to read says so instead of showing the picture from

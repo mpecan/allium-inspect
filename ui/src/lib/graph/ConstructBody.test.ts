@@ -3,11 +3,11 @@
 import { render, screen } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 
-import type { Node } from "../api/Node";
-import type { NodeDetail } from "../api/NodeDetail";
+import type { OutlineNode } from "../api/OutlineNode";
+import type { NodeSummary } from "../api/NodeSummary";
 import ConstructBody from "./ConstructBody.svelte";
 
-function node(kind: Node["kind"], name: string, detail: NodeDetail): Node {
+function node(kind: OutlineNode["kind"], name: string, detail: NodeSummary): OutlineNode {
   return {
     id: `m::${kind}::${name}`,
     kind,
@@ -15,12 +15,11 @@ function node(kind: Node["kind"], name: string, detail: NodeDetail): Node {
     module: "m",
     qualified: `m/${name}`,
     span: null,
-    detail,
-    prose: { note: [], guidance: [] },
+    summary: detail,
   };
 }
 
-function draw(construct: Node) {
+function draw(construct: OutlineNode) {
   return render(ConstructBody, { props: { node: construct } });
 }
 
@@ -40,7 +39,7 @@ describe("ConstructBody", () => {
       type: "rule",
       trigger: "MemberSends",
       source: "external",
-      clauses: [],
+      requires: 0,
       creates: ["Message", "Attachment"],
       emits: ["MessageSent", "MessageQueued"],
     });
@@ -53,12 +52,10 @@ describe("ConstructBody", () => {
   it("renders an entity whose fields repeat a type", () => {
     const entity = node("entity", "Loan", {
       type: "entity",
-      kind: "internal",
-      parent: null,
       transitions: [],
       fields: [
-        { name: "opened_at", type_expr: "Timestamp", enum_values: [], derived: false, relationship: false, when: null, note: [] },
-        { name: "due_at", type_expr: "Timestamp", enum_values: [], derived: false, relationship: false, when: null, note: [] },
+        { name: "opened_at", type_expr: "Timestamp", enum_values: [], derived: false },
+        { name: "due_at", type_expr: "Timestamp", enum_values: [], derived: false },
       ],
     });
     expect(() => draw(entity)).not.toThrow();

@@ -17,7 +17,7 @@ import ELK from "elkjs/lib/elk.bundled.js";
 import { describe, expect, it } from "vitest";
 
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import type { ElkLike, PlacedNode } from "./layout";
 import { layout } from "./layout";
 
@@ -26,7 +26,7 @@ import { layout } from "./layout";
 // exactly one direction: this test only ever *reads* what comes back.
 const elk = new ELK() as unknown as ElkLike;
 
-function entity(name: string, module: string): Node {
+function entity(name: string, module: string): OutlineNode {
   return {
     id: `${module}::entity::${name}`,
     kind: "entity",
@@ -34,12 +34,11 @@ function entity(name: string, module: string): Node {
     module,
     qualified: `${module}/${name}`,
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 }
 
-function wire(from: Node, to: Node): Edge {
+function wire(from: OutlineNode, to: OutlineNode): Edge {
   return { from: from.id, to: to.id, kind: "relationship", label: "", span: null };
 }
 

@@ -18,7 +18,7 @@ use rust_embed::RustEmbed;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::state::{AppState, ModuleSource};
+use crate::state::AppState;
 
 /// Whether an asset's name carries a content hash.
 ///
@@ -69,6 +69,13 @@ pub struct Health {
     /// connection to lose, reconnect, or leave half-open behind a laptop lid.
     #[ts(type = "number")]
     revision: u64,
+    /// The fingerprint of the spec being served, the same one the outline and
+    /// every detail answer carry.
+    ///
+    /// Unlike `revision` it does not move on a reload that only failed, and it
+    /// does not restart with the process, so it is what the browser compares
+    /// when an answer was refused as belonging to another version.
+    digest: String,
     allium_version: String,
     modules: Vec<String>,
     /// Why the last reload failed, when it did.
@@ -83,7 +90,10 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/spec", get(spec))
-        .route("/api/spec/source/{module}", get(source))
+        .route("/api/spec/outline", get(crate::outline::outline))
+        .route("/api/spec/detail/{module}", get(crate::outline::detail))
+        .route("/api/spec/source/{module}", get(crate::outline::source))
+        .route("/api/symbols", get(crate::symbols::symbols))
         .route("/api/journeys", get(journeys))
         .route("/api/evidence/{image}", get(evidence))
         .route("/api/sim/setup", get(crate::sim::setup))
@@ -112,6 +122,7 @@ async fn health(State(state): State<AppState>) -> Json<Health> {
     Json(Health {
         ok: state.error().is_none() && errors == 0,
         revision: state.revision(),
+        digest: inspection.digest.clone(),
         allium_version: inspection.graph.allium_version.clone(),
         modules: inspection.modules().map(ToOwned::to_owned).collect(),
         error: state.error(),
@@ -120,6 +131,11 @@ async fn health(State(state): State<AppState>) -> Json<Health> {
     })
 }
 
+/// The whole graph, for `curl | jq` and scripts.
+///
+/// The UI no longer reads it: it asks for `/api/spec/outline` and then a
+/// module's detail on selection. Kept because it is the one document that
+/// holds everything, which is what a script wants.
 async fn spec(State(state): State<AppState>) -> Json<inspect_model::SpecGraph> {
     Json(state.get().graph.clone())
 }
@@ -176,37 +192,6 @@ fn picture_type(image: &str) -> &'static str {
     }
 }
 
-async fn source(
-    State(state): State<AppState>,
-    Path(module): Path<String>,
-) -> Result<Json<ModuleSource>, Response> {
-    let inspection = state.get();
-    match inspection.source(&module) {
-        Some(source) => Ok(Json(source.clone())),
-        None => {
-            // Two different answers. A module the graph does not have is a
-            // wrong name, and the list of right ones is the correction. A
-            // module the graph *does* have, whose file could not be re-read,
-            // is a missing file — and telling that reader "no module named
-            // `lending` is loaded" denies something they can see on the canvas
-            // in front of them.
-            let in_graph = inspection.graph.modules.iter().any(|declared| declared.name == module);
-            let body = if in_graph {
-                format!(
-                    "`{module}` is in the graph, but its file could not be read back. It was                      readable when the spec was ingested, so it has most likely been moved,                      renamed or deleted since."
-                )
-            } else {
-                let known: Vec<&str> = inspection.modules().collect();
-                format!(
-                    "no module named `{module}` is loaded. Loaded modules: {}",
-                    if known.is_empty() { "none".to_owned() } else { known.join(", ") }
-                )
-            };
-            Err((StatusCode::NOT_FOUND, body).into_response())
-        }
-    }
-}
-
 /// Serve the embedded UI, falling back to `index.html`.
 ///
 /// The fallback is what makes a link to a construct work: the UI keeps the
@@ -251,7 +236,10 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::{JourneyReport, state::Inspection};
+    use crate::{
+        JourneyReport,
+        state::{Inspection, ModuleSource},
+    };
 
     /// A server over the two fixture modules, with no socket involved.
     fn server() -> Router {
@@ -262,6 +250,7 @@ mod tests {
         Inspection::from_parts(
             inspect_model::SpecGraph::new("allium 3.5.3"),
             vec![ModuleSource {
+                digest: String::new(),
                 module: "catalogue".to_owned(),
                 path: "specs/catalogue.allium".to_owned(),
                 text: "entity Book {}\n".to_owned(),
@@ -466,6 +455,7 @@ mod tests {
         let state = AppState::new(Inspection::from_parts(
             inspect_model::SpecGraph::new("v"),
             vec![ModuleSource {
+                digest: String::new(),
                 module: "odd name".to_owned(),
                 path: "odd name.allium".to_owned(),
                 text: String::new(),

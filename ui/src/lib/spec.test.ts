@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { Diagnostic } from "./api/Diagnostic";
 import type { Edge } from "./api/Edge";
-import type { SpecGraph } from "./api/SpecGraph";
-import type { Node } from "./api/Node";
+import type { Outline } from "./api/Outline";
+import type { OutlineNode } from "./api/OutlineNode";
 import {
   fieldLinks,
   positionOf,
@@ -32,15 +32,15 @@ function diagnostic(partial: Partial<Diagnostic>): Diagnostic {
   };
 }
 
-function graph(diagnostics: Diagnostic[]): SpecGraph {
+function graph(diagnostics: Diagnostic[]): Outline {
   return {
+    digest: "d1",
     allium_version: "test",
     modules: [],
     nodes: [],
     edges: [],
     diagnostics,
     findings: [],
-    obligations: [],
   };
 }
 
@@ -134,15 +134,14 @@ describe("worstByModule", () => {
   });
 });
 
-const retirement: Node = {
+const retirement: OutlineNode = {
   id: "identity::entity::IdentityRetirement",
   kind: "entity",
   name: "IdentityRetirement",
   module: "identity",
   qualified: "identity/IdentityRetirement",
   span: null,
-  detail: { type: "none" },
-  prose: { note: [], guidance: [] },
+  summary: { type: "none" },
 };
 
 describe("reportedAgainst", () => {
@@ -190,15 +189,14 @@ describe("unattributed", () => {
 });
 
 describe("fieldLinks", () => {
-  const outbox: Node = {
+  const outbox: OutlineNode = {
     id: "delivery::entity::OutboxEntry",
     kind: "entity",
     name: "OutboxEntry",
     module: "delivery",
     qualified: "delivery/OutboxEntry",
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 
   const edge = (

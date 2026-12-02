@@ -19,7 +19,7 @@
 
 import { chain, neighbourhood, origins, type Trace } from "./trace";
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 
 /** Which question is being asked of a construct. */
 export type Form = "near" | "forward" | "backward" | "lifecycle";
@@ -79,11 +79,11 @@ export const FORMS: readonly FormOption[] = [
  * answer. The three directions apply to anything, and whether they come back
  * empty is a fact about the spec rather than about the kind.
  */
-export function applies(form: Form, node: Node): boolean {
+export function applies(form: Form, node: OutlineNode): boolean {
   if (form !== "lifecycle") {
     return true;
   }
-  return node.detail.type === "entity" && node.detail.transitions.length > 0;
+  return node.summary.type === "entity" && node.summary.transitions.length > 0;
 }
 
 /**

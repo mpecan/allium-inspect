@@ -25,7 +25,16 @@ ok: boolean,
  * it carries the state of the spec in the same response, and it has no
  * connection to lose, reconnect, or leave half-open behind a laptop lid.
  */
-revision: number, allium_version: string, modules: Array<string>, 
+revision: number, 
+/**
+ * The fingerprint of the spec being served, the same one the outline and
+ * every detail answer carry.
+ *
+ * Unlike `revision` it does not move on a reload that only failed, and it
+ * does not restart with the process, so it is what the browser compares
+ * when an answer was refused as belonging to another version.
+ */
+digest: string, allium_version: string, modules: Array<string>, 
 /**
  * Why the last reload failed, when it did.
  */

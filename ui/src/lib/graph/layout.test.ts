@@ -4,43 +4,37 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import type { NodeKind } from "../api/NodeKind";
 import { familyOf, layout, measure, optionsFor } from "./layout";
 import type { ElkLike } from "./layout";
 import { summaryRows } from "./rows";
 
-function node(partial: Partial<Node> & Pick<Node, "id" | "kind" | "name">): Node {
+function node(partial: Partial<OutlineNode> & Pick<OutlineNode, "id" | "kind" | "name">): OutlineNode {
   return {
     module: "catalogue",
     qualified: `catalogue/${partial.name}`,
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
     ...partial,
-  } as Node;
+  } as OutlineNode;
 }
 
 function entityOf(
   name: string,
   fields: { name: string; type_expr: string }[],
-): Node {
+): OutlineNode {
   return node({
     id: `catalogue::entity::${name}`,
     kind: "entity",
     name,
-    detail: {
+    summary: {
       type: "entity",
-      kind: "internal",
-      parent: null,
       transitions: [],
       fields: fields.map((field) => ({
         ...field,
         enum_values: [],
         derived: false,
-        relationship: false,
-        when: null,
-      note: [],
       })),
     },
   });
@@ -327,21 +321,20 @@ describe("edge routing", () => {
 });
 
 describe("measure, for a pill", () => {
-  const enumeration = (values: string[]): Node => ({
+  const enumeration = (values: string[]): OutlineNode => ({
     id: "catalogue::enum::Medium",
     kind: "enum",
     name: "Medium",
     module: "catalogue",
     qualified: "catalogue/Medium",
     span: null,
-    prose: { note: [], guidance: [] },
-    detail: { type: "enum", values },
+    summary: { type: "enum", values },
   });
 
-  const box = (values: string[]): Node => ({
+  const box = (values: string[]): OutlineNode => ({
     ...enumeration(values),
     kind: "value",
-    detail: { type: "enum", values },
+    summary: { type: "enum", values },
   });
 
   it("gives an enum more room than a rectangle holding the same text", () => {
@@ -432,8 +425,7 @@ describe("the measured floor and the drawn floor", () => {
       module: "m",
       qualified: "m/E",
       span: null,
-      prose: { note: [], guidance: [] },
-      detail: { type: "enum", values },
+      summary: { type: "enum", values },
     }).width;
 
   it("measures a pill no wider than the CSS lets it draw", () => {
@@ -454,8 +446,7 @@ describe("the measured floor and the drawn floor", () => {
         module: "m",
         qualified: "m/V",
         span: null,
-        prose: { note: [], guidance: [] },
-        detail: { type: "none" },
+        summary: { type: "none" },
       }).width,
     );
   });

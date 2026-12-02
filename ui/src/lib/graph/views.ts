@@ -17,7 +17,7 @@
 // be a dead end in the middle of a chain, and the chain is the point.
 
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import type { NodeKind } from "../api/NodeKind";
 import type { ViewKind } from "../client";
 
@@ -33,7 +33,7 @@ const MEMBERS: Record<ViewKind, readonly NodeKind[]> = {
 };
 
 /** Whether `node` belongs in `view`. */
-export function inView(node: Node, view: ViewKind): boolean {
+export function inView(node: OutlineNode, view: ViewKind): boolean {
   if (!MEMBERS[view].includes(node.kind)) {
     return false;
   }
@@ -45,7 +45,7 @@ export function inView(node: Node, view: ViewKind): boolean {
   // to them; this predicate answers the narrower question of which entities
   // have a machine at all.
   if (view === "lifecycle") {
-    return node.detail.type === "entity" && node.detail.transitions.length > 0;
+    return node.summary.type === "entity" && node.summary.transitions.length > 0;
   }
   return true;
 }
@@ -67,10 +67,10 @@ export const ANSWERS: Record<ViewKind, string> = {
  */
 export function project(
   view: ViewKind,
-  nodes: Node[],
+  nodes: OutlineNode[],
   edges: Edge[],
   hiddenModules: ReadonlySet<string> = new Set(),
-): { nodes: Node[]; edges: Edge[] } {
+): { nodes: OutlineNode[]; edges: Edge[] } {
   const visible = nodes.filter((node) => !hiddenModules.has(node.module));
 
   // The lifecycle view is the one that is not a filter. Every other view shows
@@ -108,11 +108,11 @@ export function project(
  * there is nothing to terminate.
  */
 function neighbours(
-  all: Node[],
+  all: OutlineNode[],
   edges: Edge[],
   present: ReadonlySet<string>,
   hidden: ReadonlySet<string>,
-): { nodes: Node[]; edges: Edge[] } {
+): { nodes: OutlineNode[]; edges: Edge[] } {
   if (hidden.size === 0) {
     return { nodes: [], edges: [] };
   }
@@ -155,7 +155,7 @@ function neighbours(
 }
 
 /** A switched-off module, as the box its references arrive from. */
-function portNode(name: string): Node {
+function portNode(name: string): OutlineNode {
   return {
     id: moduleId(name),
     kind: "config",
@@ -166,13 +166,12 @@ function portNode(name: string): Node {
     // No census here. In the modules view the numbers are the content; here
     // the box is a destination, and rows would give a file nobody is looking
     // at more weight on the canvas than the ones they are.
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 }
 
 /** The id of one state of one field of one entity. */
-export function stateId(node: Node, field: string, state: string): string {
+export function stateId(node: OutlineNode, field: string, state: string): string {
   return `${node.module}::state::${node.name}.${field}.${state}`;
 }
 
@@ -200,21 +199,21 @@ export function ownerOf(id: string): string {
  * states are pills, which is what the shape vocabulary already uses for a
  * closed set of values.
  */
-function stateMachines(nodes: Node[]): { nodes: Node[]; edges: Edge[] } {
-  const drawn: Node[] = [];
+function stateMachines(nodes: OutlineNode[]): { nodes: OutlineNode[]; edges: Edge[] } {
+  const drawn: OutlineNode[] = [];
   const wires: Edge[] = [];
 
   for (const node of nodes) {
-    if (node.kind !== "entity" || node.detail.type !== "entity") {
+    if (node.kind !== "entity" || node.summary.type !== "entity") {
       continue;
     }
-    const lifecycles = node.detail.transitions.filter((graph) => graph.edges.length > 0);
+    const lifecycles = node.summary.transitions.filter((graph) => graph.edges.length > 0);
     if (lifecycles.length === 0) {
       continue;
     }
     // The fields are not what this view is about, and eight rows of them under
     // every machine head buries the states. The inspector still has them.
-    drawn.push({ ...node, detail: { type: "none" } });
+    drawn.push({ ...node, summary: { type: "none" } });
 
     for (const lifecycle of lifecycles) {
       const reached = new Set(lifecycle.edges.map((step) => step.to));
@@ -237,11 +236,7 @@ function stateMachines(nodes: Node[]): { nodes: Node[]; edges: Edge[] } {
           // A terminal state lists itself as its only value, which the node's
           // row renderer shows — so "nothing follows this" is visible on the
           // canvas rather than only in the inspector.
-          detail: { type: "enum", values: terminal ? ["terminal"] : [] },
-          // A state is a value in a transition list, not a declaration, so
-          // there is nothing written above it. What the author wrote about the
-          // machine is on the field, and the entity carries that.
-          prose: { note: [], guidance: [] },
+          summary: { type: "enum", values: terminal ? ["terminal"] : [] },
         });
 
         // An entering edge joins the entity to its own machine.
@@ -310,7 +305,7 @@ export function isModuleNode(id: string): boolean {
  * name-and-number shape a census wants. The same borrowing the lifecycle view
  * makes when it draws states as pills.
  */
-function moduleGraph(nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge[] } {
+function moduleGraph(nodes: OutlineNode[], edges: Edge[]): { nodes: OutlineNode[]; edges: Edge[] } {
   const home = new Map(nodes.map((node) => [node.id, node.module]));
 
   const held = new Map<string, number>();
@@ -336,7 +331,7 @@ function moduleGraph(nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge
     into.set(to, (into.get(to) ?? 0) + 1);
   }
 
-  const drawn: Node[] = [...held.keys()].sort().map((name) => ({
+  const drawn: OutlineNode[] = [...held.keys()].sort().map((name) => ({
     id: moduleId(name),
     kind: "config",
     name,
@@ -346,7 +341,7 @@ function moduleGraph(nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge
     // span to point at. The source strip has nothing narrower to show than the
     // whole file, and saying so beats sending a reader to line 1.
     span: null,
-    detail: {
+    summary: {
       type: "config",
       parameters: [
         census("constructs", held.get(name) ?? 0),
@@ -354,7 +349,6 @@ function moduleGraph(nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge
         census("referenced by", into.get(name) ?? 0),
       ],
     },
-    prose: { note: [], guidance: [] },
   }));
 
   const wires: Edge[] = [...crossings.entries()]

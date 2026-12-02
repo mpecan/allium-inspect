@@ -21,7 +21,7 @@
   import { untrack } from "svelte";
 
   import type { Edge } from "../api/Edge";
-  import type { Node } from "../api/Node";
+  import type { OutlineNode } from "../api/OutlineNode";
   import type { Severity } from "../api/Severity";
   import type { ViewKind } from "../client";
   import ConstructNode from "./ConstructNode.svelte";
@@ -44,7 +44,7 @@
      * An overlay rather than a layout constraint — see `hulls.ts` for why.
      */
     grouped?: boolean;
-    nodes: Node[];
+    nodes: OutlineNode[];
     edges: Edge[];
     severities: Map<string, Severity>;
     selected: string | null;

@@ -8,7 +8,7 @@
 
   import { Handle, Position } from "@xyflow/svelte";
 
-  import type { Node as SpecNode } from "../api/Node";
+  import type { OutlineNode as SpecNode } from "../api/OutlineNode";
   import type { Severity } from "../api/Severity";
   import ConstructBody from "./ConstructBody.svelte";
 

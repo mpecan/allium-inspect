@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Edge } from "../api/Edge";
 import type { EdgeKind } from "../api/EdgeKind";
 import { applies, FORMS, walkForm, type Form } from "./forms";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 
 function edge(from: string, to: string, kind: EdgeKind = "triggers"): Edge {
   return { from, to, kind, label: `${from}->${to}`, span: null };
@@ -113,7 +113,7 @@ describe("the direction each label promises", () => {
 });
 
 describe("applies", () => {
-  function entity(name: string, transitions: number): Node {
+  function entity(name: string, transitions: number): OutlineNode {
     return {
       id: `catalogue::entity::${name}`,
       kind: "entity",
@@ -121,10 +121,8 @@ describe("applies", () => {
       module: "catalogue",
       qualified: `catalogue/${name}`,
       span: null,
-      detail: {
+      summary: {
         type: "entity",
-        kind: "internal",
-        parent: null,
         fields: [],
         transitions: Array.from({ length: transitions }, () => ({
           field: "status",
@@ -133,19 +131,17 @@ describe("applies", () => {
           terminal: ["b"],
         })),
       },
-      prose: { note: [], guidance: [] },
     };
   }
 
-  const rule: Node = {
+  const rule: OutlineNode = {
     id: "catalogue::rule::AddBook",
     kind: "rule",
     name: "AddBook",
     module: "catalogue",
     qualified: "catalogue/AddBook",
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 
   it("offers the lifecycle only where there is one", () => {

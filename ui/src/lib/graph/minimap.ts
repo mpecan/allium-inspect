@@ -14,7 +14,7 @@
 
 import type { Node as FlowNode } from "@xyflow/svelte";
 
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import { familyOf } from "./layout";
 
 /** The colour the minimap draws `node` in. */
@@ -25,5 +25,5 @@ export function minimapColour(node: FlowNode): string {
   if (node.type === "hull") {
     return "var(--ground-raised)";
   }
-  return `var(--${familyOf((node.data as { node: Node }).node.kind)})`;
+  return `var(--${familyOf((node.data as { node: OutlineNode }).node.kind)})`;
 }

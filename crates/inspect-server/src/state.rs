@@ -15,17 +15,24 @@ use std::{
 };
 
 use inspect_model::{
-    AlliumRunner, FileReader, IngestError, Ingestion, Program, SourceReader, SpecGraph, ingest,
-    module_name,
+    AlliumRunner, FileReader, IngestError, Ingestion, Outline, Program, SourceReader, SpecGraph,
+    SymbolIndex, digest, ingest, module_name,
 };
 use inspect_sim::step::Sources;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::{evidence::Evidence, journeys::JourneyReport};
 
 /// One spec file's text, as the source panel needs it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "../../../ui/src/lib/api/")]
 pub struct ModuleSource {
+    /// The fingerprint of the inspection this text belongs to.
+    ///
+    /// Filled in when the inspection is assembled; whatever a caller passes is
+    /// overwritten, because only the inspection knows its own digest.
+    pub digest: String,
     pub module: String,
     pub path: String,
     pub text: String,
@@ -35,6 +42,13 @@ pub struct ModuleSource {
 #[derive(Debug)]
 pub struct Inspection {
     pub graph: SpecGraph,
+    /// The fingerprint of `graph` and the sources, stamped on every answer
+    /// the browser reads in parts. See `inspect_model::digest`.
+    pub digest: String,
+    /// What the browser is sent first, cut once per inspection.
+    pub outline: Outline,
+    /// Every construct and the words written in it, for `/api/symbols`.
+    pub symbols: SymbolIndex,
     /// The clause ASTs. Never sent to the browser — the simulator runs here.
     pub program: Program,
     sources: BTreeMap<String, ModuleSource>,
@@ -73,14 +87,30 @@ impl Inspection {
             if let Ok(text) = FileReader.read(path) {
                 sources.insert(
                     module.clone(),
-                    ModuleSource { module, path: path.to_string_lossy().into_owned(), text },
+                    ModuleSource {
+                        digest: String::new(),
+                        module,
+                        path: path.to_string_lossy().into_owned(),
+                        text,
+                    },
                 );
             }
         }
         let texts: Sources =
             sources.iter().map(|(module, source)| (module.clone(), source.text.clone())).collect();
         let journeys = JourneyReport::build(journeys, &graph, &program, &texts, evidence);
-        Ok(Self { graph, program, sources, texts, journeys, evidence: evidence.clone() })
+        let (digest, outline, symbols) = stamp(&graph, &mut sources);
+        Ok(Self {
+            graph,
+            digest,
+            outline,
+            symbols,
+            program,
+            sources,
+            texts,
+            journeys,
+            evidence: evidence.clone(),
+        })
     }
 
     /// An inspection assembled from parts, without running anything.
@@ -90,12 +120,16 @@ impl Inspection {
     /// on the CLI being installed.
     #[must_use]
     pub fn from_parts(graph: SpecGraph, sources: Vec<ModuleSource>) -> Self {
-        let sources: BTreeMap<String, ModuleSource> =
+        let mut sources: BTreeMap<String, ModuleSource> =
             sources.into_iter().map(|source| (source.module.clone(), source)).collect();
         let texts =
             sources.iter().map(|(module, source)| (module.clone(), source.text.clone())).collect();
+        let (digest, outline, symbols) = stamp(&graph, &mut sources);
         Self {
             graph,
+            digest,
+            outline,
+            symbols,
             program: Program::new(),
             sources,
             texts,
@@ -143,6 +177,27 @@ impl Inspection {
     pub fn sources_by_module(&self) -> &Sources {
         &self.texts
     }
+}
+
+/// The digest of `graph` and `sources`, stamped on every source; the outline
+/// cut at that digest; and the symbol index over both.
+fn stamp(
+    graph: &SpecGraph,
+    sources: &mut BTreeMap<String, ModuleSource>,
+) -> (String, Outline, SymbolIndex) {
+    let digest = digest(
+        graph,
+        sources.iter().map(|(module, source)| (module.as_str(), source.text.as_str())),
+    );
+    for source in sources.values_mut() {
+        source.digest.clone_from(&digest);
+    }
+    let outline = Outline::of(graph, &digest);
+    let symbols = SymbolIndex::new(
+        graph,
+        sources.iter().map(|(module, source)| (module.as_str(), source.text.as_str())),
+    );
+    (digest, outline, symbols)
 }
 
 /// The current inspection, swappable while requests are in flight.

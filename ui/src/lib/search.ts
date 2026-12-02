@@ -12,25 +12,25 @@
 // then names that merely contain it, then everything that matched only on its
 // kind or module.
 
-import type { Node } from "./api/Node";
+import type { OutlineNode } from "./api/OutlineNode";
 
 /** How many results the rail shows before it stops listing them. */
 export const SHOWN = 12;
 
 /** A node that matched, and how well. */
 export interface Match {
-  node: Node;
+  node: OutlineNode;
   /** Lower is better. Only meaningful within one result set. */
   rank: number;
 }
 
 /** What a single term can match. */
-function fields(node: Node): string[] {
+function fields(node: OutlineNode): string[] {
   return [node.name.toLowerCase(), node.kind, node.module.toLowerCase()];
 }
 
 /** How well `term` matched `node`'s name: 0 exact, 1 prefix, 2 inside, 3 not. */
-function nameRank(node: Node, term: string): number {
+function nameRank(node: OutlineNode, term: string): number {
   const name = node.name.toLowerCase();
   if (name === term) {
     return 0;
@@ -42,13 +42,21 @@ function nameRank(node: Node, term: string): number {
 }
 
 /**
+ * What separates two terms: what JavaScript's `\s` calls whitespace, and NEL,
+ * which it does not and Rust does. The server splits on the same set
+ * (`symbols.rs`, `between`): a term the two split differently is a construct
+ * the server's text scope leaves to the browser and the browser never lists.
+ */
+const BETWEEN = /[\s\u0085]+/;
+
+/**
  * The constructs matching `query`, best first.
  *
  * An empty query matches nothing rather than everything: a list of every
  * construct is what the canvas is for.
  */
-export function search(nodes: Node[], query: string): Match[] {
-  const terms = query.toLowerCase().split(/\s+/).filter((term) => term.length > 0);
+export function search(nodes: OutlineNode[], query: string): Match[] {
+  const terms = query.toLowerCase().split(BETWEEN).filter((term) => term.length > 0);
   if (terms.length === 0) {
     return [];
   }

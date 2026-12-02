@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
+import type { OutlineNode } from "../api/OutlineNode";
 import { reportOn } from "./modules";
 
-function node(kind: Node["kind"], name: string, module: string): Node {
+function node(kind: OutlineNode["kind"], name: string, module: string): OutlineNode {
   return {
     id: `${module}::${kind}::${name}`,
     kind,
@@ -12,8 +12,7 @@ function node(kind: Node["kind"], name: string, module: string): Node {
     module,
     qualified: `${module}/${name}`,
     span: null,
-    detail: { type: "none" },
-    prose: { note: [], guidance: [] },
+    summary: { type: "none" },
   };
 }
 

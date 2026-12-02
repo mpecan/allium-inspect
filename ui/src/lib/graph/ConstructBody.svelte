@@ -17,7 +17,7 @@
   // and the bug that motivated splitting this out was a duplicate list key that
   // took down every node on screen.
 
-  import type { Node as SpecNode } from "../api/Node";
+  import type { OutlineNode as SpecNode } from "../api/OutlineNode";
   import type { Severity } from "../api/Severity";
   import { PILL_ROWS, familyOf } from "./layout";
   import { summaryRows } from "./rows";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sliceLines, spanOfLine } from "./source";
+import { sliceLines, spanOfLine, stillAsked } from "./source";
 
 const SPEC = [
   "-- catalogue.allium", // 1
@@ -192,5 +192,32 @@ describe("spanOfLine", () => {
     // last line of whatever the reader was looking at.
     expect(spanOfLine("one\ntwo\n", 99)).toBeNull();
     expect(spanOfLine("one\ntwo\n", 0)).toBeNull();
+  });
+});
+
+describe("stillAsked", () => {
+  const asked = {
+    for: "lending::rule::Borrow",
+    digest: "d1",
+    module: "lending",
+    span: { start: 1200, end: 1250 },
+  };
+
+  it("keeps a span asked under the selection and the outline on screen", () => {
+    expect(stillAsked(asked, "lending::rule::Borrow", "d1")).toBe(asked);
+  });
+
+  it("drops it when another construct is selected", () => {
+    expect(stillAsked(asked, "lending::rule::Return", "d1")).toBeNull();
+  });
+
+  it("drops it when the outline reloaded under the same selection", () => {
+    // The span was measured in version d1's bytes. Painted over d2's text it
+    // lands wherever the edit moved those bytes to.
+    expect(stillAsked(asked, "lending::rule::Borrow", "d2")).toBeNull();
+  });
+
+  it("asks for nothing when nothing was asked", () => {
+    expect(stillAsked(null, "lending::rule::Borrow", "d1")).toBeNull();
   });
 });

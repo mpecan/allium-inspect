@@ -674,3 +674,338 @@ fn only_a_relationship_with_a_singular_name_is_recorded_singular() {
     }
     assert_eq!(singular.len(), 1, "{singular:?}");
 }
+
+/// Every module the fixtures recorded, in name order.
+fn every_recorded_module() -> Vec<String> {
+    let mut modules: Vec<String> = std::fs::read_dir(fixtures().join("cli"))
+        .expect("the recordings are listable")
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            name.strip_suffix(".plan.json").map(str::to_owned)
+        })
+        .collect();
+    modules.sort();
+    modules
+}
+
+/// The whole recorded fixture set, ingested at once.
+fn whole_set() -> SpecGraph {
+    let modules = every_recorded_module();
+    let names: Vec<&str> = modules.iter().map(String::as_str).collect();
+    let (runner, reader, paths) = replay_of(&names);
+    ingest(&runner, &reader, &paths).expect("the whole recorded set ingests").graph
+}
+
+#[test]
+fn every_recorded_obligation_survives_into_the_graph() {
+    // `allium plan` ids are unique neither across modules nor within one file
+    // (`watches` names `surface-provides.S` twice), so a graph that keyed on
+    // the id kept one in seven and said nothing about the rest.
+    let recorded: usize = every_recorded_module()
+        .iter()
+        .map(|module| {
+            let document = read(&fixtures().join(format!("cli/{module}.plan.json")));
+            let value: serde_json::Value = serde_json::from_str(&document).expect("plan is JSON");
+            value["obligations"].as_array().map_or(0, Vec::len)
+        })
+        .sum();
+    assert_eq!(recorded, 798, "the recordings changed; re-read what this test counts");
+    assert_eq!(whole_set().obligations.len(), recorded);
+}
+
+#[test]
+fn the_outline_and_module_details_together_hold_everything_the_graph_has() {
+    // The split the browser reads is only honest if nothing falls between its
+    // two halves. Rebuilt from them, the fixture set's nodes come back whole.
+    use inspect_model::{ModuleDetail, Node, Outline};
+
+    let graph = whole_set();
+    let outline = Outline::of(&graph, "d");
+    let mut constructs = std::collections::BTreeMap::new();
+    for module in &graph.modules {
+        let detail = ModuleDetail::of(&graph, &module.name, "d").expect("a loaded module");
+        for construct in detail.constructs {
+            assert!(
+                constructs.insert(construct.id.clone(), construct).is_none(),
+                "one entry per node"
+            );
+        }
+    }
+    assert_eq!(constructs.len(), graph.nodes.len(), "every node has a detail entry");
+
+    for (summary, node) in outline.nodes.iter().zip(&graph.nodes) {
+        // Not `== NodeSummary::from(&node.detail)`: that is what built it, so
+        // the two sides would move together. Read against the detail's JSON
+        // instead, which says independently what the summary may claim.
+        let summary_json = serde_json::to_value(&summary.summary).expect("serialises");
+        let detail_json = serde_json::to_value(&node.detail).expect("serialises");
+        summary_agrees(&summary_json, &detail_json, &summary.id.to_string());
+        let construct = &constructs[&summary.id];
+        let rebuilt = Node {
+            id: summary.id.clone(),
+            kind: summary.kind,
+            name: summary.name.clone(),
+            module: summary.module.clone(),
+            qualified: summary.qualified.clone(),
+            span: summary.span,
+            detail: construct.detail.clone(),
+            prose: construct.prose.clone(),
+        };
+        assert_eq!(&rebuilt, node);
+    }
+    assert_eq!(outline.nodes.len(), graph.nodes.len());
+}
+
+/// Every module's detail, as the browser would ask for it.
+fn every_module_detail(graph: &SpecGraph) -> Vec<inspect_model::ModuleDetail> {
+    graph
+        .modules
+        .iter()
+        .map(|module| {
+            inspect_model::ModuleDetail::of(graph, &module.name, "d").expect("a loaded module")
+        })
+        .collect()
+}
+
+/// Whether every value `summary` carries is the value `detail` has under the
+/// same name — recursively, list for list — or one of the two counts a summary
+/// keeps instead of a list: a rule's `requires` clauses and a surface's
+/// `provides`. A summary that dropped, emptied or mangled what it carries fails
+/// here, on every shape the recordings hold.
+///
+/// What it cannot see is something the detail has and the summary was never
+/// given: the summary is a subset by design, and which subset is pinned by the
+/// hand-written `summary_from_detail` in `graph/outline.rs`.
+fn summary_agrees(summary: &serde_json::Value, detail: &serde_json::Value, at: &str) {
+    use serde_json::Value;
+    match summary {
+        Value::Object(map) => {
+            for (key, value) in map {
+                let here = format!("{at}.{key}");
+                match (key.as_str(), detail.get(key)) {
+                    ("requires", None) => {
+                        let clauses = detail["clauses"].as_array().expect("a rule's clauses");
+                        let requires =
+                            clauses.iter().filter(|clause| clause["keyword"] == "requires").count();
+                        assert_eq!(value.as_u64(), Some(requires as u64), "{here}");
+                    }
+                    ("provides", Some(Value::Array(operations))) => {
+                        assert_eq!(value.as_u64(), Some(operations.len() as u64), "{here}");
+                    }
+                    (_, Some(theirs)) => summary_agrees(value, theirs, &here),
+                    (_, None) => panic!("{here}: the summary carries what the detail does not"),
+                }
+            }
+        }
+        Value::Array(items) => {
+            let theirs = detail.as_array().unwrap_or_else(|| panic!("{at}: a list in the detail"));
+            assert_eq!(items.len(), theirs.len(), "{at}: as many in the summary as the detail");
+            for (index, (item, their)) in items.iter().zip(theirs).enumerate() {
+                summary_agrees(item, their, &format!("{at}[{index}]"));
+            }
+        }
+        other => assert_eq!(other, detail, "{at}"),
+    }
+}
+
+#[test]
+fn the_module_details_together_hold_every_obligation() {
+    // Obligations reach the browser only attached to a construct or listed as
+    // attached to none. Either way each one must arrive, and arrive once: a
+    // join that loses one shows a construct owing fewer tests than the spec
+    // says, and one that attaches it twice shows a construct owing a test that
+    // is another's — a rule's obligations listed again on the trigger named
+    // after it. Counted, not collected into a set, so a duplicate shows.
+    let graph = whole_set();
+    let key = |obligation: &inspect_model::Obligation| {
+        serde_json::to_string(obligation).expect("serialises")
+    };
+    let mut carried: Vec<String> = Vec::new();
+    for detail in every_module_detail(&graph) {
+        for construct in &detail.constructs {
+            carried.extend(construct.obligations.iter().map(key));
+        }
+        carried.extend(detail.unattached.iter().map(key));
+    }
+    let mut expected: Vec<String> = graph.obligations.iter().map(key).collect();
+    assert_eq!(expected.len(), 798, "every recorded obligation is in the graph");
+    carried.sort();
+    expected.sort();
+    assert_eq!(carried.len(), expected.len(), "each obligation is carried exactly once");
+    assert_eq!(carried, expected);
+}
+
+#[test]
+fn every_recorded_obligation_attaches_to_a_construct() {
+    let graph = whole_set();
+    let unattached: Vec<String> = every_module_detail(&graph)
+        .iter()
+        .flat_map(|detail| detail.unattached.iter())
+        .map(|obligation| {
+            format!("{}: {} ({})", obligation.module, obligation.id, obligation.construct)
+        })
+        .collect();
+    assert!(unattached.is_empty(), "attached to no construct: {unattached:#?}");
+}
+
+#[test]
+fn every_recorded_expression_is_located() {
+    // The CLI's `expression` is the author's text 142 times in 152; the other
+    // ten are collapsed or re-joined, and each must still be found in the file
+    // rather than shown in the CLI's spelling.
+    let graph = whole_set();
+    let sources: std::collections::BTreeMap<String, String> = graph
+        .modules
+        .iter()
+        .map(|module| {
+            let path = fixtures().join(format!("specs/{}.allium", module.name));
+            (module.name.clone(), read(&path))
+        })
+        .collect();
+    let with: Vec<&inspect_model::Obligation> =
+        graph.obligations.iter().filter(|obligation| obligation.expression.is_some()).collect();
+    assert_eq!(with.len(), 152, "the recordings changed; re-read what this test counts");
+    let mut unlocated = Vec::new();
+    for obligation in with {
+        let Some(expression) = &obligation.expression else { continue };
+        if expression.parts.is_empty() {
+            unlocated.push(format!("{}: {}", obligation.module, obligation.id));
+        }
+        let source = &sources[&obligation.module];
+        let within = obligation.span.expect("an obligation with an expression has a span");
+        for part in &expression.parts {
+            assert_eq!(source.get(part.span.start..part.span.end), Some(part.text.as_str()));
+            assert!(within.start <= part.span.start && part.span.end <= within.end);
+        }
+    }
+    assert!(unlocated.is_empty(), "not found in the source: {unlocated:#?}");
+}
+
+/// The browser's name search (`ui/src/lib/search.ts`), restated: every term in
+/// the name, kind or module; ranked 0 exact, 1 prefix, 2 inside, 3 neither, by
+/// the best term; ties on the id.
+fn names_search(graph: &SpecGraph, query: &str) -> Vec<String> {
+    let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(u8, &str)> = Vec::new();
+    for node in &graph.nodes {
+        let name = node.name.to_lowercase();
+        let fields =
+            [name.as_str(), node.kind.as_str(), &node.module.to_lowercase()].map(str::to_owned);
+        if !terms.iter().all(|term| fields.iter().any(|field| field.contains(term.as_str()))) {
+            continue;
+        }
+        let rank = |term: &String| -> u8 {
+            if name == *term {
+                0
+            } else if name.starts_with(term.as_str()) {
+                1
+            } else if name.contains(term.as_str()) {
+                2
+            } else {
+                3
+            }
+        };
+        found.push((terms.iter().map(rank).min().unwrap_or(3), node.id.as_str()));
+    }
+    found.sort();
+    found.into_iter().map(|(_, id)| id.to_owned()).collect()
+}
+
+/// Queries over the whole fixture set: a fixed list, and a seeded draw of one
+/// to three words from its names, kinds, modules and prose.
+fn symbol_queries(graph: &SpecGraph) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    for node in &graph.nodes {
+        words.push(node.name.clone());
+        words.push(node.kind.as_str().to_owned());
+        words.push(node.module.clone());
+        for line in node.prose.note.iter().chain(&node.prose.guidance) {
+            words.extend(line.split_whitespace().map(str::to_owned));
+        }
+    }
+    words.sort();
+    words.dedup();
+    let mut queries: Vec<String> =
+        ["overdue", "rule delivery queue", "copy", "rule queue", "—", "status", "BOOK loan", "é"]
+            .map(str::to_owned)
+            .to_vec();
+    // A fixed linear congruential generator: the same draw on every run.
+    let mut seed: u64 = 0x5eed;
+    let mut next = |below: usize| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(seed >> 33).expect("fits") % below
+    };
+    for _ in 0..300 {
+        let count = 1 + next(3);
+        let query: Vec<String> = (0..count)
+            .map(|_| {
+                let word = &words[next(words.len())];
+                // Sometimes a fragment, the way a person types.
+                let chars: Vec<char> = word.chars().collect();
+                let take = if chars.len() > 3 && next(2) == 0 { 3 } else { chars.len() };
+                chars[..take].iter().collect()
+            })
+            .collect();
+        queries.push(query.join(" "));
+    }
+    queries
+}
+
+#[test]
+fn symbol_search_agrees_with_the_browsers_name_search_over_the_fixture_set() {
+    use inspect_model::graph::{MAX_LIMIT, Matched, Scope};
+
+    let graph = whole_set();
+    let sources: Vec<(String, String)> = graph
+        .modules
+        .iter()
+        .map(|module| {
+            (module.name.clone(), read(&fixtures().join(format!("specs/{}.allium", module.name))))
+        })
+        .collect();
+    let index = inspect_model::SymbolIndex::new(
+        &graph,
+        sources.iter().map(|(module, text)| (module.as_str(), text.as_str())),
+    );
+    let mut text_hits = 0;
+    for query in symbol_queries(&graph) {
+        let all = index.find("d", &query, Scope::All, MAX_LIMIT);
+        let names: Vec<String> = all
+            .symbols
+            .iter()
+            .take_while(|symbol| symbol.rank <= 3)
+            .map(|symbol| symbol.id.as_str().to_owned())
+            .collect();
+        let expected = names_search(&graph, &query);
+        if expected.len() < MAX_LIMIT {
+            assert_eq!(names, expected, "{query:?}");
+        }
+        // Name matches first, then text, never interleaved.
+        let ranks: Vec<u8> = all.symbols.iter().map(|symbol| symbol.rank).collect();
+        assert!(ranks.windows(2).all(|pair| pair[0] <= pair[1]), "{query:?}");
+
+        let text = index.find("d", &query, Scope::Text, MAX_LIMIT);
+        assert_eq!(text.total, all.total - expected.len(), "{query:?}");
+        if all.total <= MAX_LIMIT {
+            assert_eq!(text.symbols, all.symbols[expected.len()..], "{query:?}");
+        }
+        for symbol in &text.symbols {
+            text_hits += 1;
+            let Matched::Text { excerpt: Some(excerpt), .. } = &symbol.matched else {
+                panic!("{query:?}: {} matched on text without an excerpt", symbol.id.as_str());
+            };
+            let folded: String = excerpt.hit.chars().flat_map(char::to_lowercase).collect();
+            assert!(
+                query.split_whitespace().any(|term| {
+                    folded == term.chars().flat_map(char::to_lowercase).collect::<String>()
+                }),
+                "{query:?}: the hit {:?} is not a term",
+                excerpt.hit
+            );
+        }
+    }
+    assert!(text_hits > 100, "the draw should exercise text matches, found {text_hits}");
+}

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Health } from "./api/Health";
-import { standing } from "./reload";
+import { move, standing } from "./reload";
 
 function health(partial: Partial<Health> = {}): Health {
   return {
     ok: true,
     revision: 1,
+    digest: "d1",
     allium_version: "allium 3.5.3",
     modules: ["catalogue"],
     error: null,
@@ -81,5 +82,65 @@ describe("standing", () => {
     // Warnings are the normal state of a spec under development. A banner for
     // them would be up permanently and would stop meaning anything.
     expect(standing(1, health({ warnings: 12 })).trouble).toBeNull();
+  });
+});
+
+describe("move", () => {
+  const still = standing(7, health({ revision: 7, digest: "d1" }));
+  const none = { load: false, refresh: false, retry: false };
+
+  it("loads when nothing is on screen yet", () => {
+    expect(move(standing(null, health()), null, health(), false)).toEqual({ ...none, load: true });
+  });
+
+  it("loads when the revision moved to another version of the spec", () => {
+    const moved = standing(7, health({ revision: 8, digest: "d2" }));
+    expect(move(moved, "d1", health({ revision: 8, digest: "d2" }), false)).toEqual({
+      ...none,
+      load: true,
+    });
+  });
+
+  it("keeps the outline when the revision moved and the spec did not", () => {
+    // A save that failed to parse: the revision moves so the banner can say
+    // so, the digest holds. Reloading would empty every cache and flash the
+    // inspector to "Reading…" for an outline identical to the one on screen.
+    // The journeys are asked again: they are read from their own files, which
+    // the digest does not cover.
+    const moved = standing(7, health({ revision: 8, digest: "d1" }));
+    expect(move(moved, "d1", health({ revision: 8, digest: "d1" }), false)).toEqual({
+      ...none,
+      refresh: true,
+    });
+  });
+
+  it("loads when an answer was refused and the server holds another version", () => {
+    // A detail request was refused before this poll saw the revision move.
+    // The poll is the only caller of `load`, so the refusal wakes it and it
+    // is the one that decides.
+    expect(move(still, "d1", health({ revision: 7, digest: "d2" }), true)).toEqual({
+      ...none,
+      load: true,
+    });
+  });
+
+  it("asks again on a refusal when the server is back at the version on screen", () => {
+    expect(move(still, "d1", health({ revision: 7, digest: "d1" }), true)).toEqual({
+      ...none,
+      retry: true,
+    });
+  });
+
+  it("refreshes and asks again when both happened at the version on screen", () => {
+    const moved = standing(7, health({ revision: 8, digest: "d1" }));
+    expect(move(moved, "d1", health({ revision: 8, digest: "d1" }), true)).toEqual({
+      load: false,
+      refresh: true,
+      retry: true,
+    });
+  });
+
+  it("does nothing when nothing was refused and the revision held", () => {
+    expect(move(still, "d1", health({ revision: 7, digest: "d2" }), false)).toEqual(none);
   });
 });

@@ -1,0 +1,137 @@
+{
+  "about": "Name, kind and module search (ranks 0-3), read by both implementations: tests/search_cases.rs over the server's SymbolIndex and ui/src/lib/search.test.ts over the browser's search. A case either side disagrees with fails that side's test.",
+  "sets": {
+    "spec": [
+      { "kind": "entity", "name": "Copy", "module": "catalogue" },
+      { "kind": "entity", "name": "CopyRequest", "module": "catalogue" },
+      { "kind": "rule", "name": "BorrowCopy", "module": "lending" },
+      { "kind": "rule", "name": "QueueOnSend", "module": "delivery" },
+      { "kind": "entity", "name": "Message", "module": "delivery" },
+      { "kind": "surface", "name": "Desk", "module": "lending" }
+    ],
+    "against_the_ids": [
+      { "kind": "entity", "name": "XCopy", "module": "a" },
+      { "kind": "entity", "name": "CopyZ", "module": "z" },
+      { "kind": "rule", "name": "Copy", "module": "zz" }
+    ],
+    "best_term": [
+      { "kind": "entity", "name": "Ab", "module": "zq" },
+      { "kind": "entity", "name": "Xab", "module": "aq" }
+    ],
+    "fruit": [
+      { "kind": "entity", "name": "apfel", "module": "m" },
+      { "kind": "entity", "name": "Äpfel", "module": "m" },
+      { "kind": "entity", "name": "Zebra", "module": "m" }
+    ]
+  },
+  "cases": [
+    {
+      "about": "finds a construct by part of its name",
+      "set": "spec",
+      "query": "borrow",
+      "ids": ["lending::rule::BorrowCopy"]
+    },
+    {
+      "about": "ignores case, because nobody types the capitals",
+      "set": "spec",
+      "query": "BORROWCOPY",
+      "ids": ["lending::rule::BorrowCopy"]
+    },
+    {
+      "about": "puts the exact name first, then what starts with it, then what contains it",
+      "set": "spec",
+      "query": "copy",
+      "ids": ["catalogue::entity::Copy", "catalogue::entity::CopyRequest", "lending::rule::BorrowCopy"]
+    },
+    {
+      "about": "narrows on every term rather than widening",
+      "set": "spec",
+      "query": "rule delivery",
+      "ids": ["delivery::rule::QueueOnSend"]
+    },
+    {
+      "about": "lets a term match the kind",
+      "set": "spec",
+      "query": "surface",
+      "ids": ["lending::surface::Desk"]
+    },
+    {
+      "about": "lets a term match the module, and breaks the tie on the id",
+      "set": "spec",
+      "query": "delivery",
+      "ids": ["delivery::entity::Message", "delivery::rule::QueueOnSend"]
+    },
+    {
+      "about": "ranks on the term that matched the name best",
+      "set": "spec",
+      "query": "delivery send",
+      "ids": ["delivery::rule::QueueOnSend"]
+    },
+    {
+      "about": "a kind and a module together, neither in the name",
+      "set": "spec",
+      "query": "entity catalogue",
+      "ids": ["catalogue::entity::Copy", "catalogue::entity::CopyRequest"]
+    },
+    {
+      "about": "ranks a name that starts with the term above one that contains it, whatever the ids say",
+      "set": "against_the_ids",
+      "query": "copy",
+      "ids": ["zz::rule::Copy", "z::entity::CopyZ", "a::entity::XCopy"]
+    },
+    {
+      "about": "ranks on the best term, not the worst",
+      "set": "best_term",
+      "query": "ab q",
+      "ids": ["zq::entity::Ab", "aq::entity::Xab"]
+    },
+    {
+      "about": "matches nothing on an empty query",
+      "set": "spec",
+      "query": "",
+      "ids": []
+    },
+    {
+      "about": "matches nothing on a query of spaces",
+      "set": "spec",
+      "query": "   ",
+      "ids": []
+    },
+    {
+      "about": "matches nothing on a query of a tab",
+      "set": "spec",
+      "query": "\t",
+      "ids": []
+    },
+    {
+      "about": "returns nothing rather than something near for a query nothing matches",
+      "set": "spec",
+      "query": "zzz",
+      "ids": []
+    },
+    {
+      "about": "breaks ties on the id's code points, never a locale (which would say apfel, Äpfel, Zebra)",
+      "set": "fruit",
+      "query": "e",
+      "ids": ["m::entity::Zebra", "m::entity::apfel", "m::entity::Äpfel"]
+    },
+    {
+      "about": "folds a non-ASCII capital in the name",
+      "set": "fruit",
+      "query": "ÄPF",
+      "ids": ["m::entity::Äpfel"]
+    },
+    {
+      "about": "splits on a NEL, which Rust calls whitespace and a JavaScript \\s does not; the browser and the server must see the same terms, or the server's text scope drops what the browser never listed",
+      "set": "spec",
+      "query": "rule\u0085delivery",
+      "ids": ["delivery::rule::QueueOnSend"]
+    },
+    {
+      "about": "splits on a byte-order mark, which a JavaScript \\s calls whitespace and Rust does not",
+      "set": "spec",
+      "query": "rule\ufeffdelivery",
+      "ids": ["delivery::rule::QueueOnSend"]
+    }
+  ]
+}

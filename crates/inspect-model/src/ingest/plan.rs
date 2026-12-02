@@ -11,7 +11,9 @@
 //!
 //! The second is the **obligations overlay**: the test each construct owes. It
 //! is shown against the node it belongs to, so a rule's card can say what would
-//! have to be asserted for it to be considered covered.
+//! have to be asserted for it to be considered covered. Where the CLI names the
+//! expression an obligation is about, it is located in `source` rather than
+//! shown in the CLI's spelling; see [`expression`].
 
 use serde_json::Value;
 
@@ -20,11 +22,12 @@ use crate::{
         Edge, EdgeKind, Node, NodeDetail, NodeId, NodeKind, Obligation, SpecGraph, TriggerDetail,
         TriggerSource,
     },
-    ingest::json,
+    ingest::{expression, json},
 };
 
-/// Add everything `allium plan` reports for `module` to `graph`.
-pub fn ingest(document: &Value, module: &str, graph: &mut SpecGraph) {
+/// Add everything `allium plan` reports for `module` to `graph`. `source` is
+/// the module's text, which the obligations' spans index into.
+pub fn ingest(document: &Value, module: &str, source: &str, graph: &mut SpecGraph) {
     for obligation in json::array(document, "obligations") {
         let Some(id) = json::string(obligation, "id") else { continue };
         let category = json::string_or_empty(obligation, "category");
@@ -34,13 +37,19 @@ pub fn ingest(document: &Value, module: &str, graph: &mut SpecGraph) {
             apply_dependencies(obligation, &construct, module, graph);
         }
 
+        let span = json::span(obligation, "source_span");
+        let expression = json::string(obligation, "expression")
+            .filter(|reported| !reported.trim().is_empty())
+            .map(|reported| expression::locate(&reported, source, span));
+
         graph.obligations.push(Obligation {
             id,
             category,
             description: json::string_or_empty(obligation, "description"),
             construct,
             module: module.to_owned(),
-            span: json::span(obligation, "source_span"),
+            span,
+            expression,
         });
     }
 }
@@ -159,7 +168,7 @@ mod tests {
     #[test]
     fn an_obligation_is_recorded_against_its_construct() {
         let mut graph = graph_with_rule("BorrowCopy");
-        ingest(&success_obligation(), "lending", &mut graph);
+        ingest(&success_obligation(), "lending", "", &mut graph);
         assert_eq!(graph.obligations.len(), 1);
         let obligation = &graph.obligations[0];
         assert_eq!(obligation.id, "rule-success.BorrowCopy");
@@ -172,7 +181,7 @@ mod tests {
     #[test]
     fn a_rule_learns_what_it_creates_and_emits() {
         let mut graph = graph_with_rule("BorrowCopy");
-        ingest(&success_obligation(), "lending", &mut graph);
+        ingest(&success_obligation(), "lending", "", &mut graph);
         let detail = rule_detail(&graph, "BorrowCopy");
         assert_eq!(detail.creates, ["Loan"]);
         assert_eq!(detail.emits, ["CopyBorrowed"]);
@@ -181,7 +190,7 @@ mod tests {
     #[test]
     fn a_rules_dependencies_become_the_flow_edges() {
         let mut graph = graph_with_rule("BorrowCopy");
-        ingest(&success_obligation(), "lending", &mut graph);
+        ingest(&success_obligation(), "lending", "", &mut graph);
         let rule = NodeId::new("lending", NodeKind::Rule, "BorrowCopy");
 
         let of = |kind: EdgeKind| -> Vec<String> {
@@ -217,7 +226,7 @@ mod tests {
             },
         ]});
         let mut graph = graph_with_rule("BorrowCopy");
-        ingest(&document, "lending", &mut graph);
+        ingest(&document, "lending", "", &mut graph);
         let detail = rule_detail(&graph, "BorrowCopy");
         assert_eq!(detail.creates, ["Loan", "Receipt"], "merged and sorted");
         assert_eq!(detail.emits, ["CopyBorrowed"]);
@@ -232,7 +241,7 @@ mod tests {
              "dependencies": {"entities_created": ["Loan"]}},
         ]});
         let mut graph = graph_with_rule("BorrowCopy");
-        ingest(&document, "lending", &mut graph);
+        ingest(&document, "lending", "", &mut graph);
         assert_eq!(rule_detail(&graph, "BorrowCopy").creates, ["Loan"]);
     }
 
@@ -246,7 +255,7 @@ mod tests {
             "detail": {"entity": "Loan", "field": "status", "from": "open", "to": "returned"},
         }]});
         let mut graph = graph_with_rule("BorrowCopy");
-        ingest(&document, "lending", &mut graph);
+        ingest(&document, "lending", "", &mut graph);
         assert_eq!(graph.obligations.len(), 1);
         assert!(graph.edges.is_empty());
     }
@@ -254,7 +263,7 @@ mod tests {
     #[test]
     fn an_obligation_with_no_id_is_dropped() {
         let mut graph = SpecGraph::new("test");
-        ingest(&json!({"obligations": [{"category": "rule_success"}]}), "m", &mut graph);
+        ingest(&json!({"obligations": [{"category": "rule_success"}]}), "m", "", &mut graph);
         assert!(graph.obligations.is_empty());
     }
 
@@ -267,7 +276,7 @@ mod tests {
             "dependencies": {"entities_created": ["Loan"]},
         }]});
         let mut graph = SpecGraph::new("test");
-        ingest(&document, "lending", &mut graph);
+        ingest(&document, "lending", "", &mut graph);
         assert!(graph.edges.is_empty());
         assert_eq!(graph.obligations.len(), 1, "the obligation is still listed");
     }
@@ -278,7 +287,7 @@ mod tests {
         // the parse pass. Requiring the node first would make ingestion order
         // load-bearing for no benefit; `normalise` sorts it out either way.
         let mut graph = SpecGraph::new("test");
-        ingest(&success_obligation(), "lending", &mut graph);
+        ingest(&success_obligation(), "lending", "", &mut graph);
         assert_eq!(graph.edges.len(), 3);
     }
 
@@ -288,7 +297,7 @@ mod tests {
             {"category": "rule_success", "id": "a", "source_construct": "BorrowCopy"},
         ]});
         let mut graph = graph_with_rule("BorrowCopy");
-        ingest(&document, "lending", &mut graph);
+        ingest(&document, "lending", "", &mut graph);
         assert!(graph.edges.is_empty());
         assert!(rule_detail(&graph, "BorrowCopy").creates.is_empty());
     }
@@ -296,8 +305,39 @@ mod tests {
     #[test]
     fn an_empty_document_records_nothing() {
         let mut graph = SpecGraph::new("test");
-        ingest(&json!({}), "m", &mut graph);
+        ingest(&json!({}), "m", "", &mut graph);
         assert!(graph.obligations.is_empty());
         assert!(graph.edges.is_empty());
+    }
+
+    #[test]
+    fn an_obligations_expression_is_located_in_the_modules_source() {
+        let source = "rule BorrowCopy {\n    requires: copy.status = available\n}\n";
+        let start = source.find("requires").unwrap_or(0);
+        let document = json!({"obligations": [{
+            "category": "rule_failure",
+            "id": "rule-failure.BorrowCopy.1",
+            "source_construct": "BorrowCopy",
+            "expression": "copy.status = available",
+            "source_span": {"start": start, "end": start + 33},
+        }]});
+        let mut graph = SpecGraph::new("test");
+        ingest(&document, "lending", source, &mut graph);
+        let expression = graph.obligations[0].expression.as_ref().expect("an expression");
+        assert_eq!(expression.reported, "copy.status = available");
+        assert_eq!(expression.one_line.as_deref(), Some("copy.status = available"));
+        let part = &expression.parts[0];
+        assert_eq!(source.get(part.span.start..part.span.end), Some("copy.status = available"));
+    }
+
+    #[test]
+    fn an_obligation_with_no_or_a_blank_expression_has_none() {
+        let document = json!({"obligations": [
+            {"category": "rule_success", "id": "a", "source_construct": "R"},
+            {"category": "rule_failure", "id": "b", "source_construct": "R", "expression": " \n"},
+        ]});
+        let mut graph = SpecGraph::new("test");
+        ingest(&document, "m", "rule R {}", &mut graph);
+        assert!(graph.obligations.iter().all(|obligation| obligation.expression.is_none()));
     }
 }

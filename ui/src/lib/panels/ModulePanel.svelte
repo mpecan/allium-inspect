@@ -13,15 +13,30 @@
   // only knowable by looking at every edge in the set, which is precisely the
   // work a person should not be doing by hand.
 
+  //
+  // One thing here is asked for rather than computed: the obligations of the
+  // module that name none of its constructs. They travel with the module's
+  // detail, and until it is here the panel says it is reading rather than
+  // implying there are none.
+
+  import type { Span } from "../api/Span";
+  import type { ModuleState } from "../detail";
   import type { ModuleReport } from "../graph/modules";
+  import Obligations from "./Obligations.svelte";
 
   interface Props {
     report: ModuleReport;
     path: string;
     onselect: (id: string) => void;
+    /** The module's detail, or where asking for it has got to. */
+    detail: ModuleState;
+    /** Ask for the detail again, after a failure. */
+    onretry: () => void;
+    /** Show this span in the source strip. */
+    onspan: (span: Span) => void;
   }
 
-  const { report, path, onselect }: Props = $props();
+  const { report, path, onselect, detail, onretry, onspan }: Props = $props();
 
   const reach = $derived(report.exported.length);
 </script>
@@ -49,6 +64,31 @@
       {/if}
     </p>
   </section>
+
+  {#if detail.kind === "ready"}
+    {@const unattached = detail.detail.unattached}
+    {#if unattached.length > 0}
+      <section>
+        <h3>Owed by no construct</h3>
+        <p class="prose">
+          {unattached.length} obligation{unattached.length === 1 ? "" : "s"} in this module
+          name{unattached.length === 1 ? "s" : ""} no construct in it. allium plan reported
+          {unattached.length === 1 ? "it" : "them"}; this tool found nowhere to attach
+          {unattached.length === 1 ? "it" : "them"}.
+        </p>
+        <Obligations obligations={unattached} {onspan} />
+      </section>
+    {/if}
+  {:else if detail.kind === "failed"}
+    <section role="alert">
+      <p class="prose">Could not read what this module owes: {detail.message}</p>
+      <button type="button" class="retry" onclick={onretry}>Retry</button>
+    </section>
+  {:else if detail.kind !== "idle"}
+    <section aria-busy="true">
+      <p class="prose">Reading what this module owes…</p>
+    </section>
+  {/if}
 
   {#if report.neighbours.length > 0}
     <section>
@@ -149,6 +189,13 @@
     margin: var(--gap-2) 0 0;
     font-size: var(--t-small);
     color: var(--ink-dim);
+  }
+
+  .retry {
+    margin-top: var(--gap-2);
+    font-size: var(--t-small);
+    color: var(--behaviour);
+    text-decoration: underline;
   }
 
   ul {

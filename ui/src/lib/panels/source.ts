@@ -144,3 +144,34 @@ export function sliceLines(
     firstLine: startLine + 1,
   };
 }
+
+/**
+ * A span the reader asked to see in place of the declaration — an
+ * obligation's expression — with the selection and the outline it was asked
+ * under.
+ */
+export interface AskedSpan {
+  for: string | null;
+  /** The digest of the outline the span was measured in. */
+  digest: string | null;
+  module: string;
+  span: Span;
+}
+
+/**
+ * The asked-for span, if it still applies.
+ *
+ * A new selection shows its own declaration again. A new outline does too,
+ * even under the same selection: the span is a byte range of the version it
+ * was asked in, and painted over the text of another it highlights whatever
+ * the edit moved into those bytes (stipulation 4, one revision over).
+ */
+export function stillAsked(
+  asked: AskedSpan | null,
+  selected: string | null,
+  digest: string | null,
+): AskedSpan | null {
+  return asked !== null && asked.for === selected && asked.digest === digest
+    ? asked
+    : null;
+}

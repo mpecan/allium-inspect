@@ -132,8 +132,19 @@ source strip a spec does: selecting a step moves it to the line that step is
 written on, so the verdict and the sentence that earned it stay together.
 
 `/` opens search, which matches a construct's name, its kind or the module it
-is in — and opening a result clears whatever was in the way, turning its module
-back on and switching to a view that draws it.
+is in, and — listed after those, under "Found in text" — the words written in
+it: prose, clauses, conditions, fields, what a surface exposes and guarantees,
+invariant bodies, enum values, config parameters, and the obligation
+expressions found in the file. The server searches the words and says where
+each was found, with the author's text around the match; without the server,
+search still finds names. What `allium plan` wrote rather than the author — an
+obligation's description — is not searched, and neither yet are trigger and
+operation parameters or a comment inside a clause, so an empty answer names
+the places it looked rather than saying the spec does not contain the words. Opening a
+result clears whatever was in the way, turning its module back on and
+switching to a view that draws it. The same search is `GET
+/api/symbols?q=…&limit=…&scope=all|text`, shaped after the language server's
+`workspace/symbol` and answered from this tool's own reading of the spec.
 
 Tracing dims what the chain did not reach, which answers "which of these three
 hundred?" by leaving all three hundred on the canvas. **Double-clicking a
@@ -167,6 +178,22 @@ proportion to what is drawn — so a view of more than 4,000 constructs and
 relationships is not drawn until you say so. The canvas says how big it is and
 offers the modules view, or *Show none* in the rail and the few files worth
 reading, or drawing it anyway. It never draws part of a view without saying so.
+
+The browser is sent an outline first — every construct with what its box shows,
+and every relationship and report — and asks for a module's clauses, notes,
+operations and owed tests when something in it is selected. On the 48 fixture
+files that is 348 KB up front and a median of 8 KB per module after (69 KB at
+most); a selection in a module not yet read costs one request of under a
+millisecond on the server.
+Every answer carries a fingerprint of the spec it was cut from, so a save
+between the two is caught: the panel says it is reading until the new outline
+is in, and never shows the old text under the new picture.
+
+**What a construct owes tests** comes from `allium plan` and is listed under the
+construct with the expression each test is about — a precondition that must
+fail, a creation that must happen. The expression is shown as written in the
+file. Where allium's spelling of it cannot be found there, allium's words are
+shown instead and marked as allium's.
 
 **The prose comes with it.** More than half of a real spec set is comment: most
 of `friend-mesh`'s entities open with a paragraph saying why they exist, many of

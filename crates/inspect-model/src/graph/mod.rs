@@ -17,13 +17,29 @@
 //! changes between identical runs cannot be snapshot-tested or diffed.
 
 mod detail;
+mod digest;
+mod fold;
+mod obligation;
+mod outline;
+mod symbols;
 
 pub use detail::{
     ActorDetail, ConfigDetail, ConfigParameter, EntityDetail, EntityField, EntityKind, EnumDetail,
     InvariantDetail, NodeDetail, RuleClause, RuleDetail, SurfaceDetail, SurfaceOperation,
     TransitionEdge, TransitionGraph, TriggerDetail, TriggerSource,
 };
+pub use digest::digest;
+pub use fold::Excerpt;
+pub use obligation::{Obligation, ObligationExpression, SourcePart};
+pub use outline::{
+    ActorSummary, ConstructDetail, EntitySummary, FieldSummary, InvariantSummary, ModuleDetail,
+    NodeSummary, Outline, OutlineNode, RuleSummary, SurfaceSummary, TriggerSummary,
+};
 use serde::{Deserialize, Serialize};
+pub use symbols::{
+    DEFAULT_LIMIT, MAX_LIMIT, Matched, Scope, Symbol, SymbolIndex, SymbolLocation, Symbols,
+    TextSite, clamp_limit,
+};
 use ts_rs::TS;
 
 use crate::{
@@ -146,8 +162,11 @@ impl std::fmt::Display for NodeId {
 }
 
 /// One construct in the spec set.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../ui/src/lib/api/")]
+///
+/// Not a wire type for the browser: it gets an [`OutlineNode`] up front and a
+/// [`ConstructDetail`] on selection. So no TypeScript is generated for it, and
+/// UI code cannot read `.detail` off something it holds before a selection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     pub id: NodeId,
     pub kind: NodeKind,
@@ -358,29 +377,11 @@ impl Import {
     }
 }
 
-/// One test a construct owes, as `allium plan` derives it.
-///
-/// Shown against the node it belongs to, so a rule's card can say what would
-/// have to be asserted for it to count as covered. The category is kept as the
-/// CLI's own string rather than an enum: there are seventeen of them today, they
-/// grow with releases, and none of this crate's behaviour branches on which.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../ui/src/lib/api/")]
-pub struct Obligation {
-    /// The CLI's stable id, such as `rule-success.BorrowCopy`.
-    pub id: String,
-    /// The CLI's category, such as `rule_success` or `transition_edge`.
-    pub category: String,
-    pub description: String,
-    /// What it is owed by: `BorrowCopy`, `Loan.status`.
-    pub construct: String,
-    pub module: String,
-    pub span: Option<Span>,
-}
-
 /// Every module, construct and relationship in one spec set.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../ui/src/lib/api/")]
+///
+/// What `--print-graph` and `/api/spec` print, and what the server holds. The
+/// browser reads it in two halves instead; see [`Outline`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpecGraph {
     /// The CLI version the documents were produced by.
     pub allium_version: String,
@@ -552,8 +553,10 @@ impl SpecGraph {
         self.nodes.dedup_by(|a, b| a.id == b.id);
         self.edges.sort();
         self.edges.dedup();
-        self.obligations.sort_by(|a, b| a.id.cmp(&b.id));
-        self.obligations.dedup_by(|a, b| a.id == b.id);
+        // `allium plan` ids are unique neither across modules nor within one
+        // file, so only a whole-value duplicate (a module ingested twice) goes.
+        self.obligations.sort_by(|a, b| obligation::order(a).cmp(&obligation::order(b)));
+        self.obligations.dedup();
     }
 }
 
@@ -927,6 +930,7 @@ mod tests {
                 construct: construct.to_owned(),
                 module: module.to_owned(),
                 span: None,
+                expression: None,
             });
         }
 
@@ -937,6 +941,71 @@ mod tests {
         assert_eq!(owed, ["a"], "not the other module's, and not the other rule's");
         assert_eq!(graph.obligations_for("lending", "Absent").count(), 0);
         assert_eq!(graph.obligations_for("absent", "BorrowCopy").count(), 0);
+    }
+
+    fn obligation(module: &str, id: &str, span: Option<Span>) -> Obligation {
+        Obligation {
+            id: id.to_owned(),
+            category: "rule_success".to_owned(),
+            description: String::new(),
+            construct: "BorrowCopy".to_owned(),
+            module: module.to_owned(),
+            span,
+            expression: None,
+        }
+    }
+
+    #[test]
+    fn two_modules_owing_an_obligation_with_the_same_id_keep_both() {
+        // `allium plan` ids are per file: every module with a `BorrowCopy`
+        // rule owes `rule-success.BorrowCopy`.
+        let mut graph = SpecGraph::new("v");
+        graph.obligations.push(obligation("lending", "rule-success.BorrowCopy", None));
+        graph.obligations.push(obligation("catalogue", "rule-success.BorrowCopy", None));
+        graph.normalise();
+        let modules: Vec<&str> =
+            graph.obligations.iter().map(|obligation| obligation.module.as_str()).collect();
+        assert_eq!(modules, ["catalogue", "lending"]);
+    }
+
+    #[test]
+    fn one_module_owing_the_same_id_at_two_spans_keeps_both() {
+        // Not even unique within a file: `watches.plan.json` names
+        // `surface-provides.S` twice, for two different operations.
+        let mut graph = SpecGraph::new("v");
+        let late = Some(Span::new(967, 984));
+        let early = Some(Span::new(945, 962));
+        graph.obligations.push(obligation("watches", "surface-provides.S", late));
+        graph.obligations.push(obligation("watches", "surface-provides.S", early));
+        graph.normalise();
+        let spans: Vec<Option<Span>> =
+            graph.obligations.iter().map(|obligation| obligation.span).collect();
+        assert_eq!(spans, [early, late]);
+    }
+
+    #[test]
+    fn an_obligation_ingested_twice_is_kept_once() {
+        let mut graph = SpecGraph::new("v");
+        let span = Some(Span::new(1, 2));
+        graph.obligations.push(obligation("lending", "rule-success.BorrowCopy", span));
+        graph.obligations.push(obligation("lending", "rule-success.BorrowCopy", span));
+        graph.normalise();
+        assert_eq!(graph.obligations.len(), 1);
+    }
+
+    #[test]
+    fn obligations_differing_past_the_span_are_both_kept_in_a_fixed_order() {
+        let mut graph = SpecGraph::new("v");
+        let mut b = obligation("m", "x", None);
+        b.category = "b".to_owned();
+        let mut a = obligation("m", "x", None);
+        a.category = "a".to_owned();
+        graph.obligations.push(b);
+        graph.obligations.push(a);
+        graph.normalise();
+        let categories: Vec<&str> =
+            graph.obligations.iter().map(|obligation| obligation.category.as_str()).collect();
+        assert_eq!(categories, ["a", "b"]);
     }
 
     #[test]

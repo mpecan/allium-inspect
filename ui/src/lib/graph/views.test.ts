@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import type { Edge } from "../api/Edge";
-import type { Node } from "../api/Node";
-import type { NodeDetail } from "../api/NodeDetail";
+import type { OutlineNode } from "../api/OutlineNode";
+import type { NodeSummary } from "../api/NodeSummary";
 import type { ViewKind } from "../client";
 import { ANSWERS, inView, moduleId, ownerOf, project, stateId } from "./views";
 
 const VIEWS: ViewKind[] = ["domain", "flow", "lifecycle", "chain", "modules"];
 
 function node(
-  kind: Node["kind"],
+  kind: OutlineNode["kind"],
   name: string,
-  detail: NodeDetail = { type: "none" },
+  detail: NodeSummary = { type: "none" },
   module = "catalogue",
-): Node {
+): OutlineNode {
   return {
     id: `${module}::${kind}::${name}`,
     kind,
@@ -21,15 +21,12 @@ function node(
     module,
     qualified: `${module}/${name}`,
     span: null,
-    detail,
-    prose: { note: [], guidance: [] },
+    summary: detail,
   };
 }
 
 const withLifecycle = node("entity", "Copy", {
   type: "entity",
-  kind: "internal",
-  parent: null,
   fields: [],
   transitions: [
     {
@@ -43,8 +40,6 @@ const withLifecycle = node("entity", "Copy", {
 
 const withoutLifecycle = node("entity", "Member", {
   type: "entity",
-  kind: "internal",
-  parent: null,
   fields: [],
   transitions: [],
 });
@@ -144,7 +139,7 @@ describe("project", () => {
 
     // The machine head carries no field rows: eight of them under every entity
     // would bury the states this view exists to show.
-    expect(drawn.find((n) => n.name === "Copy")?.detail).toEqual({ type: "none" });
+    expect(drawn.find((n) => n.name === "Copy")?.summary).toEqual({ type: "none" });
 
     const transition = wires.find((wire) => wire.kind === "mutates");
     expect(transition?.from).toContain("available");
@@ -168,8 +163,6 @@ describe("project", () => {
     // next to some other entity's machine, which reads as belonging to that one.
     const cyclic = node("entity", "Attachment", {
       type: "entity",
-      kind: "internal",
-      parent: null,
       fields: [],
       transitions: [
         {
@@ -192,9 +185,9 @@ describe("project", () => {
   it("marks a terminal state on the node rather than only in the inspector", () => {
     const { nodes: drawn } = project("lifecycle", nodes, edges);
     const lost = drawn.find((node) => node.name === "lost");
-    expect(lost?.detail).toEqual({ type: "enum", values: ["terminal"] });
+    expect(lost?.summary).toEqual({ type: "enum", values: ["terminal"] });
     const available = drawn.find((node) => node.name === "available");
-    expect(available?.detail).toEqual({ type: "enum", values: [] });
+    expect(available?.summary).toEqual({ type: "enum", values: [] });
   });
 
   it("draws nothing for an entity whose lifecycle has no transitions", () => {
@@ -205,8 +198,6 @@ describe("project", () => {
   it("gives every state a distinct id, across entities and fields", () => {
     const second = node("entity", "Loan", {
       type: "entity",
-      kind: "internal",
-      parent: null,
       fields: [],
       transitions: [
         {
@@ -321,12 +312,12 @@ describe("the modules view", () => {
   it("counts what each file holds and how far it reaches", () => {
     const { nodes } = project("modules", graph().nodes, graph().edges);
     const identity = nodes.find((n) => n.name === "identity");
-    expect(identity?.detail.type).toBe("config");
-    if (identity?.detail.type !== "config") {
+    expect(identity?.summary.type).toBe("config");
+    if (identity?.summary.type !== "config") {
       throw new Error("the census renders through the config rows");
     }
     const census = Object.fromEntries(
-      identity.detail.parameters.map((p) => [p.name, p.type_expr]),
+      identity.summary.parameters.map((p) => [p.name, p.type_expr]),
     );
     expect(census).toEqual({
       constructs: "2",
@@ -439,6 +430,6 @@ describe("switched-off modules, as the boxes their references arrive from", () =
   it("gives a destination box no census, unlike the modules view", () => {
     const { nodes } = project("domain", spread().nodes, spread().edges, new Set(["identity"]));
     const port = nodes.find((n) => n.id === moduleId("identity"));
-    expect(port?.detail.type).toBe("none");
+    expect(port?.summary.type).toBe("none");
   });
 });

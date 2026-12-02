@@ -45,8 +45,8 @@ pub fn one_line(source: &str) -> String {
     out
 }
 
-/// Collapse internal runs of whitespace to single spaces.
-fn squeeze(text: &str) -> String {
+/// Collapse internal runs of whitespace to single spaces, and trim the ends.
+pub(crate) fn squeeze(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut spaced = false;
     for character in text.chars() {
