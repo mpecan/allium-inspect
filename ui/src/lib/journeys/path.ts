@@ -20,6 +20,7 @@ import type { Walk } from "../api/Walk";
 export const WAYS: readonly Touched[] = [
   "set_off",
   "fired",
+  "fired_in_part",
   "refused",
   "undecided",
   "not_simulated",
@@ -30,6 +31,7 @@ export const WAYS: readonly Touched[] = [
 export const WAY: Record<Touched, string> = {
   set_off: "set off",
   fired: "fired",
+  fired_in_part: "fired, but not all it ensures was applied",
   refused: "refused by the spec",
   undecided: "could not be decided",
   not_simulated: "not run by this simulator",

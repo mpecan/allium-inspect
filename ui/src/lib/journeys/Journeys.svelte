@@ -58,8 +58,12 @@
 
   /** Whether the middle shows one journey's steps or every journey on a map. */
   let shape = $state<"steps" | "map">("steps");
-  /** The step whose route through the spec is open, if one is. */
-  let routeOf = $state<number | null>(null);
+  /**
+   * The step whose route through the spec is open, if one is — and of which
+   * journey, so a re-walk that renames or drops it closes the route rather
+   * than showing another journey's step under its number.
+   */
+  let routeOf = $state<{ journey: string; step: number } | null>(null);
 
   /** Open a journey's steps, from the map or from a link between journeys. */
   function open(name: string) {
@@ -510,7 +514,7 @@
                 type="button"
                 class="route"
                 title="Draw the route this step took through the spec"
-                onclick={() => (routeOf = step.number)}
+                onclick={() => (routeOf = { journey: walk.name, step: step.number })}
               >
                 In the spec
               </button>
@@ -583,10 +587,10 @@
     <Cast walk={current.walk} at={stepIndex} />
   {/if}
 
-  {#if current && routeOf !== null}
+  {#if current && routeOf !== null && routeOf.journey === current.walk.name}
     <JourneyPath
       walk={current.walk}
-      step={routeOf}
+      step={routeOf.step}
       {nodes}
       {edges}
       {severities}

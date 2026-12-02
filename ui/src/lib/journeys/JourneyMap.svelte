@@ -37,6 +37,13 @@
     journeyMap(narrowed ? walks.filter((entry) => chained.has(entry.walk.name)) : walks),
   );
   const linked = $derived(drawn.edges.length);
+  /**
+   * What the boxes say and which arrows there are. The canvas lays out again
+   * only when the set of ids changes, and a re-walk keeps the ids while it
+   * changes a verdict or adds an `after:` between two journeys already drawn;
+   * without this the boxes would keep saying what they said before.
+   */
+  const said = $derived(JSON.stringify([drawn.nodes.map((node) => node.summary), drawn.edges]));
   // A verdict is not a diagnostic, and a journey that is not supported yet is
   // a backlog item rather than an error: the boxes carry no severity badge.
   const NONE = new Map<string, Severity>();
@@ -44,6 +51,7 @@
 
 <div class="map">
   <div class="stage">
+    {#key said}
     <Canvas
       {engine}
       view="modules"
@@ -61,6 +69,7 @@
       }}
       bare={drawn.nodes.length < 12}
     />
+    {/key}
   </div>
   <p class="prose caveat">
     {walks.length} journey{walks.length === 1 ? "" : "s"}

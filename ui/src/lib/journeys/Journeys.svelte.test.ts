@@ -1027,6 +1027,25 @@ describe("Journeys · how they join, and where they go in the spec", () => {
     });
     await fireEvent.click(screen.getByRole("button", { name: "In the spec" }));
     expect(screen.getByRole("status").textContent).toMatch(/gone::rule::Vanished/);
+    // And the stage does not contradict it by saying the step reached nothing.
+    expect(screen.queryByText(/This step reached nothing/)).toBeNull();
+    expect(screen.getByText(/Nothing this reached is in the spec on screen/)).toBeTruthy();
+  });
+
+  it("closes the route when a re-walk no longer has the journey it was for", async () => {
+    const shown = render(Journeys, {
+      report: report([touching([{ node: RULE, how: "fired" }])]),
+      failure: null,
+      nodes: [node(RULE)],
+      edges: [],
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "In the spec" }));
+    expect(screen.getByRole("region", { name: "How each was touched" })).toBeTruthy();
+    // Renamed in the file: the list falls back to the first journey there is,
+    // and the open route must not carry on under another journey's title.
+    const renamed = { ...touching([{ node: RULE, how: "fired" }]), name: "Renamed", title: "Renamed" };
+    await shown.rerender({ report: report([renamed]), failure: null, nodes: [node(RULE)], edges: [] });
+    expect(screen.queryByRole("region", { name: "How each was touched" })).toBeNull();
   });
 
   it("offers no route for a step that reached nothing in the spec", () => {

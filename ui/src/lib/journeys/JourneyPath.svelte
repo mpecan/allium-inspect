@@ -44,7 +44,8 @@
   let panel = $state<HTMLDialogElement | null>(null);
   let picked = $state<string | null>(null);
 
-  const shown = $derived(route(touchesOf(walk, scope), nodes, edges));
+  const touches = $derived(touchesOf(walk, scope));
+  const shown = $derived(route(touches, nodes, edges));
   const heading = $derived(walk.steps.find((s) => s.number === step));
 
   $effect(() => {
@@ -103,14 +104,18 @@
 
   <div class="body">
     <div class="stage">
-      {#if shown.nodes.length === 0}
+      {#if touches.length > 0 && shown.nodes.length === 0}
+        <p class="prose empty">
+          Nothing this reached is in the spec on screen — see the list beside
+          this.
+        </p>
+      {:else if shown.nodes.length === 0}
         <p class="prose empty">
           {#if scope === null}
             No step of this journey reached anything in the spec.
           {:else}
             This step reached nothing in the spec: it set nothing off and
-            nothing ran. A step that only lets time pass, or only asserts, has
-            no route to draw.
+            nothing was due. A step that only asserts has no route to draw.
           {/if}
         </p>
       {:else}
