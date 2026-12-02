@@ -230,6 +230,39 @@ mod tests {
         }
     }
 
+    fn ground(kept: bool) -> inspect_journey::Ground {
+        inspect_journey::Ground {
+            journey: "SignsUp".to_owned(),
+            title: "Signs Up".to_owned(),
+            verdict: Verdict::Specified,
+            held: 1,
+            of: 1,
+            line: 2,
+            kept,
+            handed: if kept {
+                Vec::new()
+            } else {
+                vec![inspect_journey::Handed { from: "user".to_owned(), to: "ines".to_owned() }]
+            },
+        }
+    }
+
+    /// Each `uses:` line, with what it handed over — and no `uses` key at all
+    /// for a journey that only continues from another, so a set that never
+    /// wrote one reads as it always did.
+    #[test]
+    fn a_finding_lists_its_uses_only_when_it_has_some() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        walk.ground = vec![ground(true), ground(false)];
+        let found = finding(&walk);
+        let uses = found["uses"].as_array().expect("listed");
+        assert_eq!(uses.len(), 1, "{found:#}");
+        assert_eq!(uses[0]["handed"][0]["to"], "ines");
+
+        walk.ground = vec![ground(true)];
+        assert!(finding(&walk).get("uses").is_none());
+    }
+
     #[test]
     fn the_envelope_is_the_one_allium_prints() {
         // A caller that already reads `allium analyse` reads this with the same

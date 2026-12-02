@@ -903,3 +903,32 @@ journey Both {
         ]
     );
 }
+
+/// An instance the file's world *describes* in `given`, rather than casts, is
+/// as much the file's as a cast member: laid out inside a use, it is still
+/// this journey's to name.
+#[test]
+fn a_file_worlds_given_instance_laid_out_inside_a_use_is_still_named() {
+    let source = "\
+world {
+    given:
+        desk: Member { name: \"Desk\" }
+}
+
+journey SheOpensUp {
+    1. it is there
+        then desk.name = \"Desk\"
+}
+
+journey AfterOpening {
+    uses: SheOpensUp
+    1. still there
+        then desk.name = \"Desk\"
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let walk = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    held(&walk);
+    assert_eq!(instances(&walk, "Member"), 1, "laid out once");
+}

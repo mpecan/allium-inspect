@@ -254,6 +254,15 @@ fn a_use_goes_above_the_steps() {
     assert!(error.message.contains("above the steps"), "{error:?}");
 }
 
+/// A name is letters, digits and `_` anywhere but first: `second_copy` is one.
+#[test]
+fn a_use_hands_over_names_with_underscores() {
+    let uses = uses_of("journey L {\n    uses: Shelves with copy as second_copy\n}\n");
+    assert_eq!(uses[0].renames, renamed(&[("copy", "second_copy")]));
+    let uses = uses_of("journey L {\n    uses: Shelves with _copy as copy_2\n}\n");
+    assert_eq!(uses[0].renames, renamed(&[("_copy", "copy_2")]));
+}
+
 #[test]
 fn using_nothing_named_is_refused() {
     let error = parse("journey B {\n    uses:\n}\n").expect_err("names none");
