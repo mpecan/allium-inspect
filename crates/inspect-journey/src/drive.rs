@@ -131,6 +131,7 @@ impl Walker<'_> {
         use inspect_sim::Disposition;
         self.firings += 1;
         let outcome = step(self.spec, self.program, self.sources, &self.world, event);
+        crate::touched::record(&mut self.touched, self.spec, event, &outcome);
         let turn = self.firings;
         // Refused or fired, a rule decided by a convention says so on the step.
         self.assumed.extend(outcome.rules.iter().flat_map(|rule| rule.assumed.iter().cloned()));

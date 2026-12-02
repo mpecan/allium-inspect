@@ -56,6 +56,7 @@ function walk(worlds: World[]): Walk {
       outcomes: [],
       asides: [],
       assumed: [],
+      touched: [],
       world: each,
     })),
   };

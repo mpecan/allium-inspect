@@ -37,6 +37,7 @@ mod states;
 mod terms;
 mod tie;
 pub mod title;
+pub mod touched;
 mod words;
 mod world;
 
@@ -52,3 +53,4 @@ pub use journey::{
 pub use parse::{ParseError, parse};
 pub use report::{Strictness, as_json, passes, render};
 pub use run::{CastMember, Origin, Outcome, Walk, Walked, notes_outside_steps, walk};
+pub use touched::{Touch, Touched};

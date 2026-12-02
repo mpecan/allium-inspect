@@ -142,6 +142,12 @@ pub struct Walked {
     /// assumed one.
     #[serde(default)]
     pub assumed: Vec<inspect_sim::Assumption>,
+    /// What the step touched in the spec, as the graph's ids, in the order it
+    /// touched them: the trigger an act set off, each rule that woke and what
+    /// became of it, and what was made. So a step can be drawn as a route
+    /// through the spec rather than only read as sentences about one.
+    #[serde(default)]
+    pub touched: Vec<crate::touched::Touch>,
     /// The world as it stood when this step finished.
     ///
     /// Kept per step rather than only at the end, because the question a

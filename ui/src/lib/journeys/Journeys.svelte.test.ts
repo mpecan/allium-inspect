@@ -69,6 +69,7 @@ function walk(
         outcomes,
         asides,
         assumed,
+        touched: [],
         world: world(),
       },
     ],

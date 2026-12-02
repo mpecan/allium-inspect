@@ -318,6 +318,7 @@ mod tests {
             outcomes,
             asides: Vec::new(),
             assumed: Vec::new(),
+            touched: Vec::new(),
             world: inspect_sim::World::new(),
         }
     }
