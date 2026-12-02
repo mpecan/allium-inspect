@@ -229,4 +229,86 @@ mod tests {
         record(&mut touched, &spec, (&event, None), &turn);
         assert_eq!(touched.last().map(|t| t.node.as_str()), Some("lending::entity::Copy"));
     }
+
+    fn t(node: &str, how: Touched) -> Touch {
+        Touch { node: node.to_owned(), how }
+    }
+
+    #[test]
+    fn a_rule_the_graph_does_not_have_is_not_named() {
+        // An id the canvas cannot find would be a step pointing at nothing.
+        let (spec, event, mut turn) = made_in_catalogue();
+        turn.rules[0].rule = "lending::rule::Nowhere".to_owned();
+        let mut touched = Vec::new();
+        record(&mut touched, &spec, (&event, None), &turn);
+        assert!(touched.iter().all(|touch| touch.node != "lending::rule::Nowhere"), "{touched:?}");
+    }
+
+    #[test]
+    fn made_somewhere_that_does_not_declare_it_is_the_declaring_construct_by_id() {
+        // Only an entity, value or variant of that name, never another kind or
+        // another name, however its id sorts.
+        let mut spec = SpecGraph::new("test");
+        for (module, kind, name) in [
+            ("aaa", NodeKind::Entity, "Other"),
+            ("aab", NodeKind::Rule, "Copy"),
+            ("catalogue", NodeKind::Entity, "Copy"),
+            ("zoo", NodeKind::Value, "Copy"),
+        ] {
+            spec.nodes.push(Node::new(module, kind, name));
+        }
+        assert_eq!(
+            made(&spec, "nowhere", "Copy"),
+            Some(NodeId::new("catalogue", NodeKind::Entity, "Copy"))
+        );
+        assert_eq!(made(&spec, "nowhere", "Missing"), None);
+    }
+
+    #[test]
+    fn a_note_about_an_id_the_graph_does_not_have_says_nothing() {
+        let (spec, ..) = made_in_catalogue();
+        let mut touched = Vec::new();
+        note(&mut touched, &spec, "lending::rule::Nowhere", Touched::Undecided);
+        assert!(touched.is_empty());
+        note(&mut touched, &spec, "lending::rule::Shelve", Touched::Undecided);
+        assert_eq!(touched, [t("lending::rule::Shelve", Touched::Undecided)]);
+    }
+
+    #[test]
+    fn undoing_a_trial_keeps_what_it_set_off_restates_its_rules_and_unmakes_what_it_made() {
+        let mut touched = vec![t("m::rule::Before", Touched::Fired)];
+        touched.extend([
+            t("m::trigger::Act", Touched::SetOff),
+            t("m::rule::Run", Touched::Fired),
+            t("m::rule::Other", Touched::FiredInPart),
+            t("m::entity::Thing", Touched::Created),
+        ]);
+        undo(&mut touched, 1, Touched::Refused);
+        assert_eq!(
+            touched,
+            [
+                t("m::rule::Before", Touched::Fired),
+                t("m::trigger::Act", Touched::SetOff),
+                t("m::rule::Run", Touched::Refused),
+                t("m::rule::Other", Touched::Refused),
+            ]
+        );
+    }
+
+    #[test]
+    fn one_construct_touched_two_ways_is_listed_under_each_and_once_per_way() {
+        let mut touched = Vec::new();
+        add(&mut touched, "m::rule::R", Touched::Fired);
+        add(&mut touched, "m::rule::R", Touched::Fired);
+        add(&mut touched, "m::rule::R", Touched::Refused);
+        add(&mut touched, "m::rule::S", Touched::Fired);
+        assert_eq!(
+            touched,
+            [
+                t("m::rule::R", Touched::Fired),
+                t("m::rule::R", Touched::Refused),
+                t("m::rule::S", Touched::Fired),
+            ]
+        );
+    }
 }
