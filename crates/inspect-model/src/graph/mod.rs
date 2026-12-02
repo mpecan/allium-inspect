@@ -30,7 +30,7 @@ pub use detail::{
 };
 pub use digest::digest;
 pub use fold::Excerpt;
-pub use obligation::{Obligation, ObligationExpression, SourcePart};
+pub use obligation::{Obligation, ObligationExpression, PlanFact, SourcePart};
 pub use outline::{
     ActorSummary, ConstructDetail, EntitySummary, FieldSummary, InvariantSummary, ModuleDetail,
     NodeSummary, Outline, OutlineNode, RuleSummary, SurfaceSummary, TriggerSummary,
@@ -931,6 +931,7 @@ mod tests {
                 module: module.to_owned(),
                 span: None,
                 expression: None,
+                detail: Vec::new(),
             });
         }
 
@@ -952,6 +953,7 @@ mod tests {
             module: module.to_owned(),
             span,
             expression: None,
+            detail: Vec::new(),
         }
     }
 

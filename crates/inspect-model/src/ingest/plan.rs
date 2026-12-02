@@ -19,8 +19,8 @@ use serde_json::Value;
 
 use crate::{
     graph::{
-        Edge, EdgeKind, Node, NodeDetail, NodeId, NodeKind, Obligation, SpecGraph, TriggerDetail,
-        TriggerSource,
+        Edge, EdgeKind, Node, NodeDetail, NodeId, NodeKind, Obligation, PlanFact, SpecGraph,
+        TriggerDetail, TriggerSource,
     },
     ingest::{expression, json},
 };
@@ -50,7 +50,36 @@ pub fn ingest(document: &Value, module: &str, source: &str, graph: &mut SpecGrap
             module: module.to_owned(),
             span,
             expression,
+            detail: facts(obligation.get("detail")),
         });
+    }
+}
+
+/// An obligation's `detail` as `allium plan` reports it: each key with its
+/// values, in the CLI's key order. A list gives one value per item, anything
+/// else one value; text is kept as text and the rest as the JSON it is.
+fn facts(detail: Option<&Value>) -> Vec<PlanFact> {
+    match detail {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Object(entries)) => entries
+            .iter()
+            .map(|(key, value)| PlanFact { key: key.clone(), values: values(value) })
+            .collect(),
+        Some(other) => vec![PlanFact { key: "detail".to_owned(), values: values(other) }],
+    }
+}
+
+fn values(value: &Value) -> Vec<String> {
+    match value {
+        Value::Array(items) => items.iter().map(written).collect(),
+        other => vec![written(other)],
+    }
+}
+
+fn written(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
     }
 }
 
@@ -339,5 +368,68 @@ mod tests {
         let mut graph = SpecGraph::new("test");
         ingest(&document, "m", "rule R {}", &mut graph);
         assert!(graph.obligations.iter().all(|obligation| obligation.expression.is_none()));
+    }
+
+    fn detail_of(detail: Value) -> Vec<PlanFact> {
+        let document = json!({"obligations": [
+            {"category": "transition_edge", "id": "a", "source_construct": "Book.status", "detail": detail},
+        ]});
+        let mut graph = SpecGraph::new("test");
+        ingest(&document, "m", "", &mut graph);
+        graph.obligations.remove(0).detail
+    }
+
+    fn fact(key: &str, values: &[&str]) -> PlanFact {
+        PlanFact { key: key.to_owned(), values: values.iter().map(|&v| v.to_owned()).collect() }
+    }
+
+    #[test]
+    fn an_obligations_detail_is_kept_as_allium_plan_reports_it() {
+        // In the CLI's key order, each key with its values: a list item by
+        // item, a scalar as itself.
+        let detail = detail_of(json!({
+            "entity": "Book", "field": "status", "from": "listed", "to": "withdrawn",
+        }));
+        assert_eq!(
+            detail,
+            [
+                fact("entity", &["Book"]),
+                fact("field", &["status"]),
+                fact("from", &["listed"]),
+                fact("to", &["withdrawn"]),
+            ]
+        );
+        assert_eq!(
+            detail_of(json!({"fields": ["flag", "is_admin"], "surface": "AdminPanel"})),
+            [fact("fields", &["flag", "is_admin"]), fact("surface", &["AdminPanel"])]
+        );
+    }
+
+    #[test]
+    fn a_detail_value_that_is_not_text_is_shown_as_the_json_it_is() {
+        // Numbers, booleans and anything nested are not reinterpreted: they are
+        // shown as allium plan wrote them, so nothing in them is lost.
+        assert_eq!(
+            detail_of(json!({"count": 2, "strict": true, "none": null, "nested": {"a": [1]}})),
+            [
+                fact("count", &["2"]),
+                fact("strict", &["true"]),
+                fact("none", &["null"]),
+                fact("nested", &["{\"a\":[1]}"]),
+            ]
+        );
+        assert_eq!(detail_of(json!({"states": []})), [fact("states", &[])]);
+    }
+
+    #[test]
+    fn an_obligation_with_no_detail_object_has_no_facts() {
+        assert!(detail_of(Value::Null).is_empty());
+        let document =
+            json!({"obligations": [{"category": "x", "id": "a", "source_construct": "R"}]});
+        let mut graph = SpecGraph::new("test");
+        ingest(&document, "m", "", &mut graph);
+        assert!(graph.obligations[0].detail.is_empty());
+        // A bare value where an object belongs is still not dropped.
+        assert_eq!(detail_of(json!("odd")), [fact("detail", &["odd"])]);
     }
 }

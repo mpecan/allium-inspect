@@ -13,7 +13,7 @@
 // modules that `allium check` accepts.
 //
 //   node scripts/large-spec-set.mjs SRC OUT COPIES
-//   just large-set 10 target/large-480
+//   just large-set 10 target/large-490
 //
 // Not in `check`: it produces input for a measurement, it asserts nothing.
 

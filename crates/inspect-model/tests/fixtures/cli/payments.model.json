@@ -1,0 +1,1 @@
+{"diagnostics":[],"entities":[{"fields":[{"name":"amount","type_expr":"Integer"},{"enum_values":["pending","settled"],"name":"status","type_expr":"pending | settled"}],"kind":"internal","name":"Payment","transition_graphs":[{"edges":[{"from":"pending","to":"settled"}],"field":"status","states":["pending","settled"],"terminal":["settled"]}]}],"version":3}
