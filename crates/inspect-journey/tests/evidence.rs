@@ -32,11 +32,12 @@ fn texts() -> std::collections::BTreeMap<StepId, String> {
 fn every_step_of_every_journey_in_the_file_is_sliced() {
     let texts = texts();
 
-    // Three journeys, of five, five and three steps.
-    assert_eq!(texts.len(), 13, "steps found: {:?}", texts.keys().collect::<Vec<_>>());
+    // Four journeys, of five, two, five and three steps.
+    assert_eq!(texts.len(), 15, "steps found: {:?}", texts.keys().collect::<Vec<_>>());
     assert!(texts.contains_key(&StepId::new("SomebodyMeetsASpecTheyDidNotWrite", 5)));
     assert!(texts.contains_key(&StepId::new("AnEditReachesTheReaderWithoutBeingAskedAbout", 5)));
     assert!(texts.contains_key(&StepId::new("NarrowingToOneFileStillShowsWhatItNeeds", 3)));
+    assert!(texts.contains_key(&StepId::new("ASpecSetHasBeenRead", 2)));
 }
 
 #[test]
