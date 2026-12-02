@@ -709,8 +709,33 @@ fn every_recorded_obligation_survives_into_the_graph() {
             value["obligations"].as_array().map_or(0, Vec::len)
         })
         .sum();
-    assert_eq!(recorded, 798, "the recordings changed; re-read what this test counts");
+    assert_eq!(recorded, 805, "the recordings changed; re-read what this test counts");
     assert_eq!(whole_set().obligations.len(), recorded);
+}
+
+#[test]
+fn every_recorded_obligation_detail_survives_into_the_graph() {
+    // allium 3.7.2's plan names, for four categories, what the test is about
+    // (an entity's fields, a transition's two states). Each one recorded must
+    // reach the graph with a fact per key, so the panel never shows less of it
+    // than the CLI said.
+    let mut recorded = 0;
+    let mut keys = 0;
+    for module in every_recorded_module() {
+        let document = read(&fixtures().join(format!("cli/{module}.plan.json")));
+        let value: serde_json::Value = serde_json::from_str(&document).expect("plan is JSON");
+        for obligation in value["obligations"].as_array().into_iter().flatten() {
+            if let Some(detail) = obligation["detail"].as_object() {
+                recorded += 1;
+                keys += detail.len();
+            }
+        }
+    }
+    assert_eq!(recorded, 151, "the recordings changed; re-read what this test counts");
+    let graph = whole_set();
+    let with: Vec<_> = graph.obligations.iter().filter(|o| !o.detail.is_empty()).collect();
+    assert_eq!(with.len(), recorded);
+    assert_eq!(with.iter().map(|o| o.detail.len()).sum::<usize>(), keys);
 }
 
 #[test]
@@ -828,7 +853,7 @@ fn the_module_details_together_hold_every_obligation() {
         carried.extend(detail.unattached.iter().map(key));
     }
     let mut expected: Vec<String> = graph.obligations.iter().map(key).collect();
-    assert_eq!(expected.len(), 798, "every recorded obligation is in the graph");
+    assert_eq!(expected.len(), 805, "every recorded obligation is in the graph");
     carried.sort();
     expected.sort();
     assert_eq!(carried.len(), expected.len(), "each obligation is carried exactly once");
@@ -836,7 +861,11 @@ fn the_module_details_together_hold_every_obligation() {
 }
 
 #[test]
-fn every_recorded_obligation_attaches_to_a_construct() {
+fn only_the_contracts_obligation_attaches_to_no_construct() {
+    // A contract is a construct allium plan owes tests for and this tool does
+    // not draw. `payments` declares one so the module panel's list of what is
+    // owed by nothing drawn has a real instance; every other recorded
+    // obligation must find its construct.
     let graph = whole_set();
     let unattached: Vec<String> = every_module_detail(&graph)
         .iter()
@@ -845,12 +874,16 @@ fn every_recorded_obligation_attaches_to_a_construct() {
             format!("{}: {} ({})", obligation.module, obligation.id, obligation.construct)
         })
         .collect();
-    assert!(unattached.is_empty(), "attached to no construct: {unattached:#?}");
+    assert_eq!(
+        unattached,
+        ["payments: contract-signature.Ledger.post (Ledger.post)"],
+        "attached to no construct"
+    );
 }
 
 #[test]
 fn every_recorded_expression_is_located() {
-    // The CLI's `expression` is the author's text 142 times in 152; the other
+    // The CLI's `expression` is the author's text 143 times in 153; the other
     // ten are collapsed or re-joined, and each must still be found in the file
     // rather than shown in the CLI's spelling.
     let graph = whole_set();
@@ -864,7 +897,7 @@ fn every_recorded_expression_is_located() {
         .collect();
     let with: Vec<&inspect_model::Obligation> =
         graph.obligations.iter().filter(|obligation| obligation.expression.is_some()).collect();
-    assert_eq!(with.len(), 152, "the recordings changed; re-read what this test counts");
+    assert_eq!(with.len(), 153, "the recordings changed; re-read what this test counts");
     let mut unlocated = Vec::new();
     for obligation in with {
         let Some(expression) = &obligation.expression else { continue };

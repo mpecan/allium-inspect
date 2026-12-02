@@ -19,6 +19,7 @@
   // detail, and until it is here the panel says it is reading rather than
   // implying there are none.
 
+  import type { Obligation } from "../api/Obligation";
   import type { Span } from "../api/Span";
   import type { ModuleState } from "../detail";
   import type { ModuleReport } from "../graph/modules";
@@ -37,6 +38,11 @@
   }
 
   const { report, path, onselect, detail, onretry, onspan }: Props = $props();
+
+  /** What the obligations are owed by, each name once, in the order given. */
+  function owners(obligations: Obligation[]): string[] {
+    return [...new Set(obligations.map((obligation) => obligation.construct))];
+  }
 
   const reach = $derived(report.exported.length);
 </script>
@@ -69,12 +75,12 @@
     {@const unattached = detail.detail.unattached}
     {#if unattached.length > 0}
       <section>
-        <h3>Owed by no construct</h3>
+        <h3>Owed by constructs not drawn here</h3>
         <p class="prose">
           {unattached.length} obligation{unattached.length === 1 ? "" : "s"} in this module
-          name{unattached.length === 1 ? "s" : ""} no construct in it. allium plan reported
-          {unattached.length === 1 ? "it" : "them"}; this tool found nowhere to attach
-          {unattached.length === 1 ? "it" : "them"}.
+          {unattached.length === 1 ? "is" : "are"} owed by {owners(unattached).join(", ")}.
+          allium plan derives tests for {owners(unattached).length === 1 ? "it" : "them"}, but this
+          tool draws no construct by that name — a contract, for one, is not drawn.
         </p>
         <Obligations obligations={unattached} {onspan} />
       </section>

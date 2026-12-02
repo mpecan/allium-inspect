@@ -8,13 +8,14 @@ import type { ModuleState } from "../detail";
 import ModulePanel from "./ModulePanel.svelte";
 
 const ORPHAN: Obligation = {
-  id: "rule-success.Gone",
-  category: "rule_success",
-  description: "Verify rule Gone succeeds",
-  construct: "Gone",
-  module: "lending",
+  id: "contract-signature.Ledger.post",
+  category: "contract_signature",
+  description: "Verify Ledger.post has the declared signature",
+  construct: "Ledger.post",
+  module: "payments",
   span: { start: 4, end: 9 },
   expression: null,
+  detail: [],
 };
 
 function show(detail: ModuleState) {
@@ -36,19 +37,24 @@ function ready(unattached: Obligation[]): ModuleState {
   return { kind: "ready", detail: { digest: "d1", module: "lending", constructs: [], unattached } };
 }
 
-describe("ModulePanel · obligations naming no construct", () => {
-  it("lists them, and says the tool found nowhere to attach them", () => {
+describe("ModulePanel · obligations owed by constructs not drawn", () => {
+  it("lists them, naming what they are owed by and that it is not drawn here", () => {
     // Dropping them would leave the module owing fewer tests than allium plan
-    // said, and nothing on screen would show it.
-    show(ready([ORPHAN]));
-    expect(screen.getByRole("heading", { name: "Owed by no construct" })).toBeTruthy();
-    expect(screen.getByText(/1 obligation in this module names no construct in it/)).toBeTruthy();
-    expect(screen.getByText("Verify rule Gone succeeds")).toBeTruthy();
+    // said, and nothing on screen would show it. Saying they name *no*
+    // construct would be false: a contract is one, this tool just draws none.
+    const other = { ...ORPHAN, id: "contract-signature.Ledger.void", construct: "Ledger.void" };
+    show(ready([ORPHAN, other, ORPHAN]));
+    expect(screen.getByRole("heading", { name: "Owed by constructs not drawn here" })).toBeTruthy();
+    const said = screen.getByText(/3 obligations in this module/);
+    // Each name once, in the order allium plan gave them.
+    expect(said.textContent).toMatch(/Ledger\.post, Ledger\.void/);
+    expect(said.textContent).not.toMatch(/Ledger\.post.*Ledger\.post/);
+    expect(screen.getAllByText("Verify Ledger.post has the declared signature")).toHaveLength(3);
   });
 
   it("says nothing when every obligation found its construct", () => {
     show(ready([]));
-    expect(screen.queryByRole("heading", { name: "Owed by no construct" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Owed by constructs not drawn here" })).toBeNull();
     expect(screen.queryByText(/Reading what this module owes/)).toBeNull();
   });
 

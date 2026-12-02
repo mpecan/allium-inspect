@@ -1,7 +1,7 @@
 //! Finding the expression `allium plan` names in the text the author wrote.
 //!
-//! The CLI's `expression` is the author's text most of the time — 142 of the
-//! 152 in the recordings are a verbatim slice of the obligation's span — and
+//! The CLI's `expression` is the author's text most of the time — 143 of the
+//! 153 in the recordings are a verbatim slice of the obligation's span — and
 //! not always. A constructor call written across lines comes back collapsed
 //! onto one (`Loan.created( copy: copy, … )`), and several statements come back
 //! joined with `\n` and their indentation dropped. Stipulation 3 says show what

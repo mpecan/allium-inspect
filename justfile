@@ -287,7 +287,7 @@ refresh-fixtures:
     @bash scripts/refresh-fixtures.sh
 
 # A large spec set for measuring: the fixture specs repeated COPIES times
-# (10 copies is 480 files). Not in `check`; it produces input, not a verdict.
+# (10 copies is 490 files). Not in `check`; it produces input, not a verdict.
 
 # Write the fixture specs COPIES times into OUT, each copy a closed module set.
 large-set COPIES OUT:

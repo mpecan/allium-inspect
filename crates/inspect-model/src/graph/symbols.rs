@@ -647,6 +647,7 @@ mod tests {
             module: "m".to_owned(),
             span: None,
             expression,
+            detail: Vec::new(),
         }
     }
 

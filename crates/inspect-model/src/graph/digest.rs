@@ -110,6 +110,7 @@ mod tests {
             module: "lending".to_owned(),
             span: None,
             expression: None,
+            detail: Vec::new(),
         });
         assert_ne!(digest(&graph(), SOURCES), digest(&changed, SOURCES));
     }

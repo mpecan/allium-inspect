@@ -164,9 +164,14 @@ reader shown less than the spec says. Obligations are attached on the server,
 each to exactly one construct (`Obligation::owner`: a rule and the trigger named
 after it share a name, and the rule owns it), and what attaches to none is
 carried as the module's `unattached`, so the join can neither lose one nor list
-one twice. An obligation's `expression` is located in the source
-(`ingest/expression.rs`) and shown as sliced; when it cannot be found, the CLI's
-text is kept and labelled as the CLI's, per stipulation 3. Every half
+one twice. That list is real, not defensive: allium plan owes tests to
+constructs this tool draws no node for — a `contract`'s signature — and
+`payments.allium` in the fixtures declares one so it has an instance. An
+obligation's `expression` is located in the source (`ingest/expression.rs`) and
+shown as sliced; when it cannot be found, the CLI's text is kept and labelled as
+the CLI's, per stipulation 3. Its `detail` (which fields, which two states) is
+kept key by key as `PlanFact`s rather than typed: it is the CLI's account, its
+shape differs by category, and it is shown as allium plan's words. Every half
 carries the `digest` of the inspection (`graph/digest.rs`), the server refuses
 a request naming another one with 409, and the UI checks an answer against the
 outline on screen *when it arrives* — so text from one version of a spec is

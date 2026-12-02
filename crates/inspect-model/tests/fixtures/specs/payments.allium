@@ -1,0 +1,23 @@
+-- allium: 3
+-- A contract is a construct allium plan owes tests for and this tool does not
+-- draw, so its obligations reach the module panel as owed by nothing drawn.
+
+entity Payment {
+    amount: Integer
+    status: pending | settled
+
+    transitions status {
+        pending -> settled
+        terminal: settled
+    }
+}
+
+contract Ledger {
+    post: (amount: Integer) -> Boolean
+}
+
+rule Settle {
+    when: SettlePayment(payment)
+    requires: payment.status = pending
+    ensures: payment.status = settled
+}

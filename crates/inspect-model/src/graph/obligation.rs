@@ -32,6 +32,23 @@ pub struct Obligation {
     /// The expression the obligation is about, when `allium plan` names one:
     /// the precondition that must fail, the creation that must happen.
     pub expression: Option<ObligationExpression>,
+    /// What else `allium plan` says the test is about — the fields an entity
+    /// must have, the two states of a transition — in the CLI's own key order.
+    /// Kept as the CLI reports it rather than read into types: the shape
+    /// differs by category and grows with releases. Empty when it says none.
+    pub detail: Vec<PlanFact>,
+}
+
+/// One entry of an obligation's [`detail`](Obligation::detail): `entity` with
+/// `Book`, `fields` with `flag` and `is_admin`.
+///
+/// Text values are kept as they are; a number, a boolean, `null` or anything
+/// nested is kept as the JSON allium plan wrote, so nothing in it is lost.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../ui/src/lib/api/")]
+pub struct PlanFact {
+    pub key: String,
+    pub values: Vec<String>,
 }
 
 impl Obligation {
@@ -123,6 +140,7 @@ pub(super) fn order(obligation: &Obligation) -> impl Ord + '_ {
         (&obligation.module, &obligation.id, obligation.span),
         (&obligation.category, &obligation.construct, &obligation.description),
         obligation.expression.as_ref().map(|expression| &expression.reported),
+        &obligation.detail,
     )
 }
 
@@ -139,6 +157,7 @@ mod tests {
             module: module.to_owned(),
             span: None,
             expression: None,
+            detail: Vec::new(),
         }
     }
 

@@ -178,7 +178,31 @@ describe("Inspector · obligations", () => {
     module: "watches",
     span: { start, end: start + 17 },
     expression: null,
+    detail: [],
     ...extra,
+  });
+
+  it("shows what allium plan says the test is about, key by key, and says whose words they are", () => {
+    show(entity({}), [
+      owed(945, "Verify transition listed -> withdrawn", {
+        detail: [
+          { key: "entity", values: ["Book"] },
+          { key: "fields", values: ["flag", "is_admin"] },
+          { key: "states", values: [] },
+        ],
+      }),
+    ]);
+    const facts = screen.getByRole("list", { name: "What allium plan says this test is about" });
+    expect(facts.textContent).toContain("entity");
+    expect(facts.textContent).toContain("Book");
+    expect(facts.textContent).toContain("flag, is_admin");
+    // An empty list is said to be empty, not shown as a key over nothing.
+    expect(facts.textContent).toMatch(/states\s*none/);
+  });
+
+  it("shows no detail list for an obligation allium plan gave none", () => {
+    show(entity({}), [owed(945, "Verify the first operation")]);
+    expect(screen.queryByRole("list", { name: "What allium plan says this test is about" })).toBeNull();
   });
 
   it("lists two obligations that share an id", () => {

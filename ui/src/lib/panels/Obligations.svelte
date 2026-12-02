@@ -43,6 +43,23 @@
     <li>
       <span class="category">{obligation.category.replace(/_/g, " ")}</span>
       <span class="prose">{obligation.description}</span>
+      {#if obligation.detail.length > 0}
+        <!-- allium plan's own account of what the test is about, kept as it
+             reports it: these are the CLI's words, not the author's. -->
+        <dl
+          class="facts"
+          role="list"
+          aria-label="What allium plan says this test is about"
+          title="As allium plan reports it"
+        >
+          {#each obligation.detail as fact, at (at)}
+            <div role="listitem">
+              <dt>{fact.key}</dt>
+              <dd>{fact.values.length > 0 ? fact.values.join(", ") : "none"}</dd>
+            </div>
+          {/each}
+        </dl>
+      {/if}
       {#if expression}
         {@const whole = covering(expression.parts)}
         {#if whole && expression.one_line !== null}
@@ -106,6 +123,34 @@
 
   code {
     font-size: var(--t-small);
+    color: var(--ink-dim);
+    overflow-wrap: anywhere;
+  }
+
+  .facts {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 0 var(--gap-3);
+    margin: 0;
+    font-size: var(--t-micro);
+  }
+
+  .facts div {
+    display: flex;
+    gap: var(--gap-1);
+  }
+
+  .facts dt {
+    color: var(--ink-dim);
+  }
+
+  .facts dt::after {
+    content: ":";
+  }
+
+  .facts dd {
+    margin: 0;
     color: var(--ink-dim);
     overflow-wrap: anywhere;
   }

@@ -535,6 +535,7 @@ mod tests {
             module: module.to_owned(),
             span,
             expression: None,
+            detail: Vec::new(),
         }
     }
 
