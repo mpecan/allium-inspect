@@ -352,6 +352,21 @@ obligations a *spec* owes.
    The journey's own source sits along the bottom, the way a spec's does:
    selecting a step moves the strip to the line that step is written on, so the
    verdict and the sentence that earned it are never in two different places.
+
+   **Where a step went in the spec.** A step whose act reached anything has an
+   *In the spec* button. It draws the route the walk took, on the same canvas
+   the spec is drawn on: the trigger the act set off, every rule that woke and
+   what became of it — fired, refused, undecided — what was made, and whatever
+   that set off in turn. The list beside the picture says how each construct
+   was touched, because a box cannot say "refused"; *the whole journey* draws
+   every step's route at once. Picking a construct shows it on the main canvas.
+
+   **How the journeys join.** *Map* draws every journey that stands on another
+   (`after:`) as a box, with an arrow from the journey it starts from; the
+   caption counts the ones in no chain and draws them on request. A journey's
+   *Continues from* names the one below it as a link, and *Continued by* lists
+   the ones above it — so whoever changes a sign-up journey sees what rests on
+   it.
 3. **Evidence** — a picture of the software doing the step, under the step. A
    test run photographs the product, a marker in the code says which step a test
    demonstrates, and the panel tells *shown* from *claimed and never

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
 import { fireEvent, render, screen } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Assumption } from "../api/Assumption";
 import type { JourneyReport } from "../api/JourneyReport";
+import type { OutlineNode } from "../api/OutlineNode";
 import type { Outcome } from "../api/Outcome";
 import type { Resolution } from "../api/Resolution";
 import type { Verdict } from "../api/Verdict";
@@ -924,5 +925,112 @@ describe("Journeys cast panel", () => {
       expect(screen.getByText("the spec does this")).toBeTruthy();
       expect(screen.getAllByText("shown")).toHaveLength(2);
     });
+  });
+});
+
+describe("Journeys · how they join, and where they go in the spec", () => {
+  function ground(name: string) {
+    return { journey: name, title: name, verdict: "specified" as const, held: 1, of: 1 };
+  }
+
+  const signsUp = walk("SignsUp", [line("specified", "ada does SignUp")]);
+  const buys = { ...walk("BuysSomething", [line("specified", "ada does Buy")]), after: ground("SignsUp") };
+
+  it("links a journey to the one it continues from, and that one back to it", async () => {
+    render(Journeys, { report: report([signsUp, buys]), failure: null });
+    // The first listed is read first: the foundation, and what rests on it.
+    expect(screen.getByRole("heading", { level: 2, name: "SignsUp" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Continued by" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Continues from" })).toBeNull();
+
+    await fireEvent.click(screen.getByTitle("Read BuysSomething"));
+    expect(screen.getByRole("heading", { level: 2, name: "BuysSomething" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Continues from" })).toBeTruthy();
+
+    // The name in the banner is a way there, not only a label.
+    await fireEvent.click(screen.getByTitle("Read SignsUp"));
+    expect(screen.getByRole("heading", { level: 2, name: "SignsUp" })).toBeTruthy();
+  });
+
+  it("says nothing continues from a journey nothing continues from", () => {
+    render(Journeys, { report: report([signsUp]), failure: null });
+    expect(screen.queryByRole("heading", { name: "Continued by" })).toBeNull();
+  });
+
+  it("offers a map of every journey, and says how many stand on another", async () => {
+    const alone = walk("ReadsTheFaq", [line("specified", "ada does Read")]);
+    render(Journeys, { report: report([signsUp, buys, alone]), failure: null });
+    await fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(screen.getByText(/1 starts where another ended/)).toBeTruthy();
+    // The one in no chain is left off the picture, and the caption says so.
+    expect(screen.getByText(/1 in no chain is not drawn/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Draw them too" }));
+    expect(screen.getByRole("button", { name: "Only the 2 in a chain" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Steps" }));
+    expect(screen.queryByText(/starts where another ended/)).toBeNull();
+  });
+
+  it("says how to join journeys when none are joined yet", async () => {
+    render(Journeys, { report: report([signsUp]), failure: null });
+    await fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(screen.getByText(/none continues from another yet/)).toBeTruthy();
+  });
+
+  const TRIGGER = "lending::trigger::MemberBorrows";
+  const RULE = "lending::rule::BorrowCopy";
+  function node(id: string): OutlineNode {
+    const [module = "", kind = "rule", name = ""] = id.split("::");
+    return {
+      id,
+      kind: kind as OutlineNode["kind"],
+      name,
+      module,
+      qualified: `${module}/${name}`,
+      span: null,
+      summary: { type: "none" },
+    };
+  }
+
+  function touching(touched: Walk["steps"][number]["touched"]): Walk {
+    const w = walk("ACopyGoesOut", [line("refused", "ada does MemberBorrows")]);
+    return { ...w, steps: w.steps.map((step) => ({ ...step, touched })) };
+  }
+
+  it("draws the route a step took, says how each was touched, and shows one on the canvas", async () => {
+    const onshow = vi.fn();
+    render(Journeys, {
+      report: report([
+        touching([
+          { node: TRIGGER, how: "set_off" },
+          { node: RULE, how: "refused" },
+        ]),
+      ]),
+      failure: null,
+      nodes: [node(TRIGGER), node(RULE)],
+      edges: [{ from: TRIGGER, to: RULE, kind: "triggers", label: "", span: null }],
+      onshow,
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "In the spec" }));
+    const ways = screen.getByRole("region", { name: "How each was touched" });
+    expect(ways.textContent).toContain("set off");
+    expect(ways.textContent).toContain("refused by the spec");
+    await fireEvent.click(screen.getByTitle("Show BorrowCopy on the main canvas"));
+    expect(onshow).toHaveBeenCalledWith(RULE);
+  });
+
+  it("says so when the walk reached a construct the outline on screen does not have", async () => {
+    render(Journeys, {
+      report: report([touching([{ node: "gone::rule::Vanished", how: "fired" }])]),
+      failure: null,
+      nodes: [node(TRIGGER)],
+      edges: [],
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "In the spec" }));
+    expect(screen.getByRole("status").textContent).toMatch(/gone::rule::Vanished/);
+  });
+
+  it("offers no route for a step that reached nothing in the spec", () => {
+    render(Journeys, { report: report([touching([])]), failure: null });
+    expect(screen.queryByRole("button", { name: "In the spec" })).toBeNull();
   });
 });

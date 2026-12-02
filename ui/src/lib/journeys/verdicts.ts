@@ -24,6 +24,19 @@ export const MARK = {
  * these six are ways of not passing, and a reader who reads them all as
  * "failed" will go and change a specification that is not wrong.
  */
+/**
+ * A verdict in a word or two, for a box on the journeys map whose rows are too
+ * narrow for a sentence. Kept beside `MEANING` so the two cannot drift apart.
+ */
+export const BRIEF = {
+  specified: "holds",
+  undecided: "undecided",
+  refused: "spec differs",
+  unspecified: "not in spec",
+  unexposed: "not shown",
+  remark: "remark",
+} as const satisfies Record<Verdict, string>;
+
 export const MEANING = {
   specified: "the spec does this",
   undecided: "this tool could not tell",

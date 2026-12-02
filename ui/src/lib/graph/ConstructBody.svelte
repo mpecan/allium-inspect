@@ -21,7 +21,7 @@
   import type { Severity } from "../api/Severity";
   import { PILL_ROWS, familyOf } from "./layout";
   import { summaryRows } from "./rows";
-  import { isModuleNode } from "./views";
+  import { isJourneyNode, isModuleNode } from "./views";
 
   interface Props {
     node: SpecNode;
@@ -37,7 +37,9 @@
   // it is the one kind in the vocabulary that means "a named container of
   // declarations" — but it is not a config block, and a header saying so would
   // teach the reader the wrong word for the thing they are looking at.
-  const eyebrow = $derived(isModuleNode(node.id) ? "module" : node.kind);
+  const eyebrow = $derived(
+    isModuleNode(node.id) ? "module" : isJourneyNode(node.id) ? "journey" : node.kind,
+  );
   const rows = $derived(summaryRows(node));
   // See `PILL_ROWS`: past a few values a stadium is a lens rather than a pill,
   // and the rows nearest its top and bottom are clipped by its own outline.

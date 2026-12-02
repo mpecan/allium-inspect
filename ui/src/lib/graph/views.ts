@@ -281,6 +281,14 @@ export function isModuleNode(id: string): boolean {
   return id.endsWith("::module");
 }
 
+/** Whether `id` is a journey's box on the journeys map (see `journeys/map.ts`). */
+export function isJourneyNode(id: string): boolean {
+  return id.endsWith(JOURNEY);
+}
+
+/** The suffix a journey's box id carries. Journey names are unique across a set. */
+export const JOURNEY = "::journey";
+
 /**
  * The spec set as its own files, and how much each leans on the others.
  *

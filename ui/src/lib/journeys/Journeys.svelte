@@ -11,7 +11,10 @@
   // nothing here is styled as a failure; the gaps are marked as gaps and the
   // summary counts what holds rather than what does not.
 
+  import type { Edge } from "../api/Edge";
   import type { JourneyReport } from "../api/JourneyReport";
+  import type { OutlineNode } from "../api/OutlineNode";
+  import type { Severity } from "../api/Severity";
   import type { Walk } from "../api/Walk";
   import type { Verdict as VerdictKind } from "../api/Verdict";
   import Verdict from "../panels/Verdict.svelte";
@@ -19,6 +22,9 @@
   import { spanOfLine } from "../panels/source";
   import Cast from "./Cast.svelte";
   import Evidence from "./Evidence.svelte";
+  import JourneyMap from "./JourneyMap.svelte";
+  import JourneyPath from "./JourneyPath.svelte";
+  import { continuedBy } from "./map";
   import { MARK, MEANING, needsAttention, tally, worst } from "./verdicts";
   import {
     WORD,
@@ -33,9 +39,33 @@
   interface Props {
     report: JourneyReport | null;
     failure: string | null;
+    /** The spec's outline, for drawing the route a step took through it. */
+    nodes?: OutlineNode[];
+    edges?: Edge[];
+    severities?: Map<string, Severity>;
+    /** Show a construct on the main canvas. */
+    onshow?: (id: string) => void;
   }
 
-  const { report, failure }: Props = $props();
+  const {
+    report,
+    failure,
+    nodes = [],
+    edges = [],
+    severities = new Map(),
+    onshow = () => {},
+  }: Props = $props();
+
+  /** Whether the middle shows one journey's steps or every journey on a map. */
+  let shape = $state<"steps" | "map">("steps");
+  /** The step whose route through the spec is open, if one is. */
+  let routeOf = $state<number | null>(null);
+
+  /** Open a journey's steps, from the map or from a link between journeys. */
+  function open(name: string) {
+    chosen = name;
+    shape = "steps";
+  }
 
   /** Every walk in the report, with the file it came from. */
   const walks = $derived(
@@ -158,7 +188,7 @@
   }
 </script>
 
-<div class="journeys">
+<div class="journeys" class:mapped={shape === "map" && walks.length > 0}>
   <aside class="list" aria-label="Journeys">
     <h2>Journeys</h2>
     {#if walks.length === 0}
@@ -208,7 +238,39 @@
   </aside>
 
   <section class="walk" aria-label="What the spec says about this journey">
-    {#if !current}
+    {#if walks.length > 0}
+      <div class="shape" role="group" aria-label="Show">
+        <button
+          type="button"
+          class:current={shape === "steps"}
+          aria-pressed={shape === "steps"}
+          onclick={() => (shape = "steps")}
+        >
+          Steps
+        </button>
+        <button
+          type="button"
+          class:current={shape === "map"}
+          aria-pressed={shape === "map"}
+          onclick={() => (shape = "map")}
+        >
+          Map
+        </button>
+      </div>
+    {/if}
+    {#if shape === "map" && walks.length > 0}
+      <div class="map-stage">
+        <JourneyMap
+          walks={walks.map((entry) => ({
+            walk: entry.walk,
+            file: entry.file,
+            verdict: verdictOf(entry.walk),
+          }))}
+          current={current?.walk.name ?? null}
+          onpick={open}
+        />
+      </div>
+    {:else if !current}
       <p class="prose placeholder">
         A journey names the people, the acts and the surfaces the spec already
         declares, and says what should be true afterwards. This view walks each
@@ -316,11 +378,44 @@
           </p>
           <ul>
             <li>
-              <code>{walk.after.journey}</code>
+              <button
+                type="button"
+                class="journey-link"
+                title="Read {walk.after.title}"
+                onclick={() => walk.after && open(walk.after.journey)}
+              >
+                <code>{walk.after.journey}</code>
+              </button>
               <span class="whereabouts">
                 {walk.after.held} of {walk.after.of} steps held
               </span>
             </li>
+          </ul>
+        </div>
+      {/if}
+
+      {@const next = continuedBy(
+        walks.map((entry) => ({ walk: entry.walk, file: entry.file, verdict: "specified" })),
+        walk.name,
+      )}
+      {#if next.length > 0}
+        <!-- The other direction of `after:`. A journey others stand on is a
+             foundation, and whoever changes it should see what rests on it. -->
+        <div class="continued">
+          <h3>Continued by</h3>
+          <ul>
+            {#each next as later (later.name)}
+              <li>
+                <button
+                  type="button"
+                  class="journey-link"
+                  title="Read {later.title}"
+                  onclick={() => open(later.name)}
+                >
+                  <code>{later.name}</code>
+                </button>
+              </li>
+            {/each}
           </ul>
         </div>
       {/if}
@@ -397,6 +492,7 @@
             <!-- Selecting a step points the cast panel at the world that step
                  left behind. It is a scrub rather than a navigation: nothing
                  else on the page moves. -->
+            <div class="step-row">
             <button
               type="button"
               class="step-head"
@@ -409,6 +505,17 @@
               <span class="number">{step.number}</span>
               <span class="title-text">{step.title}</span>
             </button>
+            {#if step.touched.length > 0}
+              <button
+                type="button"
+                class="route"
+                title="Draw the route this step took through the spec"
+                onclick={() => (routeOf = step.number)}
+              >
+                In the spec
+              </button>
+            {/if}
+            </div>
             <ul class="lines">
               <!-- Keyed by the reason too: one act can fail two checks (a
                    surface and a cast type the spec lacks) on one line. -->
@@ -472,8 +579,20 @@
     {/if}
   </section>
 
-  {#if current}
+  {#if current && !(shape === "map" && walks.length > 0)}
     <Cast walk={current.walk} at={stepIndex} />
+  {/if}
+
+  {#if current && routeOf !== null}
+    <JourneyPath
+      walk={current.walk}
+      step={routeOf}
+      {nodes}
+      {edges}
+      {severities}
+      {onshow}
+      onclose={() => (routeOf = null)}
+    />
   {/if}
 
   {#if current}
@@ -491,6 +610,69 @@
 </div>
 
 <style>
+  .shape {
+    display: flex;
+    gap: var(--gap-1);
+    margin-bottom: var(--gap-3);
+  }
+  .shape button,
+  .route {
+    padding: 2px var(--gap-2);
+    font-size: var(--t-small);
+    color: var(--ink-dim);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .shape button.current {
+    color: var(--behaviour);
+    border-color: var(--behaviour);
+    background: var(--ground-raised);
+  }
+  .route {
+    flex: none;
+    font-size: var(--t-micro);
+  }
+  .step-row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--gap-2);
+  }
+  .step-row .step-head {
+    flex: 1;
+    min-width: 0;
+  }
+  .route:hover {
+    color: var(--ink);
+    border-color: var(--ink-dim);
+  }
+  .map-stage {
+    height: calc(100% - 2.5rem);
+    min-height: 20rem;
+  }
+  .journey-link {
+    padding: 0;
+    color: var(--behaviour);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+  }
+  .journey-link:hover {
+    text-decoration-color: currentColor;
+  }
+  .continued h3 {
+    margin: var(--gap-3) 0 var(--gap-1);
+  }
+  .continued ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* The map is a picture of all of them, and the cast panel answers a question
+     about one step of one; it gets that column while the map is up. */
+  .journeys.mapped {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+
   .journeys {
     display: grid;
     /* Wider than the standard sidebar. These are CamelCase identifiers with no
