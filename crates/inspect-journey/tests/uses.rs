@@ -595,3 +595,54 @@ fn the_fixture_walks_as_the_reference_says() {
         "{report}"
     );
 }
+
+// --- found in review ------------------------------------------------------
+
+/// A use whose own `uses:` line was refused did not hold, even with no steps:
+/// walked alone it says so, and standing under another its verdict is the
+/// only place that can be said.
+#[test]
+fn a_use_refused_outside_its_steps_caps_the_journey_standing_on_it() {
+    let walk = walked(
+        "\
+journey Middle {
+    uses: SheJoins with nobody as ghost
+}
+
+journey Top {
+    uses: Middle
+}",
+        "Top",
+    );
+    assert_eq!(walk.ground[0].verdict, Verdict::Unspecified, "{:#?}", walk.ground);
+    assert_ne!(walk.verdict(), Verdict::Specified);
+}
+
+/// A name the used journey's file world binds is one it can hand over: the
+/// walk binds it there, and the checker has to agree.
+#[test]
+fn a_name_from_the_used_journeys_file_world_can_be_handed_over() {
+    let source = "\
+world {
+    cast:
+        librarian: Member
+}
+
+journey OpensUp {
+    1. she is there
+        then librarian.open_loan_count = 0
+}
+
+journey Elsewhere {
+    world: none
+    uses: OpensUp with librarian as helper
+    1. the same person, by another name
+        then helper.open_loan_count = 0
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let walk = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    held(&walk);
+    assert_eq!(walk.ground[0].handed.len(), 1);
+}

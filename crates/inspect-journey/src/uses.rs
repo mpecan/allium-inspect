@@ -185,9 +185,17 @@ impl Walker<'_> {
         };
         let held = steps.iter().filter(|step| step.verdict().holds()).count();
         // A journey whose own ground did not hold did not hold either, however
-        // its steps came out.
+        // its steps came out — and nor did one whose lines outside its steps
+        // were refused: a cast the spec cannot supply, or a `uses:` line handing
+        // over a name its journey never binds. Walked alone it would say so;
+        // standing under another, that is the only place it can.
+        let off_the_steps = crate::run::notes_outside_steps(earlier, &checked);
         let verdict = crate::run::worst(
-            steps.iter().map(Walked::verdict).chain(below.iter().map(|ground| ground.verdict)),
+            steps
+                .iter()
+                .map(Walked::verdict)
+                .chain(below.iter().map(|ground| ground.verdict))
+                .chain(off_the_steps.iter().map(|note| note.verdict)),
         );
         self.ground.push(Ground {
             journey: named.clone(),

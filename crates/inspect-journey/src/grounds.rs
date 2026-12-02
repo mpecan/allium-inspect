@@ -54,8 +54,8 @@ fn through(
 }
 
 /// Every name a journey has bound by its last step: what its own uses handed
-/// it, its cast, the instances its `given` describes, and what its steps
-/// caught.
+/// it, its file's world, its cast, the instances its `given` describes, and
+/// what its steps caught.
 fn ends_with(
     journey: &Journey,
     everything: &[Journey],
@@ -64,6 +64,18 @@ fn ends_with(
     let mut names = BTreeMap::new();
     for used in &journey.uses {
         names.extend(through(used, everything, seen));
+    }
+    // Its file's world, which the walk lays out under its names before its own
+    // cast, as `lay_out` does — so a later line of the same name wins.
+    if let Some(shared) = &journey.inherits {
+        for member in &shared.cast {
+            names.insert(member.name.clone(), member.type_expr.clone());
+        }
+        for given in &shared.given {
+            if let Given::Instance { name, type_expr, .. } = given {
+                names.insert(name.clone(), type_expr.clone());
+            }
+        }
     }
     for member in &journey.cast {
         names.insert(member.name.clone(), member.type_expr.clone());
