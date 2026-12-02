@@ -1,0 +1,214 @@
+//! What the journeys a journey stands on give it to read, before anything runs.
+//!
+//! `after:` hands over every name it bound; a `uses:` line only the ones it
+//! renames. The checker has to read the same thing the walk does, or it
+//! reports a name the walk binds as nobody — or worse, accepts one the walk
+//! never binds and leaves the line to fail with no word about why.
+//!
+//! A journey that cannot be found, and journeys that stand on each other in a
+//! circle, are the walk's to report, as they were for `after:` before `uses:`
+//! existed: there is one chain check, and it sees both keys.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{
+    check::{Note, Verdict},
+    journey::{Clause, Given, Journey, Use},
+};
+
+/// Every name a journey's uses hand it, and the type each was bound under.
+///
+/// In walking order, so a later use that hands over a name an earlier one did
+/// wins here as it does in the world.
+pub(crate) fn handed(journey: &Journey, everything: &[Journey]) -> BTreeMap<String, String> {
+    let mut seen = BTreeSet::from([journey.name.clone()]);
+    let mut names = BTreeMap::new();
+    for used in &journey.uses {
+        names.extend(through(used, everything, &mut seen));
+    }
+    names
+}
+
+/// What one use hands over, under the names it hands them over as.
+fn through(
+    used: &Use,
+    everything: &[Journey],
+    seen: &mut BTreeSet<String>,
+) -> BTreeMap<String, String> {
+    // A circle is the walk's to report; here it only has to end.
+    if !seen.insert(used.journey.clone()) {
+        return BTreeMap::new();
+    }
+    let ended = find(everything, &used.journey).map(|earlier| ends_with(earlier, everything, seen));
+    seen.remove(&used.journey);
+    let Some(ended) = ended else { return BTreeMap::new() };
+    match &used.renames {
+        None => ended,
+        Some(renames) => renames
+            .iter()
+            .filter_map(|rename| {
+                ended.get(&rename.from).map(|type_expr| (rename.to.clone(), type_expr.clone()))
+            })
+            .collect(),
+    }
+}
+
+/// Every name a journey has bound by its last step: what its own uses handed
+/// it, its cast, the instances its `given` describes, and what its steps
+/// caught.
+fn ends_with(
+    journey: &Journey,
+    everything: &[Journey],
+    seen: &mut BTreeSet<String>,
+) -> BTreeMap<String, String> {
+    let mut names = BTreeMap::new();
+    for used in &journey.uses {
+        names.extend(through(used, everything, seen));
+    }
+    for member in &journey.cast {
+        names.insert(member.name.clone(), member.type_expr.clone());
+    }
+    for given in &journey.given {
+        if let Given::Instance { name, type_expr, .. } = given {
+            names.insert(name.clone(), type_expr.clone());
+        }
+    }
+    // What a step caught is a name like any other.
+    for step in &journey.steps {
+        for clause in &step.clauses {
+            if let Clause::Does { creating, .. } = clause {
+                for caught in creating {
+                    names.insert(caught.cast.name.clone(), caught.cast.type_expr.clone());
+                }
+            }
+        }
+    }
+    names
+}
+
+/// The names a journey's `uses:` lines kept to themselves, and what to say to
+/// somebody who reads one: which use binds it, and how to hand it over.
+///
+/// A name read that nothing bound is usually a typo or a missing cast member;
+/// a name a use binds and did not hand over is neither, and "add them to the
+/// cast" would make a second one.
+pub(crate) fn kept(journey: &Journey, everything: &[Journey]) -> BTreeMap<String, String> {
+    let mut kept = BTreeMap::new();
+    let mut seen = BTreeSet::from([journey.name.clone()]);
+    for used in &journey.uses {
+        let Some(renames) = &used.renames else { continue };
+        let Some(earlier) = find(everything, &used.journey) else { continue };
+        if !seen.insert(used.journey.clone()) {
+            continue;
+        }
+        for name in ends_with(earlier, everything, &mut seen).into_keys() {
+            if !renames.iter().any(|rename| rename.from == name) {
+                kept.entry(name.clone()).or_insert_with(|| {
+                    format!(
+                        "`{name}` is a name `{}` keeps to itself, on line {}: hand it over with \
+                         `uses: {} with {name} as {name}`",
+                        used.journey, used.line, used.journey
+                    )
+                });
+            }
+        }
+        seen.remove(&used.journey);
+    }
+    kept
+}
+
+fn find<'a>(everything: &'a [Journey], name: &str) -> Option<&'a Journey> {
+    everything.iter().find(|candidate| candidate.name == name)
+}
+
+/// What is wrong with the names a journey's `uses:` lines hand over.
+///
+/// Each refusal is a line that would otherwise be walked one way silently: a
+/// name handed over that the used journey never binds is nobody, and a name
+/// two lines both claim belongs to whichever ran last.
+pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
+    let mut notes = Vec::new();
+    // Every name bound before the use being read, the line that bound it, and
+    // whether a `uses:` line gave it — `after:` hands over every name, and a
+    // journey casting one of them again is what it has always been allowed to.
+    let mut named: BTreeMap<String, (usize, bool)> = BTreeMap::new();
+    let mut seen = BTreeSet::from([journey.name.clone()]);
+    for used in &journey.uses {
+        let Some(earlier) = find(everything, &used.journey) else {
+            // Said by the walk, which is where `after:` has always said it.
+            continue;
+        };
+        let Some(renames) = &used.renames else {
+            for name in through(used, everything, &mut seen).into_keys() {
+                named.insert(name, (used.line, false));
+            }
+            continue;
+        };
+        if !seen.insert(used.journey.clone()) {
+            continue;
+        }
+        let ended = ends_with(earlier, everything, &mut seen);
+        seen.remove(&used.journey);
+        for rename in renames {
+            if !ended.contains_key(&rename.from) {
+                notes.push(refused(
+                    used.line,
+                    format!(
+                        "`{}` binds no `{}` to hand over: it binds {}",
+                        used.journey,
+                        rename.from,
+                        listed(ended.keys())
+                    ),
+                ));
+                continue;
+            }
+            let Some(&(first, _)) = named.get(&rename.to) else {
+                named.insert(rename.to.clone(), (used.line, true));
+                continue;
+            };
+            // Already somebody: handed *in*, which only a member of the used
+            // journey's own cast can be — anything else it makes itself, and
+            // the name would end up meaning whichever line ran last.
+            if !earlier.cast.iter().any(|member| member.name == rename.from) {
+                notes.push(refused(
+                    used.line,
+                    format!(
+                        "`{}` is already named, on line {first}, and `{}` makes `{}` itself, so \
+                         it cannot be handed in: only a name in its own `cast` can be",
+                        rename.to, used.journey, rename.from
+                    ),
+                ));
+            }
+        }
+    }
+    // A name a use hands over and this journey names again would be two
+    // people under one name, and the walk would quietly keep the second.
+    for (name, line) in own(journey) {
+        if let Some(&(by, true)) = named.get(&name) {
+            notes.push(refused(
+                line,
+                format!("`{name}` is already named by the journey used on line {by}"),
+            ));
+        }
+    }
+    notes
+}
+
+/// The names a journey casts and gives itself, and where.
+fn own(journey: &Journey) -> Vec<(String, usize)> {
+    let cast = journey.cast.iter().map(|member| (member.name.clone(), member.line));
+    let given = journey.given.iter().filter_map(|given| match given {
+        Given::Instance { name, line, .. } => Some((name.clone(), *line)),
+        _ => None,
+    });
+    cast.chain(given).collect()
+}
+
+fn refused(line: usize, message: String) -> Note {
+    Note { line, verdict: Verdict::Unspecified, message }
+}
+
+fn listed<'a>(names: impl Iterator<Item = &'a String>) -> String {
+    let names: Vec<String> = names.map(|name| format!("`{name}`")).collect();
+    if names.is_empty() { "nothing".to_owned() } else { names.join(", ") }
+}

@@ -23,6 +23,7 @@ mod config;
 mod drive;
 pub mod evidence;
 mod facing;
+mod grounds;
 mod guard;
 pub mod journey;
 pub mod outcome;
@@ -38,6 +39,7 @@ mod terms;
 mod tie;
 pub mod title;
 pub mod touched;
+mod uses;
 mod words;
 mod world;
 
@@ -47,8 +49,8 @@ pub use evidence::{
     claims, resolve, seal, step_texts,
 };
 pub use journey::{
-    Assertion, Axis, Cast, Caught, Clause, Comparison, Given, Journey, Path, Step, Subject, Term,
-    Where,
+    Assertion, Axis, Cast, Caught, Clause, Comparison, Given, Journey, Path, Rename, Step, Subject,
+    Term, Use, Where,
 };
 pub use parse::{ParseError, parse};
 pub use report::{Strictness, as_json, passes, render};

@@ -650,7 +650,7 @@ fn a_chain_carries_as_far_as_it_is_written() {
 #[test]
 fn the_report_names_the_ground_and_how_it_came_out() {
     let result = walked_nth(A_LIFE, 1);
-    let ground = result.after.expect("stands on something");
+    let ground = result.after().expect("stands on something");
     assert_eq!(ground.journey, "SheBorrowsACopy");
     assert_eq!(ground.title, "She Borrows A Copy");
     assert_eq!((ground.held, ground.of), (1, 1));

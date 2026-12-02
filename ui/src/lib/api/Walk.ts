@@ -48,15 +48,16 @@ line: number, steps: Array<Walked>,
  */
 stipulated: Array<Stipulation>, 
 /**
- * The journey this one continues from, and how that one came out.
+ * The journeys this one stands on, in the order they were walked, and
+ * how each came out: `after:` first, then each `uses:` line.
  *
  * A world is a list of lines and is reported line by line; the end state
  * of another journey is a world and cannot be. What can be said is that
  * the ground under this is itself checked, and what its verdict was —
  * which is stronger than a list, and is why [`Walk::verdict`] can never
- * come out better than this.
+ * come out better than any of it.
  */
-after: Ground | null, 
+ground: Array<Ground>, 
 /**
  * Every line the file's `world` laid out, and what became of it.
  *

@@ -1,0 +1,259 @@
+//! `uses: SignsUp with user as ines`: reading one line of it.
+//!
+//! And walking it. What the checker reads into one is in `grounds.rs`. The
+//! words are refused early where they cannot mean anything: a line that read
+//! two ways would be walked one of them silently.
+
+use std::collections::BTreeMap;
+
+use inspect_sim::value::EntityId;
+
+use crate::{
+    check,
+    journey::{Cast, Journey, Rename, Use},
+    parse::{ParseError, fail},
+    run::{CastMember, Ground, Handed, Origin, Walked, Walker},
+};
+
+/// The shape a reader is pointed at when a line is not it.
+const SHAPE: &str = "`uses: Journey with name as other`";
+
+/// `after: Earlier`, as the first use and the one that keeps every name.
+///
+/// `after` is also a clause — `after 1.hour` — and the two are told apart the
+/// way every block key is: a colon, and a place above the steps rather than
+/// under one. Worth knowing about rather than renaming around, because `after`
+/// is the word for both.
+pub(crate) fn after(rest: &str, line: usize, journey: &mut Journey) -> Result<(), ParseError> {
+    let named = rest.trim();
+    if named.is_empty() {
+        return fail(line, "a journey follows one named journey, and this names none");
+    }
+    if journey.after().is_some() {
+        return fail(line, "a journey continues from one journey, and this is the second");
+    }
+    // First wherever it is written, because it is walked first: what reads
+    // the list reads it in the order it runs.
+    journey.uses.insert(0, Use { journey: named.to_owned(), renames: None, line });
+    Ok(())
+}
+
+/// Everything after `uses:` on one line.
+pub(crate) fn read(rest: &str, line: usize) -> Result<Use, ParseError> {
+    let rest = rest.trim();
+    let (journey, handed) = match rest.split_once(char::is_whitespace) {
+        Some((journey, handed)) => (journey, Some(handed.trim())),
+        None => (rest, None),
+    };
+    if journey.is_empty() {
+        return fail(line, "a journey uses one named journey, and this names none");
+    }
+    let renames = match handed {
+        None => Vec::new(),
+        Some(handed) => {
+            let Some(pairs) = handed
+                .strip_prefix("with")
+                .filter(|pairs| pairs.is_empty() || pairs.starts_with(char::is_whitespace))
+            else {
+                return fail(line, format!("expected {SHAPE}, found `uses: {rest}`"));
+            };
+            renames(pairs, line)?
+        }
+    };
+    Ok(Use { journey: journey.to_owned(), renames: Some(renames), line })
+}
+
+/// `user as ines, account as theirs`.
+fn renames(pairs: &str, line: usize) -> Result<Vec<Rename>, ParseError> {
+    let mut renames: Vec<Rename> = Vec::new();
+    for pair in pairs.split(',') {
+        let words: Vec<&str> = pair.split_whitespace().collect();
+        let [from, "as", to] = words.as_slice() else {
+            if words.is_empty() {
+                return fail(line, "`with` names nothing to hand over");
+            }
+            return fail(
+                line,
+                format!("expected `{} as other` after `with`, found `{}`", words[0], pair.trim()),
+            );
+        };
+        // Either would make the line say two things: one name arriving under
+        // two, or two names arriving under one, and whichever won the walk
+        // would be decided by the order of a list nobody reads that way.
+        if renames.iter().any(|rename| rename.from == *from) {
+            return fail(line, format!("`{from}` is handed over twice on one line"));
+        }
+        if renames.iter().any(|rename| rename.to == *to) {
+            return fail(line, format!("`{to}` is given twice on one line"));
+        }
+        renames.push(Rename { from: (*from).to_owned(), to: (*to).to_owned() });
+    }
+    Ok(renames)
+}
+
+/// The names a walk can read, set aside while a `uses:` line walks its
+/// journey in a scope of its own.
+struct Scope {
+    bound: BTreeMap<String, EntityId>,
+    cast: Vec<CastMember>,
+    gone: BTreeMap<String, String>,
+}
+
+impl Walker<'_> {
+    /// Walk a journey this one stands on, and stay in the world it left.
+    ///
+    /// Its steps are *run* and not reported: a reader looking at this journey
+    /// asked about this journey, and pasting another one's steps above it would
+    /// bury the one they came for. What comes back instead is the fact that
+    /// decides whether any of this means anything — the verdict of the ground
+    /// it is standing on.
+    ///
+    /// `after:` walks it among this journey's own names, so every name it binds
+    /// is one this journey has. A `uses:` line walks it among names of its own,
+    /// and hands back only the ones it renames — which is what lets one
+    /// journey be used twice without the second `user` landing on the first.
+    ///
+    /// Recursive, because a life is longer than two mornings, and guarded
+    /// because a chain that comes back to where it started would otherwise run
+    /// until the stack gave out. A cycle is reported and not followed: the
+    /// journeys in it are real and their steps are still worth walking, and
+    /// only the loop is refused. One guard for both keys, so a circle through
+    /// an `after:` and a `uses:` is still a circle.
+    pub(crate) fn walk_use(&mut self, used: &Use, everything: &[Journey], chain: &mut Vec<String>) {
+        let named = &used.journey;
+        // `after X` where `after:` has always said it, on no line, so a report
+        // that has never used `uses:` reads as it always did.
+        let (about, line, circle) = match used.renames {
+            None => (format!("after {named}"), 0, "continue from each other"),
+            Some(_) => (format!("uses {named}"), used.line, "stand on each other"),
+        };
+        if chain.iter().any(|earlier| earlier == named) {
+            chain.push(named.clone());
+            self.notes.push(crate::Outcome {
+                line,
+                verdict: check::Verdict::Unspecified,
+                about,
+                detail: Some(format!("these journeys {circle} in a circle: {}", chain.join(" → "))),
+            });
+            chain.pop();
+            return;
+        }
+        let Some(earlier) = everything.iter().find(|candidate| candidate.name == *named) else {
+            self.notes.push(crate::Outcome {
+                line,
+                verdict: check::Verdict::Unspecified,
+                about,
+                detail: Some(format!("no journey called `{named}` was read")),
+            });
+            return;
+        };
+
+        chain.push(named.clone());
+        let (outside, handing) = match &used.renames {
+            Some(renames) => {
+                let (outside, handing) = self.enter(renames, earlier);
+                (Some(outside), handing)
+            }
+            None => (None, BTreeMap::new()),
+        };
+        // Its own ground is its own: what this journey stands on is the
+        // journey it named, whose verdict already answers for everything below.
+        let mine = std::mem::take(&mut self.ground);
+        let kept = std::mem::take(&mut self.kept);
+        for before in &earlier.uses {
+            self.walk_use(before, everything, chain);
+        }
+        let below = std::mem::replace(&mut self.ground, mine);
+        chain.pop();
+
+        // Whatever it says it was told is said in its name from here on, so a
+        // reader can tell what this journey was told from what it walked in on.
+        let was = self.standing_on.replace(used.as_said());
+        // Handed in now rather than on the way in: laying out its own ground
+        // above would have taken them.
+        self.handing = handing;
+        self.lay_out(earlier);
+        let checked = check::check(earlier, everything, self.spec, self.program);
+        let steps: Vec<Walked> =
+            earlier.steps.iter().map(|step| self.walk_step(step, &checked)).collect();
+        self.standing_on = was;
+        self.kept = kept;
+
+        let handed = match (&used.renames, outside) {
+            (Some(renames), Some(outside)) => self.leave(renames, outside, used.line),
+            _ => Vec::new(),
+        };
+        let held = steps.iter().filter(|step| step.verdict().holds()).count();
+        // A journey whose own ground did not hold did not hold either, however
+        // its steps came out.
+        let verdict = crate::run::worst(
+            steps.iter().map(Walked::verdict).chain(below.iter().map(|ground| ground.verdict)),
+        );
+        self.ground.push(Ground {
+            journey: named.clone(),
+            title: crate::title::readable(named),
+            verdict,
+            held,
+            of: steps.len(),
+            line: used.line,
+            kept: used.renames.is_none(),
+            handed,
+        });
+    }
+
+    /// Set this journey's names aside for a use, and hand in the ones it
+    /// renames to somebody this journey already has.
+    ///
+    /// Only into its own `cast`: a name it makes in a step, or gets from its
+    /// own ground, is made by it whatever is handed in — the checker refuses
+    /// that line, and the walk makes its own as the journey says.
+    fn enter(
+        &mut self,
+        renames: &[Rename],
+        earlier: &Journey,
+    ) -> (Scope, BTreeMap<String, EntityId>) {
+        let outside = Scope {
+            bound: std::mem::take(&mut self.bound),
+            cast: std::mem::take(&mut self.cast),
+            gone: std::mem::take(&mut self.gone),
+        };
+        let handing = renames
+            .iter()
+            .filter(|rename| earlier.cast.iter().any(|member| member.name == rename.from))
+            .filter_map(|rename| {
+                outside.bound.get(&rename.to).map(|id| (rename.from.clone(), id.clone()))
+            })
+            .collect();
+        (outside, handing)
+    }
+
+    /// Put this journey's names back, with what the use handed over added
+    /// under the names it was handed over as.
+    fn leave(&mut self, renames: &[Rename], outside: Scope, line: usize) -> Vec<Handed> {
+        let inside_bound = std::mem::replace(&mut self.bound, outside.bound);
+        let inside_cast = std::mem::replace(&mut self.cast, outside.cast);
+        let inside_gone = std::mem::replace(&mut self.gone, outside.gone);
+        let mut handed = Vec::new();
+        for rename in renames {
+            // Not a name it binds: the checker says so, and there is nothing
+            // to hand over.
+            let Some(member) = inside_cast.iter().rev().find(|member| member.name == rename.from)
+            else {
+                continue;
+            };
+            let id = inside_bound.get(&rename.from);
+            handed.push(Handed { from: rename.from.clone(), to: rename.to.clone() });
+            // Handed in and back out: already this journey's, under this name.
+            if id.is_some() && self.bound.get(&rename.to) == id {
+                continue;
+            }
+            let who = Cast { name: rename.to.clone(), type_expr: member.type_expr.clone(), line };
+            self.bind(&who, id.cloned(), Origin::Used);
+            // A name that caught nothing is still listed, and says why.
+            if let Some(why) = inside_gone.get(&rename.from) {
+                self.gone.insert(rename.to.clone(), why.clone());
+            }
+        }
+        handed
+    }
+}

@@ -9,4 +9,4 @@
  * created it — which is the only one whose absence is a fault rather than a
  * choice.
  */
-export type Origin = "cast" | "given" | "caught";
+export type Origin = "cast" | "given" | "caught" | "used";

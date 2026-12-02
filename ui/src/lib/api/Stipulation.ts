@@ -16,4 +16,13 @@ said: string,
  * the rule that nothing passes invisibly would hold for one journey and
  * not for two.
  */
-through: string | null, };
+through: string | null, 
+/**
+ * Who said otherwise before it, when a journey it stands on set the same
+ * thing: `TightLimit`. The later is what holds, and a reader shown only
+ * that would not know the setup had disagreed with itself.
+ *
+ * Left out of the JSON when there is none, so a report from a set that
+ * never overrode anything reads as it always did.
+ */
+over?: string, };

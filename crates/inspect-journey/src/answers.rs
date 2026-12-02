@@ -188,7 +188,7 @@ impl Walker<'_> {
             made,
             waited,
         });
-        self.stipulated.push(Stipulation { said, through: self.standing_on.clone() });
+        self.stipulated.push(Stipulation { said, through: self.standing_on.clone(), over: None });
     }
 
     /// Put a `given` answer in force, or say why it could not be.
@@ -259,6 +259,9 @@ impl Walker<'_> {
             })
             .cloned()
             .collect();
+        // A journey it stands on that answered this call first, and differently
+        // placed: the ledger says this line is over it (see `Stipulation::over`).
+        let mut over = None;
         for earlier in replaced {
             if earlier.by_the_file {
                 // Only this journey's own lines mark the world's, as with a
@@ -276,6 +279,8 @@ impl Walker<'_> {
                 })
             {
                 self.stipulated.remove(gone);
+            } else if earlier.standing_on != self.standing_on {
+                over = earlier.standing_on.clone().or(over);
             }
         }
         self.answered.push(FromTheStart {
@@ -287,7 +292,7 @@ impl Walker<'_> {
             said: said.clone(),
         });
         if listed {
-            self.stipulated.push(Stipulation { said, through: self.standing_on.clone() });
+            self.stipulated.push(Stipulation { said, through: self.standing_on.clone(), over });
         }
     }
 
@@ -309,8 +314,11 @@ impl Walker<'_> {
             // false receipt.
             Subject::Path(path) => match self.assign(path, value) {
                 Ok(()) => {
-                    self.stipulated
-                        .push(Stipulation { said: written, through: self.standing_on.clone() });
+                    self.stipulated.push(Stipulation {
+                        said: written,
+                        through: self.standing_on.clone(),
+                        over: None,
+                    });
                     Outcome { line, verdict: Verdict::Specified, about, detail: None }
                 }
                 Err(crate::config::Unwritten { verdict, reason }) => {
@@ -354,7 +362,11 @@ impl Walker<'_> {
                 // In the journey's words, as every answer to a call is
                 // listed, wherever it is said.
                 let said = format!("{} = {}", subject.as_written(), stipulated.as_written());
-                self.stipulated.push(Stipulation { said, through: self.standing_on.clone() });
+                self.stipulated.push(Stipulation {
+                    said,
+                    through: self.standing_on.clone(),
+                    over: None,
+                });
                 Outcome { line, verdict: Verdict::Specified, about, detail }
             }
         }

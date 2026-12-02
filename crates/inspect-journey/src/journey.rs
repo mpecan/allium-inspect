@@ -57,8 +57,11 @@ pub struct Journey {
     /// from a world where she has one, and belongs in the file with the others
     /// about her.
     pub inherits: Option<Shared>,
-    /// `after: SomebodyArrivesAndReachesAFriend` — the journey this one
-    /// continues from.
+    /// The journeys this one stands on, in the order they are walked.
+    ///
+    /// `after: SomebodyArrivesAndReachesAFriend` is the first of them when it
+    /// is written, and is the use that keeps every name: see [`Use`] for what
+    /// `uses:` adds. What follows is why `after:` exists at all.
     ///
     /// Journeys do not happen in a vacuum. Somebody arrives, and *then* reads
     /// what was sent to them, and *then* takes it back — three journeys about
@@ -76,11 +79,63 @@ pub struct Journey {
     /// another journey is a world and cannot be. What can be said — and is —
     /// is that the ground under this is itself checked, and what its verdict
     /// was. A journey standing on one that does not hold cannot hold either.
-    pub after: Option<String>,
+    pub uses: Vec<Use>,
     pub steps: Vec<Step>,
     /// The outcome, in words.
     pub ends: Vec<String>,
     pub line: usize,
+}
+
+impl Journey {
+    /// The journey this one continues from, when it says `after:`.
+    #[must_use]
+    pub fn after(&self) -> Option<&Use> {
+        self.uses.iter().find(|used| used.renames.is_none())
+    }
+}
+
+/// `uses: SignsUp with user as ines`: another journey, walked as setup, and
+/// which of its names this one takes over.
+///
+/// `after:` makes a prefix: it runs once, and its people keep the names it gave
+/// them. A journey about Ines lending Omar a book needs two people who each
+/// signed up, and `after:` can say one of them. A use can be written as often
+/// as it is needed, each time under new names, so the setup is a line per
+/// person rather than a copy of the sign-up.
+///
+/// The names it does not hand over still exist as instances in the world, and
+/// nothing here can name them — so a second use of the same journey makes its
+/// own, and the two cannot collide. A name it hands over that this journey has
+/// already bound is handed *in*: the used journey's cast member of that name
+/// is that instance, and is not made again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Use {
+    pub journey: String,
+    /// What the used journey's names are called here, in the order written.
+    /// `None` for `after:`, which keeps every name as it is.
+    pub renames: Option<Vec<Rename>>,
+    pub line: usize,
+}
+
+/// `user as ines`: the used journey's `user`, called `ines` here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rename {
+    pub from: String,
+    pub to: String,
+}
+
+impl Use {
+    /// How a report names it: `SignsUp (as ines)`, or just `SignsUp`.
+    #[must_use]
+    pub fn as_said(&self) -> String {
+        let named: Vec<&str> =
+            self.renames.iter().flatten().map(|rename| rename.to.as_str()).collect();
+        if named.is_empty() {
+            self.journey.clone()
+        } else {
+            format!("{} (as {})", self.journey, named.join(", "))
+        }
+    }
 }
 
 /// One way this journey should be shown, and the answers it expects.

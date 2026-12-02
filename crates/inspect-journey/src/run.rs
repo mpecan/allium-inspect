@@ -25,7 +25,7 @@ use inspect_sim::{
 };
 
 pub use crate::shapes::{
-    CastMember, Ground, Inherited, Origin, Stipulation, Walk, Walked, notes_outside_steps,
+    CastMember, Ground, Handed, Inherited, Origin, Stipulation, Walk, Walked, notes_outside_steps,
 };
 pub(crate) use crate::shapes::{Settled, worst};
 use crate::{
@@ -70,7 +70,9 @@ pub fn walk(
         bound: BTreeMap::new(),
         stipulated: Vec::new(),
         inherited: Vec::new(),
-        after: None,
+        ground: Vec::new(),
+        handing: BTreeMap::new(),
+        kept: crate::grounds::kept(journey, everything),
         standing_on: None,
         worlds: Vec::new(),
         cast: Vec::new(),
@@ -97,11 +99,12 @@ pub fn walk(
         unwritten: Vec::new(),
         assumed: inspect_sim::Notes::default(),
     };
-    // The ground first, when this journey stands on some. Everything below —
-    // the world it lays out, the names it binds, the steps it takes — happens
-    // in the world the journey it follows left behind.
-    if let Some(named) = &journey.after {
-        walker.stand_on(named, everything, &mut vec![journey.name.clone()]);
+    // The ground first, when this journey stands on some: `after:`, then each
+    // `uses:` line in the order written. Everything below — the world it lays
+    // out, the names it binds, the steps it takes — happens in the world they
+    // left behind.
+    for used in &journey.uses {
+        walker.walk_use(used, everything, &mut vec![journey.name.clone()]);
     }
     walker.lay_out(journey);
 
@@ -132,7 +135,7 @@ pub fn walk(
         steps,
         stipulated: walker.stipulated,
         inherited: walker.inherited,
-        after: walker.after,
+        ground: walker.ground,
         notes,
     }
 }
@@ -164,11 +167,20 @@ pub(crate) struct Walker<'a> {
     pub(crate) bound: BTreeMap<String, EntityId>,
     pub(crate) stipulated: Vec<Stipulation>,
     pub(crate) inherited: Vec<Inherited>,
-    pub(crate) after: Option<Ground>,
-    /// Which journey's steps are running, when it is not this one's.
+    /// The journeys this one stands on, as each came out.
+    pub(crate) ground: Vec<Ground>,
+    /// Instances a `uses:` line hands in to the journey it walks, by the name
+    /// that journey casts them under: taken by its `cast` rather than made.
+    pub(crate) handing: BTreeMap<String, EntityId>,
+    /// Names this journey's `uses:` lines kept to themselves, and what to say
+    /// to a line that reads one. Empty while a use is walked: its names are
+    /// its own.
+    pub(crate) kept: BTreeMap<String, String>,
+    /// Which journey's steps are running, when it is not this one's, as a
+    /// stipulation names it: `SignsUp (as ines)`.
     pub(crate) standing_on: Option<String>,
     /// Every file world this walk has laid out, so a chain lays each out once.
-    pub(crate) worlds: Vec<crate::journey::Shared>,
+    pub(crate) worlds: Vec<crate::world::Laid>,
     /// Everybody the journey has named, in the order they were bound.
     pub(crate) cast: Vec<CastMember>,
     /// Rules that ran since the last clause, for `then … fires`.

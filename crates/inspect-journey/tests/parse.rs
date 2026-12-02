@@ -167,12 +167,13 @@ fn seeing_names_one_value_on_one_surface() {
 fn a_journey_can_say_which_journey_it_continues_from() {
     let journeys = parse("journey B {\n    after: A\n    1. she acts\n        then x = 1\n}\n")
         .expect("parses");
-    assert_eq!(journeys[0].after.as_deref(), Some("A"));
+    assert_eq!(journeys[0].after().map(|ground| ground.journey.as_str()), Some("A"));
 }
 
 #[test]
 fn an_ordinary_journey_continues_from_nothing() {
-    assert!(first().after.is_none());
+    assert!(first().after().is_none());
+    assert!(first().uses.is_empty());
 }
 
 /// The clause is untouched: `after 1.hour` under a step is still time passing.
@@ -180,7 +181,7 @@ fn an_ordinary_journey_continues_from_nothing() {
 fn after_under_a_step_is_still_time_passing() {
     let journeys =
         parse("journey B {\n    1. a day goes by\n        after 1.day\n}\n").expect("parses");
-    assert!(journeys[0].after.is_none());
+    assert!(journeys[0].after().is_none());
     assert!(matches!(journeys[0].steps[0].clauses[0], Clause::After { .. }));
 }
 
@@ -194,6 +195,78 @@ fn a_journey_continues_from_one_journey() {
 fn continuing_from_nothing_named_is_refused() {
     let error = parse("journey B {\n    after:\n}\n").expect_err("names none");
     assert!(error.message.contains("names none"), "{error:?}");
+}
+
+// --- uses: another journey as setup -----------------------------------
+
+fn uses_of(source: &str) -> Vec<inspect_journey::Use> {
+    parse(source).expect("parses").remove(0).uses
+}
+
+fn renamed(pairs: &[(&str, &str)]) -> Option<Vec<inspect_journey::Rename>> {
+    Some(
+        pairs
+            .iter()
+            .map(|(from, to)| inspect_journey::Rename {
+                from: (*from).to_owned(),
+                to: (*to).to_owned(),
+            })
+            .collect(),
+    )
+}
+
+/// One line per use, each naming a journey and which of its names this one
+/// takes over, and as what.
+#[test]
+fn a_journey_can_use_others_and_rename_what_it_takes() {
+    let uses = uses_of(
+        "journey L {\n    uses: SignsUp with user as ines\n    uses: SignsUp with user as omar, \
+         account as theirs\n    uses: StocksTheShelf\n}\n",
+    );
+    let read: Vec<_> =
+        uses.iter().map(|used| (used.journey.as_str(), used.renames.clone(), used.line)).collect();
+    assert_eq!(
+        read,
+        vec![
+            ("SignsUp", renamed(&[("user", "ines")]), 2),
+            ("SignsUp", renamed(&[("user", "omar"), ("account", "theirs")]), 3),
+            ("StocksTheShelf", renamed(&[]), 4),
+        ]
+    );
+}
+
+/// `after:` is the use that keeps every name, and walks first wherever it is
+/// written, so everything later sees one list in the order it runs.
+#[test]
+fn after_is_the_first_use_and_keeps_every_name() {
+    let uses = uses_of("journey L {\n    uses: B with x as y\n    after: A\n}\n");
+    assert_eq!(uses.len(), 2);
+    assert_eq!((uses[0].journey.as_str(), uses[0].renames.clone(), uses[0].line), ("A", None, 3));
+    assert_eq!(uses[1].journey, "B");
+}
+
+#[test]
+fn using_nothing_named_is_refused() {
+    let error = parse("journey B {\n    uses:\n}\n").expect_err("names none");
+    assert!(error.message.contains("names none"), "{error:?}");
+}
+
+#[test]
+fn a_use_is_one_journey_and_what_it_hands_over() {
+    for (written, says) in [
+        ("uses: A B", "`uses: Journey with name as other`"),
+        ("uses: A with", "`with` names nothing"),
+        ("uses: A with user", "`user as other`"),
+        ("uses: A with user as", "`user as other`"),
+        ("uses: A with user as ines omar", "`user as other`"),
+        ("uses: A with user as ines,", "`with` names nothing"),
+        ("uses: A with user as ines, user as omar", "`user` is handed over twice"),
+        ("uses: A with user as ines, other as ines", "`ines` is given twice"),
+    ] {
+        let error = parse(&format!("journey B {{\n    {written}\n}}\n")).expect_err(written);
+        assert!(error.message.contains(says), "{written}: {error:?}");
+        assert_eq!(error.line, 2, "{written}");
+    }
 }
 
 // --- the world a file lays out ------------------------------------------

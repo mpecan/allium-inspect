@@ -186,7 +186,7 @@ fn statically(
         stipulated: Vec::new(),
         // `check` never lays a world out and never stands on another journey,
         // so there is nothing here to report either.
-        after: None,
+        ground: Vec::new(),
         // `check` answers from the graph and never lays a world out, so there
         // is nothing inherited to report — the question it asks is about names
         // the spec declares, not about the world they would be in.

@@ -37,6 +37,8 @@ pub enum Origin {
     Given,
     /// Caught by a step: `creating loan: Loan`.
     Caught,
+    /// Handed over by a journey this one uses: `uses: SignsUp with user as ines`.
+    Used,
 }
 
 /// Something a journey was told rather than shown, and by whom.
@@ -52,9 +54,19 @@ pub struct Stipulation {
     /// the rule that nothing passes invisibly would hold for one journey and
     /// not for two.
     pub through: Option<String>,
+    /// Who said otherwise before it, when a journey it stands on set the same
+    /// thing: `TightLimit`. The later is what holds, and a reader shown only
+    /// that would not know the setup had disagreed with itself.
+    ///
+    /// Left out of the JSON when there is none, so a report from a set that
+    /// never overrode anything reads as it always did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub over: Option<String>,
 }
 
-/// The journey this one continues from, and how that one came out.
+/// A journey this one stands on — through `after:` or a `uses:` line — and how
+/// that one came out.
 ///
 /// `Ground` rather than anything about standing: `Standing` is already the
 /// word for where a *step's* evidence stands, and two of them in one report
@@ -69,6 +81,34 @@ pub struct Ground {
     pub verdict: Verdict,
     pub held: usize,
     pub of: usize,
+    /// The line that named it.
+    pub line: usize,
+    /// `after:`, which keeps every name the journey bound, rather than a
+    /// `uses:` line, which keeps only what it hands over.
+    pub kept: bool,
+    /// What a `uses:` line handed over, in the order it wrote them.
+    pub handed: Vec<Handed>,
+}
+
+/// `user as ines`: one name a use handed over, and what it is called here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../ui/src/lib/api/")]
+pub struct Handed {
+    pub from: String,
+    pub to: String,
+}
+
+impl Ground {
+    /// How a report names it: `SignsUp`, or `SignsUp (as ines)`.
+    #[must_use]
+    pub fn as_said(&self) -> String {
+        let named: Vec<&str> = self.handed.iter().map(|handed| handed.to.as_str()).collect();
+        if named.is_empty() {
+            self.journey.clone()
+        } else {
+            format!("{} (as {})", self.journey, named.join(", "))
+        }
+    }
 }
 
 /// One line the file's world laid out, and what this journey did with it.
@@ -203,14 +243,15 @@ pub struct Walk {
     /// agent that could make this one pass by stipulating in the one before it
     /// would have found the loophole this rule exists to close.
     pub stipulated: Vec<Stipulation>,
-    /// The journey this one continues from, and how that one came out.
+    /// The journeys this one stands on, in the order they were walked, and
+    /// how each came out: `after:` first, then each `uses:` line.
     ///
     /// A world is a list of lines and is reported line by line; the end state
     /// of another journey is a world and cannot be. What can be said is that
     /// the ground under this is itself checked, and what its verdict was —
     /// which is stronger than a list, and is why [`Walk::verdict`] can never
-    /// come out better than this.
-    pub after: Option<Ground>,
+    /// come out better than any of it.
+    pub ground: Vec<Ground>,
     /// Every line the file's `world` laid out, and what became of it.
     ///
     /// Empty unless the journey inherits one, because otherwise this would
@@ -228,6 +269,12 @@ pub struct Walk {
 }
 
 impl Walk {
+    /// The journey this one continues from, when it says `after:`.
+    #[must_use]
+    pub fn after(&self) -> Option<&Ground> {
+        self.ground.iter().find(|ground| ground.kept)
+    }
+
     #[must_use]
     pub fn verdict(&self) -> Verdict {
         worst(
@@ -235,7 +282,7 @@ impl Walk {
                 .iter()
                 .map(Walked::verdict)
                 .chain(self.notes.iter().map(|note| note.verdict))
-                .chain(self.after.iter().map(|standing| standing.verdict)),
+                .chain(self.ground.iter().map(|standing| standing.verdict)),
         )
     }
 }

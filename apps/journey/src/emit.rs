@@ -88,7 +88,7 @@ pub fn document(command: &str, file: &str, walks: &[Walk], error: Option<&str>) 
 /// every finding allium emits already has.
 fn finding(walk: &Walk) -> Value {
     let holds = walk.steps.iter().filter(|step| step.verdict().holds()).count();
-    json!({
+    let mut found = json!({
         "type": "journey",
         "summary": format!(
             "{}: {holds} of {} steps hold",
@@ -122,7 +122,31 @@ fn finding(walk: &Walk) -> Value {
                 "convention": assumed.convention,
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-    })
+    });
+    // The journeys a `uses:` line walked as setup, and how each came out —
+    // only when there are any, so a set that never wrote one reads as it
+    // always did.
+    let uses: Vec<Value> = walk
+        .ground
+        .iter()
+        .filter(|ground| !ground.kept)
+        .map(|ground| {
+            json!({
+                "journey": ground.journey,
+                "line": ground.line,
+                "handed": ground.handed,
+                "verdict": verdict_name(ground.verdict),
+                "held": ground.held,
+                "of": ground.of,
+            })
+        })
+        .collect();
+    if !uses.is_empty()
+        && let Some(fields) = found.as_object_mut()
+    {
+        fields.insert("uses".to_owned(), Value::Array(uses));
+    }
+    found
 }
 
 /// A dotted code, as allium spells its own.
@@ -183,7 +207,7 @@ mod tests {
             line: 4,
             stipulated: Vec::new(),
             inherited: Vec::new(),
-            after: None,
+            ground: Vec::new(),
             notes: Vec::new(),
             steps: vec![inspect_journey::Walked {
                 number: 1,
