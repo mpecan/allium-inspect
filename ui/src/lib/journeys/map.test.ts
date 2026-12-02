@@ -1,10 +1,29 @@
 import { describe, expect, it } from "vitest";
 
+import type { Ground } from "../api/Ground";
 import type { Verdict } from "../api/Verdict";
 import type { Walk } from "../api/Walk";
-import { continuedBy, inChains, journeyId, journeyMap, journeyOf, type Placed } from "./map";
+import { inChains, journeyId, journeyMap, journeyOf, type Placed, usedBy } from "./map";
 
-function walk(name: string, after: string | null = null, verdicts: Verdict[] = ["specified"]): Walk {
+/** `after: journey`. */
+function after(journey: string): Ground {
+  return { journey, title: journey, verdict: "specified", held: 1, of: 1, line: 2, kept: true, handed: [] };
+}
+
+/** `uses: journey with from as to, …`. */
+function uses(journey: string, ...pairs: [string, string][]): Ground {
+  return {
+    ...after(journey),
+    kept: false,
+    handed: pairs.map(([from, to]) => ({ from, to })),
+  };
+}
+
+function walk(
+  name: string,
+  before: string | null | Ground[] = null,
+  verdicts: Verdict[] = ["specified"],
+): Walk {
   return {
     name,
     title: name.replace(/([a-z])([A-Z])/g, "$1 $2"),
@@ -24,10 +43,7 @@ function walk(name: string, after: string | null = null, verdicts: Verdict[] = [
     })),
     stipulated: [],
     inherited: [],
-    after:
-      after === null
-        ? null
-        : { journey: after, title: after, verdict: "specified", held: 1, of: 1 },
+    ground: before === null ? [] : typeof before === "string" ? [after(before)] : before,
     notes: [],
   };
 }
@@ -68,6 +84,26 @@ describe("journeyMap", () => {
     ]);
   });
 
+  it("draws an arrow per use, saying what each handed over", () => {
+    const { edges } = journeyMap([
+      placed(walk("SignsUp")),
+      placed(walk("Shelves")),
+      placed(
+        walk("Lends", [
+          uses("SignsUp", ["user", "ines"]),
+          uses("SignsUp", ["user", "omar"]),
+          uses("Shelves"),
+        ]),
+      ),
+    ]);
+    // Two arrows from one box: one journey used twice is two people.
+    expect(edges.map((edge) => [edge.from, edge.to, edge.label])).toEqual([
+      ["Shelves::journey", "Lends::journey", "uses"],
+      ["SignsUp::journey", "Lends::journey", "as ines"],
+      ["SignsUp::journey", "Lends::journey", "as omar"],
+    ]);
+  });
+
   it("draws no arrow into empty space for a journey continuing from one that does not exist", () => {
     const { nodes, edges } = journeyMap([placed(walk("Orphan", "NobodyWroteThis"))]);
     expect(nodes).toHaveLength(1);
@@ -82,19 +118,27 @@ describe("journey ids", () => {
   });
 });
 
-describe("continuedBy", () => {
-  it("lists the journeys that start where this one ended, in list order", () => {
+describe("usedBy", () => {
+  it("lists the journeys that stand on this one, in list order, each once", () => {
     const walks = [
       placed(walk("SignsUp")),
       placed(walk("ChangesTheirEmail", "SignsUp")),
       placed(walk("BuysSomething", "SignsUp")),
       placed(walk("ReturnsIt", "BuysSomething")),
     ];
-    expect(continuedBy(walks, "SignsUp").map((w) => w.name)).toEqual([
+    expect(usedBy(walks, "SignsUp").map((w) => w.name)).toEqual([
       "ChangesTheirEmail",
       "BuysSomething",
     ]);
-    expect(continuedBy(walks, "ReturnsIt")).toEqual([]);
+    expect(usedBy(walks, "ReturnsIt")).toEqual([]);
+    const lends = placed(
+      walk("Lends", [uses("SignsUp", ["user", "ines"]), uses("SignsUp", ["user", "omar"])]),
+    );
+    expect(usedBy([...walks, lends], "SignsUp").map((w) => w.name)).toEqual([
+      "ChangesTheirEmail",
+      "BuysSomething",
+      "Lends",
+    ]);
   });
 });
 
@@ -107,5 +151,12 @@ describe("inChains", () => {
       placed(walk("Orphan", "NobodyWroteThis")),
     ];
     expect([...inChains(walks)].sort()).toEqual(["BuysSomething", "SignsUp"]);
+    const lends = placed(walk("Lends", [uses("ReadsTheFaq", ["user", "ines"])]));
+    expect([...inChains([...walks, lends])].sort()).toEqual([
+      "BuysSomething",
+      "Lends",
+      "ReadsTheFaq",
+      "SignsUp",
+    ]);
   });
 });

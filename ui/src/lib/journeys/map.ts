@@ -1,5 +1,5 @@
-// The journeys as one picture: each a box, and an arrow wherever one starts
-// where another ended (`after:`).
+// The journeys as one picture: each a box, and an arrow wherever one stands on
+// another — `after:`, or a `uses:` line.
 //
 // Drawn on the same canvas as the spec, the way the modules view draws files:
 // as `config`-shaped boxes whose rows are a census, because that is the one
@@ -11,6 +11,7 @@
 // seen together rather than discovered one journey at a time.
 
 import type { Edge } from "../api/Edge";
+import type { Ground } from "../api/Ground";
 import type { OutlineNode } from "../api/OutlineNode";
 import type { Verdict } from "../api/Verdict";
 import type { Walk } from "../api/Walk";
@@ -35,10 +36,10 @@ export interface Placed {
 }
 
 /**
- * Every journey as a box, and every `after:` as an arrow from the journey
- * stood on to the one standing on it.
+ * Every journey as a box, and an arrow from each journey stood on to the one
+ * standing on it — one per use, so a journey used twice sends two.
  *
- * A journey whose predecessor is not among `walks` gets no arrow: its own
+ * A journey whose ground is not among `walks` gets no arrow from it: its own
  * report already says the journey it names does not exist, and an arrow into
  * empty space would say less than that.
  */
@@ -66,21 +67,47 @@ export function journeyMap(walks: Placed[]): { nodes: OutlineNode[]; edges: Edge
     };
   });
   const edges: Edge[] = walks
-    .filter(({ walk }) => walk.after !== null && named.has(walk.after.journey))
-    .map(({ walk }) => ({
-      from: journeyId(walk.after?.journey ?? ""),
-      to: journeyId(walk.name),
-      kind: "triggers" as const,
-      label: "then",
-      span: null,
-    }))
-    .sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : a.from + a.to > b.from + b.to ? 1 : 0));
+    .flatMap(({ walk }) =>
+      drawnGround(walk, named).map((ground) => ({
+        from: journeyId(ground.journey),
+        to: journeyId(walk.name),
+        kind: "triggers" as const,
+        label: label(ground),
+        span: null,
+      })),
+    )
+    .sort((a, b) => {
+      const left = `${a.from} ${a.to} ${a.label}`;
+      const right = `${b.from} ${b.to} ${b.label}`;
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
   return { nodes, edges };
 }
 
-/** The journeys that start where `name` ended, in the order they are listed. */
-export function continuedBy(walks: Placed[], name: string): Walk[] {
-  return walks.filter(({ walk }) => walk.after?.journey === name).map(({ walk }) => walk);
+/**
+ * What an arrow says: `then` for `after:`, the names a use handed over, or
+ * `uses` for one that handed over none.
+ */
+function label(ground: Ground): string {
+  if (ground.kept) {
+    return "then";
+  }
+  if (ground.handed.length === 0) {
+    return "uses";
+  }
+  return ground.handed.map((handed) => `as ${handed.to}`).join(", ");
+}
+
+/** The journeys that stand on `name`, each once, in the order they are listed. */
+export function usedBy(walks: Placed[], name: string): Walk[] {
+  return walks
+    .filter(({ walk }) => walk.ground.some((ground) => ground.journey === name))
+    .map(({ walk }) => walk);
+}
+
+/** The ground of a walk that is among `named`: what draws an arrow. */
+export function drawnGround(walk: Walk, named: Set<string>): Ground[] {
+  return walk.ground.filter((ground) => named.has(ground.journey));
 }
 
 function row(name: string, value: string) {
@@ -88,17 +115,23 @@ function row(name: string, value: string) {
 }
 
 /**
- * The journeys in some chain: each that continues from another drawn here, and
- * each that another continues from. The ones standing alone are what is left.
+ * The journeys in some chain: each that stands on another drawn here, and each
+ * that another stands on. The ones standing alone are what is left.
  */
 export function inChains(walks: Placed[]): Set<string> {
   const named = new Set(walks.map((entry) => entry.walk.name));
   const linked = new Set<string>();
   for (const { walk } of walks) {
-    if (walk.after !== null && named.has(walk.after.journey)) {
+    for (const ground of drawnGround(walk, named)) {
       linked.add(walk.name);
-      linked.add(walk.after.journey);
+      linked.add(ground.journey);
     }
   }
   return linked;
+}
+
+/** How many journeys stand on another drawn here. */
+export function standing(walks: Placed[]): number {
+  const named = new Set(walks.map((entry) => entry.walk.name));
+  return walks.filter(({ walk }) => drawnGround(walk, named).length > 0).length;
 }

@@ -16,6 +16,7 @@ export const ORIGIN: Record<Origin, string> = {
   cast: "cast",
   given: "given",
   caught: "caught",
+  used: "used",
 };
 
 /** What each origin means, for the reader who has not written a journey yet. */
@@ -23,6 +24,7 @@ export const ORIGIN_MEANING: Record<Origin, string> = {
   cast: "named in the cast block",
   given: "described in the given block",
   caught: "created by a step, and caught there",
+  used: "handed over by a journey this one uses",
 };
 
 /**

@@ -46,7 +46,7 @@ function walk(worlds: World[]): Walk {
     ends: [],
     line: 1,
     stipulated: [],
-    after: null,
+    ground: [],
     inherited: [],
     notes: [],
     steps: worlds.map((each, at) => ({
@@ -188,14 +188,14 @@ describe("appearsAt", () => {
 
 describe("ORIGIN", () => {
   it("has a word and a meaning for each of the three ways a name is bound", () => {
-    for (const origin of ["cast", "given", "caught"] as const) {
+    for (const origin of ["cast", "given", "caught", "used"] as const) {
       expect(ORIGIN[origin]).toBeTruthy();
       expect(ORIGIN_MEANING[origin].length).toBeGreaterThan(10);
     }
   });
 
   it("gives the three different words, because they are read differently", () => {
-    expect(new Set(Object.values(ORIGIN)).size).toBe(3);
+    expect(new Set(Object.values(ORIGIN)).size).toBe(4);
   });
 });
 

@@ -9,7 +9,7 @@
   import { onDestroy } from "svelte";
   import Canvas from "../graph/Canvas.svelte";
   import { browserEngine } from "../graph/elk";
-  import { inChains, journeyId, journeyMap, journeyOf, type Placed } from "./map";
+  import { inChains, journeyId, journeyMap, journeyOf, type Placed, standing } from "./map";
 
   interface Props {
     walks: Placed[];
@@ -36,11 +36,11 @@
   const drawn = $derived(
     journeyMap(narrowed ? walks.filter((entry) => chained.has(entry.walk.name)) : walks),
   );
-  const linked = $derived(drawn.edges.length);
+  const linked = $derived(standing(walks));
   /**
    * What the boxes say and which arrows there are. The canvas lays out again
    * only when the set of ids changes, and a re-walk keeps the ids while it
-   * changes a verdict or adds an `after:` between two journeys already drawn;
+   * changes a verdict or adds a use between two journeys already drawn;
    * without this the boxes would keep saying what they said before.
    */
   const said = $derived(JSON.stringify([drawn.nodes.map((node) => node.summary), drawn.edges]));
@@ -74,12 +74,13 @@
   <p class="prose caveat">
     {walks.length} journey{walks.length === 1 ? "" : "s"}
     {#if linked === 0}
-      — none continues from another yet. A journey that starts where another
-      ended says so with <code>after: TheOtherJourney</code>, and is drawn here
-      with an arrow from it.
+      — none stands on another yet. A journey that starts where another
+      ended says so with <code>after: TheOtherJourney</code>, one that walks
+      another as setup with <code>uses: TheOtherJourney with name as other</code>,
+      and either is drawn here with an arrow from it.
     {:else}
-      · {linked} start{linked === 1 ? "s" : ""} where another ended · pick one to
-      read its steps
+      · {linked} stand{linked === 1 ? "s" : ""} on another · pick one to read its
+      steps
       {#if alone > 0}
         ·
         {#if narrowed}

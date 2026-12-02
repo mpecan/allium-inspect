@@ -51,7 +51,7 @@ function walk(steps: Touch[][]): Walk {
     })),
     stipulated: [],
     inherited: [],
-    after: null,
+    ground: [],
     notes: [],
   };
 }

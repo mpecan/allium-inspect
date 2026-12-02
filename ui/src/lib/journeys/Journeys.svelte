@@ -24,7 +24,7 @@
   import Evidence from "./Evidence.svelte";
   import JourneyMap from "./JourneyMap.svelte";
   import JourneyPath from "./JourneyPath.svelte";
-  import { continuedBy } from "./map";
+  import { usedBy } from "./map";
   import { MARK, MEANING, needsAttention, tally, worst } from "./verdicts";
   import {
     WORD,
@@ -361,52 +361,63 @@
         </ul>
       {/if}
 
-      {#if walk.after}
+      {#if walk.ground.length > 0}
+        {@const unsound = walk.ground.some((ground) => ground.verdict !== "specified")}
         <!-- Before everything, because everything below is answered in a world
              this journey did not make. A list of lines cannot be given for the
              end state of another journey — it is a world — so what is given is
              the thing that decides whether any of this means anything. -->
-        <div class="stipulated ground" class:unsound={walk.after.verdict !== "specified"}>
-          <h3>Continues from</h3>
+        <div class="stipulated ground" class:unsound>
+          <h3>Stands on</h3>
           <p class="prose">
-            This journey starts where <strong>{walk.after.title}</strong> ended,
-            and never says again what that one established.
-            {#if walk.after.verdict === "specified"}
-              That one holds end to end, so this one begins somewhere the
-              specification supports.
+            This journey starts in the world
+            {walk.ground.length === 1 ? "this journey" : "these journeys, walked in order,"}
+            left, and never says again what {walk.ground.length === 1 ? "it" : "they"}
+            established.
+            {#if !unsound}
+              {walk.ground.length === 1 ? "It holds" : "Each holds"} end to end, so this
+              one begins somewhere the specification supports.
             {:else}
-              <strong>That one does not hold</strong>, so this one begins
-              somewhere the specification does not fully support — and cannot
-              come out better than it.
+              <strong>{walk.ground.length === 1 ? "That one does" : "Not all of them do"} not hold</strong>,
+              so this one begins somewhere the specification does not fully support —
+              and cannot come out better than the worst of {walk.ground.length === 1 ? "it" : "them"}.
             {/if}
           </p>
           <ul>
-            <li>
-              <button
-                type="button"
-                class="journey-link"
-                title="Read {walk.after.title}"
-                onclick={() => walk.after && open(walk.after.journey)}
-              >
-                <code>{walk.after.journey}</code>
-              </button>
-              <span class="whereabouts">
-                {walk.after.held} of {walk.after.of} steps held
-              </span>
-            </li>
+            {#each walk.ground as ground, at (`${at}:${ground.journey}`)}
+              <li class:unsound={ground.verdict !== "specified"}>
+                <button
+                  type="button"
+                  class="journey-link"
+                  title="Read {ground.title}"
+                  onclick={() => open(ground.journey)}
+                >
+                  <code>{ground.journey}</code>
+                </button>
+                {#if ground.handed.length > 0}
+                  <span class="handed">
+                    with {ground.handed.map((handed) => `${handed.from} as ${handed.to}`).join(", ")}
+                  </span>
+                {/if}
+                <span class="whereabouts">
+                  {ground.held} of {ground.of} steps held
+                </span>
+              </li>
+            {/each}
           </ul>
         </div>
       {/if}
 
-      {@const next = continuedBy(
+      {@const next = usedBy(
         walks.map((entry) => ({ walk: entry.walk, file: entry.file, verdict: "specified" })),
         walk.name,
       )}
       {#if next.length > 0}
-        <!-- The other direction of `after:`. A journey others stand on is a
-             foundation, and whoever changes it should see what rests on it. -->
+        <!-- The other direction of `after:` and `uses:`. A journey others stand
+             on is a foundation, and whoever changes it should see what rests on
+             it. -->
         <div class="continued">
-          <h3>Continued by</h3>
+          <h3>Used by</h3>
           <ul>
             {#each next as later (later.name)}
               <li>
@@ -462,6 +473,7 @@
               <li>
                 {#if fact.through}<span class="whereabouts">through {fact.through}</span>{/if}
                 <code>{fact.said}</code>
+                {#if fact.over}<span class="over" title="Set before by {fact.over}, and set again here">over {fact.over}</span>{/if}
               </li>
             {/each}
           </ul>
@@ -970,6 +982,24 @@
     font-family: var(--font-mono);
     font-size: var(--t-micro);
     color: var(--ink-faint);
+  }
+
+  /* What a use handed over: which person this ground made, read beside the
+     journey's name because the same journey used twice is two grounds. */
+  .handed {
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    color: var(--ink-dim);
+  }
+
+  .ground li.unsound .whereabouts,
+  .over {
+    color: var(--verdict-unknown);
+  }
+
+  .over {
+    font-family: var(--font-mono);
+    font-size: var(--t-micro);
   }
 
   .steps {

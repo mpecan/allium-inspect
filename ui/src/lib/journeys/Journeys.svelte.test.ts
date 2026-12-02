@@ -76,7 +76,7 @@ function walk(
     ],
     stipulated: stipulated.map((said) => ({ said, through: null })),
     inherited,
-    after: null,
+    ground: [],
     notes: [],
   };
 }
@@ -244,6 +244,31 @@ describe("Journeys", () => {
     expect(screen.getByText("ada.is_at_limit = false")).toBeTruthy();
   });
 
+  // Two uses that set one thing differently: the later holds, and a reader
+  // shown only that would not know the setup disagreed with itself.
+  it("says what a stipulation overrode", () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const { container } = render(Journeys, {
+      report: report([
+        {
+          ...one,
+          stipulated: [
+            { said: "config.loan_limit = 1", through: "TightLimit" },
+            { said: "config.loan_limit = 3", through: "LooseLimit", over: "TightLimit" },
+          ],
+        },
+      ]),
+      failure: null,
+    });
+    const items = [...container.querySelectorAll(".stipulated li")].map((li) =>
+      li.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(items).toEqual([
+      "through TightLimit config.loan_limit = 1",
+      "through LooseLimit config.loan_limit = 3 over TightLimit",
+    ]);
+  });
+
   // A column of `SheReadsWhatArrivedAndHeIsToldSheDid` is work nobody should
   // be doing. The identifier is what an evidence marker spells and what
   // everything keys on, so it stays one hover away rather than going.
@@ -273,20 +298,54 @@ describe("Journeys", () => {
       report: report([
         {
           ...one,
-          after: {
-            journey: "SheBorrowsACopy",
-            title: "She Borrows A Copy",
-            verdict: "specified",
-            held: 3,
-            of: 3,
-          },
+          ground: [
+            {
+              journey: "SheBorrowsACopy",
+              title: "She Borrows A Copy",
+              verdict: "specified",
+              held: 3,
+              of: 3,
+              line: 2,
+              kept: true,
+              handed: [],
+            },
+          ],
         },
       ]),
       failure: null,
     });
-    expect(screen.getByText(/Continues from/)).toBeTruthy();
-    expect(screen.getByText("She Borrows A Copy")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Stands on" })).toBeTruthy();
+    expect(screen.getByText("SheBorrowsACopy")).toBeTruthy();
     expect(screen.getByText(/3 of 3 steps held/)).toBeTruthy();
+  });
+
+  // One journey used twice is two different grounds, and the line has to
+  // say which person each one made.
+  it("lists each use with what it handed over", () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const use = (to: string, verdict: Verdict = "specified") => ({
+      journey: "SignsUp",
+      title: "Signs Up",
+      verdict,
+      held: verdict === "specified" ? 2 : 1,
+      of: 2,
+      line: 3,
+      kept: false,
+      handed: [{ from: "user", to }],
+    });
+    const { container } = render(Journeys, {
+      report: report([{ ...one, ground: [use("ines"), use("omar", "refused")] }]),
+      failure: null,
+    });
+    const items = [...container.querySelectorAll(".ground li")].map((li) =>
+      li.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(items).toEqual([
+      "SignsUp with user as ines 2 of 2 steps held",
+      "SignsUp with user as omar 1 of 2 steps held",
+    ]);
+    // Any one of them not holding is the journey not holding.
+    expect(container.querySelector(".ground.unsound")).toBeTruthy();
   });
 
   // The one thing here a reader must not skim past.
@@ -296,13 +355,18 @@ describe("Journeys", () => {
       report: report([
         {
           ...one,
-          after: {
-            journey: "TheGroundGivesWay",
-            title: "The Ground Gives Way",
-            verdict: "undecided",
-            held: 1,
-            of: 3,
-          },
+          ground: [
+            {
+              journey: "TheGroundGivesWay",
+              title: "The Ground Gives Way",
+              verdict: "undecided",
+              held: 1,
+              of: 3,
+              line: 2,
+              kept: true,
+              handed: [],
+            },
+          ],
         },
       ]),
       failure: null,
@@ -316,7 +380,7 @@ describe("Journeys", () => {
       report: report([walk("A", [line("specified", "then x = 1")])]),
       failure: null,
     });
-    expect(screen.queryByText(/Continues from/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Stands on" })).toBeNull();
   });
 
   it("shows what the file laid out before this journey said anything", () => {
@@ -930,22 +994,31 @@ describe("Journeys cast panel", () => {
 
 describe("Journeys · how they join, and where they go in the spec", () => {
   function ground(name: string) {
-    return { journey: name, title: name, verdict: "specified" as const, held: 1, of: 1 };
+    return {
+      journey: name,
+      title: name,
+      verdict: "specified" as const,
+      held: 1,
+      of: 1,
+      line: 2,
+      kept: true,
+      handed: [],
+    };
   }
 
   const signsUp = walk("SignsUp", [line("specified", "ada does SignUp")]);
-  const buys = { ...walk("BuysSomething", [line("specified", "ada does Buy")]), after: ground("SignsUp") };
+  const buys = { ...walk("BuysSomething", [line("specified", "ada does Buy")]), ground: [ground("SignsUp")] };
 
   it("links a journey to the one it continues from, and that one back to it", async () => {
     render(Journeys, { report: report([signsUp, buys]), failure: null });
     // The first listed is read first: the foundation, and what rests on it.
     expect(screen.getByRole("heading", { level: 2, name: "SignsUp" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Continued by" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Continues from" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Used by" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Stands on" })).toBeNull();
 
     await fireEvent.click(screen.getByTitle("Read BuysSomething"));
     expect(screen.getByRole("heading", { level: 2, name: "BuysSomething" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Continues from" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Stands on" })).toBeTruthy();
 
     // The name in the banner is a way there, not only a label.
     await fireEvent.click(screen.getByTitle("Read SignsUp"));
@@ -954,26 +1027,26 @@ describe("Journeys · how they join, and where they go in the spec", () => {
 
   it("says nothing continues from a journey nothing continues from", () => {
     render(Journeys, { report: report([signsUp]), failure: null });
-    expect(screen.queryByRole("heading", { name: "Continued by" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Used by" })).toBeNull();
   });
 
   it("offers a map of every journey, and says how many stand on another", async () => {
     const alone = walk("ReadsTheFaq", [line("specified", "ada does Read")]);
     render(Journeys, { report: report([signsUp, buys, alone]), failure: null });
     await fireEvent.click(screen.getByRole("button", { name: "Map" }));
-    expect(screen.getByText(/1 starts where another ended/)).toBeTruthy();
+    expect(screen.getByText(/1 stands on another/)).toBeTruthy();
     // The one in no chain is left off the picture, and the caption says so.
     expect(screen.getByText(/1 in no chain is not drawn/)).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Draw them too" }));
     expect(screen.getByRole("button", { name: "Only the 2 in a chain" })).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Steps" }));
-    expect(screen.queryByText(/starts where another ended/)).toBeNull();
+    expect(screen.queryByText(/stands on another/)).toBeNull();
   });
 
   it("says how to join journeys when none are joined yet", async () => {
     render(Journeys, { report: report([signsUp]), failure: null });
     await fireEvent.click(screen.getByRole("button", { name: "Map" }));
-    expect(screen.getByText(/none continues from another yet/)).toBeTruthy();
+    expect(screen.getByText(/none stands on another yet/)).toBeTruthy();
   });
 
   const TRIGGER = "lending::trigger::MemberBorrows";
