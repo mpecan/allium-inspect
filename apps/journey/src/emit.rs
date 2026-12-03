@@ -244,6 +244,8 @@ mod tests {
             } else {
                 vec![inspect_journey::Handed { from: "user".to_owned(), to: "ines".to_owned() }]
             },
+            asked: Vec::new(),
+            refused: Vec::new(),
         }
     }
 

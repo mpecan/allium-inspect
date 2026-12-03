@@ -31,4 +31,15 @@ kept: boolean,
 /**
  * What a `uses:` line handed over, in the order it wrote them.
  */
-handed: Array<Handed>, };
+handed: Array<Handed>, 
+/**
+ * What the line asked for, as written — the same as `handed` unless some
+ * of it was refused. Empty for `after:`, which asks for nothing by name.
+ */
+asked: Array<Handed>, 
+/**
+ * Why the line was refused, when it was: each refusal the checker made of
+ * it. Kept on the use it is about, so a row that handed over nothing
+ * because it was refused does not read as a use that held.
+ */
+refused: Array<string>, };

@@ -326,6 +326,8 @@ mod tests {
             line: 2,
             kept: true,
             handed: Vec::new(),
+            asked: Vec::new(),
+            refused: Vec::new(),
         }
     }
 

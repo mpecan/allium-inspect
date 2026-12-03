@@ -98,12 +98,14 @@ fn ends_with(
     names
 }
 
-/// The names a journey's `uses:` lines kept to themselves, and what to say to
-/// somebody who reads one: which use binds it, and how to hand it over.
+/// The names a journey's `uses:` lines did not hand over under that name, and
+/// what to say to somebody who reads one: which use binds it, and what to do.
 ///
 /// A name read that nothing bound is usually a typo or a missing cast member;
 /// a name a use binds and did not hand over is neither, and "add them to the
-/// cast" would make a second one.
+/// cast" would make a second one. Three cases, each with its own way out: a
+/// name the use kept (hand it over), a name it handed over as another (read
+/// that one), and a name a refused hand-over was to bind (fix that line).
 pub(crate) fn kept(journey: &Journey, everything: &[Journey]) -> BTreeMap<String, String> {
     let mut kept = BTreeMap::new();
     let mut seen = BTreeSet::from([journey.name.clone()]);
@@ -113,18 +115,33 @@ pub(crate) fn kept(journey: &Journey, everything: &[Journey]) -> BTreeMap<String
         if !seen.insert(used.journey.clone()) {
             continue;
         }
-        for name in ends_with(earlier, everything, &mut seen).into_keys() {
-            if !renames.iter().any(|rename| rename.from == name) {
-                kept.entry(name.clone()).or_insert_with(|| {
-                    format!(
-                        "`{name}` is a name `{}` keeps to itself, on line {}: hand it over with \
-                         `uses: {} with {name} as {name}`",
-                        used.journey, used.line, used.journey
-                    )
-                });
-            }
-        }
+        let ended = ends_with(earlier, everything, &mut seen);
         seen.remove(&used.journey);
+        let (named, line) = (&used.journey, used.line);
+        for name in ended.keys() {
+            let said = match renames.iter().find(|rename| &rename.from == name) {
+                None => format!(
+                    "`{name}` is a name `{named}` keeps to itself, on line {line}: hand it over \
+                     with `uses: {named} with {name} as {name}`"
+                ),
+                Some(rename) if &rename.to != name => format!(
+                    "`{name}` is what `{named}` calls it; line {line} hands it over as `{to}`, so \
+                     read `{to}` here",
+                    to = rename.to
+                ),
+                Some(_) => continue,
+            };
+            kept.entry(name.clone()).or_insert(said);
+        }
+        for rename in renames.iter().filter(|rename| !ended.contains_key(&rename.from)) {
+            kept.entry(rename.to.clone()).or_insert_with(|| {
+                format!(
+                    "`{}` was to be handed over on line {line}, which was refused: `{named}` binds \
+                     no `{}`",
+                    rename.to, rename.from
+                )
+            });
+        }
     }
     kept
 }

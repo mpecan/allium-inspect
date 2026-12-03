@@ -802,11 +802,11 @@ journey Both {
     assert_eq!(over, [None, Some("TightLimit")]);
 }
 
-/// The hint is for names a use kept. A name it handed over, read under its old
-/// name, is nobody here, and saying it was kept would send the reader to hand
-/// over what already was.
+/// A name a use handed over, read under its old name, is nobody here — and the
+/// reader is told the name it goes by instead, not that it was kept, which
+/// would send them to hand over what already was.
 #[test]
-fn a_name_handed_over_under_another_is_not_called_kept() {
+fn a_name_handed_over_under_another_is_pointed_at_its_new_name() {
     let walk = walked(
         "\
 journey OldName {
@@ -819,7 +819,71 @@ journey OldName {
     let line = &walk.steps[0].outcomes[0];
     let why = line.detail.clone().unwrap_or_default();
     assert!(!why.contains("keeps to itself"), "{why}");
-    assert!(why.contains("names nothing this journey has bound"), "{why}");
+    let pointed = format!(
+        "`user` is what `SheJoins` calls it; line {} hands it over as `ines`, so read `ines` here",
+        at(2)
+    );
+    assert!(why.contains(&pointed), "{why}");
+}
+
+/// A name a refused hand-over was meant to bind is nobody, and says which line
+/// was refused — one typo, one cause to chase, rather than a second problem.
+#[test]
+fn a_name_a_refused_hand_over_was_to_bind_points_at_the_refusal() {
+    let walk = walked(
+        "\
+journey WrongName {
+    uses: SheJoins with member as ines
+    1. she is on the books
+        then ines.open_loan_count = 0
+}",
+        "WrongName",
+    );
+    let why = walk.steps[0].outcomes[0].detail.clone().unwrap_or_default();
+    let pointed = format!(
+        "`ines` was to be handed over on line {}, which was refused: `SheJoins` binds no `member`",
+        at(2)
+    );
+    assert!(why.contains(&pointed), "{why}");
+}
+
+/// A refused hand-over stays on the row of the use it was written on: the line
+/// as written, and why it was refused. Left off, the row reads as a use that
+/// handed over nothing and held — calmer than the line that was refused.
+#[test]
+fn a_refused_hand_over_is_listed_on_its_use() {
+    let walk = walked(
+        "\
+journey WrongName {
+    uses: SheJoins with member as ines
+    uses: ACopyIsShelved with copy as book
+}",
+        "WrongName",
+    );
+    let refused = &walk.ground[0];
+    let asked: Vec<_> = refused.asked.iter().map(|it| (it.from.as_str(), it.to.as_str())).collect();
+    assert_eq!(asked, [("member", "ines")]);
+    assert!(refused.handed.is_empty(), "{refused:#?}");
+    assert_eq!(refused.refused.len(), 1, "{refused:#?}");
+    assert!(refused.refused[0].contains("binds no `member`"), "{refused:#?}");
+    let fine = &walk.ground[1];
+    let asked: Vec<_> = fine.asked.iter().map(|it| (it.from.as_str(), it.to.as_str())).collect();
+    assert_eq!(asked, [("copy", "book")]);
+    assert!(fine.refused.is_empty(), "{fine:#?}");
+}
+
+/// `after:` asks for nothing by name, so it has nothing to be refused.
+#[test]
+fn after_asks_for_no_names() {
+    let walk = walked(
+        "\
+journey Next {
+    after: SheJoins
+}",
+        "Next",
+    );
+    assert!(walk.ground[0].asked.is_empty());
+    assert!(walk.ground[0].refused.is_empty());
 }
 
 /// A `given` instance of the same name as one a use handed over is two

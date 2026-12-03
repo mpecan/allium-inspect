@@ -584,7 +584,10 @@ The rules, each chosen so that nothing a use does is invisible:
 - **Names are private unless taken.** Whatever a use binds and does not hand
   over still exists in the world, and no line here can name it — so a second use
   of the same journey makes its own `user`, and the two cannot collide. A line
-  that reads one is told which use kept it, and how to hand it over.
+  that reads one is told which use kept it, and how to hand it over; one that
+  reads a name a use handed over under another is told the name to read
+  instead; and one that reads a name a refused hand-over was to bind is pointed
+  at the line that was refused.
 - **A name taken twice is refused.** A use handing over a name this journey also
   casts, or its file's world names, or one another use already made, would leave
   the name meaning whichever ran last.

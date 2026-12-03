@@ -263,6 +263,15 @@ impl Walker<'_> {
             line: used.line,
             kept: used.renames.is_none(),
             handed,
+            asked: used
+                .renames
+                .iter()
+                .flatten()
+                .map(|rename| Handed { from: rename.from.clone(), to: rename.to.clone() })
+                .collect(),
+            // Said by whoever walks the journey that wrote the line: only it
+            // has that line's notes.
+            refused: Vec::new(),
         });
     }
 
@@ -326,5 +335,19 @@ impl Walker<'_> {
             }
         }
         handed
+    }
+}
+
+/// A refusal of a `uses:` line, on the row of the use it refused.
+///
+/// From the journey's own notes only: a used journey's lines are in another
+/// journey, and maybe another file, where the same number is a different line.
+pub(crate) fn refused_on(ground: &mut [Ground], notes: &[crate::Outcome]) {
+    for standing in ground {
+        standing.refused = notes
+            .iter()
+            .filter(|note| note.line == standing.line)
+            .map(|note| note.detail.clone().unwrap_or_else(|| note.about.clone()))
+            .collect();
     }
 }

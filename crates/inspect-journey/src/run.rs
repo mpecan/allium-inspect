@@ -113,6 +113,8 @@ pub fn walk(
 
     let mut notes = walker.notes;
     let outside = notes_outside_steps(journey, &checked);
+    let mut ground = walker.ground;
+    crate::uses::refused_on(&mut ground, &outside);
     // A `given` the walk left unwritten, where the checker said nothing about
     // that line — so nothing is dropped without a word, and nothing is said
     // twice.
@@ -135,7 +137,7 @@ pub fn walk(
         steps,
         stipulated: walker.stipulated,
         inherited: walker.inherited,
-        ground: walker.ground,
+        ground,
         notes,
     }
 }

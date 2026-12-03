@@ -88,6 +88,13 @@ pub struct Ground {
     pub kept: bool,
     /// What a `uses:` line handed over, in the order it wrote them.
     pub handed: Vec<Handed>,
+    /// What the line asked for, as written — the same as `handed` unless some
+    /// of it was refused. Empty for `after:`, which asks for nothing by name.
+    pub asked: Vec<Handed>,
+    /// Why the line was refused, when it was: each refusal the checker made of
+    /// it. Kept on the use it is about, so a row that handed over nothing
+    /// because it was refused does not read as a use that held.
+    pub refused: Vec<String>,
 }
 
 /// `user as ines`: one name a use handed over, and what it is called here.
