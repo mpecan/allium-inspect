@@ -113,6 +113,7 @@
   let placed = $state.raw<FlowNode[]>([]);
   /** ELK's route for each edge, by its position in `edges`. */
   let routes = $state.raw<Map<number, Point[]>>(new Map());
+  let labels = $state.raw<Map<number, Point>>(new Map());
   let flowNodes = $state.raw<FlowNode[]>([]);
   let flowEdges = $state.raw<FlowEdge[]>([]);
   let placing = $state(true);
@@ -140,6 +141,7 @@
         return;
       }
       routes = result.routes;
+      labels = result.labels ?? new Map();
       const byId = new Map(result.nodes.map((node) => [node.id, node]));
       // Behind the constructs, and before them in the array so Svelte Flow
       // paints them first. Not selectable: a boundary is a fact about where
@@ -214,7 +216,7 @@
       return {
         id: `e${index}:${key}`,
         type: "routed",
-        data: { points: routes.get(index) },
+        data: { points: routes.get(index), labelAt: labels.get(index) },
         source: edge.from,
         target: edge.to,
         // Labelled only on a traced path. A real spec set has hundreds of

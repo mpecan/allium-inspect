@@ -7,7 +7,7 @@ import type { Edge } from "../api/Edge";
 import type { OutlineNode } from "../api/OutlineNode";
 import type { NodeKind } from "../api/NodeKind";
 import { familyOf, layout, measure, optionsFor } from "./layout";
-import type { ElkLike } from "./layout";
+import type { ElkGraph, ElkLike } from "./layout";
 import { summaryRows } from "./rows";
 
 function node(partial: Partial<OutlineNode> & Pick<OutlineNode, "id" | "kind" | "name">): OutlineNode {
@@ -534,5 +534,59 @@ describe("routing when files are grouped", () => {
       "catalogue 800,10",
       "lending 0,200",
     ]);
+  });
+});
+
+describe("layout · edge labels", () => {
+  const nodes = [
+    node({ id: "a", kind: "config", name: "A" }),
+    node({ id: "b", kind: "config", name: "B" }),
+  ];
+  const long = "×2 · as ines, first, second";
+  const labelled: Edge[] = [{ from: "a", to: "b", kind: "triggers", label: long, span: null }];
+
+  it("gives the modules view's labels a size, so the layout leaves room for them", async () => {
+    // The one view that always shows its labels. Unsized, ELK leaves its usual
+    // gap between columns and the label is drawn over the boxes either side.
+    let sent: ElkGraph | null = null;
+    const engine: ElkLike = {
+      layout: (graph) => {
+        sent = graph;
+        return Promise.resolve({ ...graph, children: graph.children?.map((child) => ({ ...child, x: 0, y: 0 })) });
+      },
+    };
+    await layout(engine, "modules", nodes, labelled);
+    const [label] = (sent as ElkGraph | null)?.edges?.[0]?.labels ?? [];
+    expect(label?.text).toBe(long);
+    expect(label?.width).toBeGreaterThan(long.length * 5);
+    // Elsewhere labels show only on a traced path, and sizing them would
+    // spread every graph out for labels that are not drawn.
+    await layout(engine, "domain", nodes, labelled);
+    expect((sent as ElkGraph | null)?.edges?.[0]?.labels).toBeUndefined();
+  });
+
+  it("hands back where each label was placed, by its centre", async () => {
+    const engine: ElkLike = {
+      layout: (graph) =>
+        Promise.resolve({
+          ...graph,
+          children: graph.children?.map((child) => ({ ...child, x: 0, y: 0 })),
+          edges: graph.edges?.map((given) => ({
+            ...given,
+            labels: given.labels?.map((label) => ({ ...label, x: 100, y: 40, width: 60, height: 16 })),
+          })),
+        }),
+    };
+    const placed = await layout(engine, "modules", nodes, labelled);
+    expect(placed.labels?.get(0)).toEqual({ x: 130, y: 48 });
+  });
+
+  it("leaves the gap between two boxes at least as wide as the label on the arrow between them", async () => {
+    const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
+    // The same cast the app makes in `elk.ts`: elkjs types its graph loosely.
+    const placed = await layout(new ELK() as unknown as ElkLike, "modules", nodes, labelled);
+    const [a, b] = placed.nodes;
+    const gap = (b?.x ?? 0) - ((a?.x ?? 0) + (a?.width ?? 0));
+    expect(gap).toBeGreaterThan(long.length * 5);
   });
 });
