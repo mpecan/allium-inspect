@@ -164,10 +164,7 @@ fn rewording_a_real_step_makes_its_picture_stale() {
         evidence.says_now
     );
     assert!(
-        evidence
-            .frames
-            .first()
-            .is_some_and(|frame| frame.said.contains("switch another file off")),
+        evidence.frames.first().is_some_and(|frame| frame.said.contains("switch another file off")),
         "and the frame must keep what it said then"
     );
 
