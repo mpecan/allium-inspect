@@ -50,6 +50,12 @@ export interface Layout {
    * list it was given. Empty when the layout failed and the grid took over.
    */
   routes: Map<number, Point[]>;
+  /**
+   * Where ELK put each edge's label, by its centre, keyed as `routes` is. Only
+   * for the views whose labels are always drawn, which are the only ones that
+   * size them; elsewhere the label goes half way along the route.
+   */
+  labels?: Map<number, Point>;
   width: number;
   height: number;
 }
@@ -75,6 +81,8 @@ export interface ElkEdge {
   id: string;
   sources: string[];
   targets: string[];
+  /** A label's size going in; its place as well, coming back. */
+  labels?: { id?: string; text: string; width: number; height: number; x?: number; y?: number }[];
   /** Present only in a result: where ELK decided the edge should run. */
   sections?: {
     startPoint: Point;
@@ -308,6 +316,7 @@ export async function layout(
         id: `e${index}`,
         sources: [edge.from],
         targets: [edge.to],
+        ...(LABELLED.has(view) && edge.label !== "" ? { labels: [labelSize(edge.label)] } : {}),
       })),
     });
     return grouped
@@ -316,6 +325,43 @@ export async function layout(
   } catch {
     return grid(sized);
   }
+}
+
+/**
+ * The views that draw every edge's label, and so have to make room for them.
+ *
+ * Unsized, a label is something ELK does not know is there: it leaves its
+ * usual gap between two columns of boxes, and a label wider than that gap is
+ * drawn over the boxes on either side of it. Sized, ELK puts the label in the
+ * gap and widens the gap to fit it. Only where they are always drawn: in the
+ * other views a label appears only on a traced path, and room left for every
+ * label would spread the whole graph out for words that are not shown.
+ */
+const LABELLED: ReadonlySet<ViewKind> = new Set(["modules"]);
+
+/** An edge label's size as drawn: 9px monospace with a little padding. */
+function labelSize(text: string): { text: string; width: number; height: number } {
+  return { text, width: Math.ceil([...text].length * LABEL_CHAR) + LABEL_PAD, height: LABEL_HEIGHT };
+}
+
+/** One character of the 9px monospace edge label, with room to spare. */
+const LABEL_CHAR = 5.8;
+/** The label's border and its 3px padding each side, plus a little air. */
+const LABEL_PAD = 14;
+const LABEL_HEIGHT = 16;
+
+/** Where ELK placed each edge's label, by its centre. */
+function labelsOf(placed: ElkEdge[]): Map<number, Point> {
+  const labels = new Map<number, Point>();
+  for (const edge of placed) {
+    const label = edge.labels?.[0];
+    const index = Number(edge.id.slice(1));
+    if (label?.x === undefined || label.y === undefined || !Number.isInteger(index)) {
+      continue;
+    }
+    labels.set(index, { x: label.x + label.width / 2, y: label.y + label.height / 2 });
+  }
+  return labels;
 }
 
 /** Room inside a container: more at the top, where its name goes. */
@@ -510,7 +556,7 @@ function collect(placed: ElkNode[], sized: SizedNode[], routed: ElkEdge[]): Layo
     return { ...node, x: result.x, y: result.y };
   });
 
-  return { ...bounds(nodes), routes: routesOf(routed) };
+  return { ...bounds(nodes), routes: routesOf(routed), labels: labelsOf(routed) };
 }
 
 /** Place nodes on a simple grid, row wrapping. */

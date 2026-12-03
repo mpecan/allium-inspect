@@ -163,7 +163,7 @@ fn body(name: &str, opened: usize, lines: &mut Lines<'_>) -> Result<Journey, Par
         // file simply has no world — which matters, because the second is
         // silence and the first is a decision.
         inherits: Some(Shared { cast: Vec::new(), given: Vec::new(), line: 0 }),
-        after: None,
+        uses: Vec::new(),
         steps: Vec::new(),
         ends: Vec::new(),
         line: opened,
@@ -201,18 +201,18 @@ fn body(name: &str, opened: usize, lines: &mut Lines<'_>) -> Result<Journey, Par
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("after:") {
-            // `after` is also a clause — `after 1.hour` — and the two are told
-            // apart the way every block key is: a colon, and a place above the
-            // steps rather than under one. Worth knowing about rather than
-            // renaming around, because `after` is the word for both.
-            let named = rest.trim();
-            if named.is_empty() {
-                return fail(line, "a journey follows one named journey, and this names none");
+            crate::uses::after(rest, line, &mut journey)?;
+            block = Block::None;
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("uses:") {
+            // Walked before step 1, so written before it: below a step it
+            // would read in one order and run in another, and the order is the
+            // clock and which override wins.
+            if !journey.steps.is_empty() {
+                return fail(line, "a `uses:` line goes above the steps, which it runs before");
             }
-            if journey.after.is_some() {
-                return fail(line, "a journey continues from one journey, and this is the second");
-            }
-            journey.after = Some(named.to_owned());
+            journey.uses.push(crate::uses::read(rest, line)?);
             block = Block::None;
             continue;
         }

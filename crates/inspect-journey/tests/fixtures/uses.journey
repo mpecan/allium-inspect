@@ -1,0 +1,64 @@
+-- `uses:`: one journey walked as setup, as often as it is needed, under the
+-- names this one gives what it hands over. Two people who each joined is a
+-- line per person rather than a copy of joining.
+
+journey SomeoneJoins {
+    cast:
+        user: Member
+    given:
+        user.name = "someone"
+
+    1. they are on the books with nothing out
+        then user.open_loan_count = 0
+}
+
+journey ACopyIsShelved {
+    cast:
+        copy: catalogue/Copy
+    given:
+        copy.status = available
+
+    1. it is on the shelf
+        then copy.status = available
+}
+
+journey InesLendsOmarABook {
+    uses: SomeoneJoins with user as ines
+    uses: SomeoneJoins with user as omar
+    uses: ACopyIsShelved with copy as book
+
+    1. ines borrows the book
+        ines does MemberBorrows(ines, book) on MemberShelf
+            creating loan: Loan
+        then loan.member = ines
+        then book.status = on_loan
+        then omar.open_loan_count = 0
+
+    ends: The book is out to Ines, and Omar has nothing out.
+}
+
+journey SomeoneBorrowsACopy {
+    cast:
+        user: Member
+        copy: catalogue/Copy
+    given:
+        copy.status = available
+
+    1. they borrow it
+        user does MemberBorrows(user, copy) on MemberShelf
+            creating loan: Loan
+        then loan.status = open
+}
+
+-- Ines is handed *in* to each borrowing: its `user` is them, not a second
+-- member, so both loans are hers.
+journey InesBorrowsTwice {
+    uses: SomeoneJoins with user as ines
+    uses: SomeoneBorrowsACopy with user as ines, loan as first
+    uses: SomeoneBorrowsACopy with user as ines, loan as second
+
+    1. both loans are hers
+        then first.member = ines
+        then second.member = ines
+        then ines.open_loan_count = 2
+}

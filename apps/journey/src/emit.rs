@@ -88,7 +88,7 @@ pub fn document(command: &str, file: &str, walks: &[Walk], error: Option<&str>) 
 /// every finding allium emits already has.
 fn finding(walk: &Walk) -> Value {
     let holds = walk.steps.iter().filter(|step| step.verdict().holds()).count();
-    json!({
+    let mut found = json!({
         "type": "journey",
         "summary": format!(
             "{}: {holds} of {} steps hold",
@@ -122,7 +122,31 @@ fn finding(walk: &Walk) -> Value {
                 "convention": assumed.convention,
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
-    })
+    });
+    // The journeys a `uses:` line walked as setup, and how each came out —
+    // only when there are any, so a set that never wrote one reads as it
+    // always did.
+    let uses: Vec<Value> = walk
+        .ground
+        .iter()
+        .filter(|ground| !ground.kept)
+        .map(|ground| {
+            json!({
+                "journey": ground.journey,
+                "line": ground.line,
+                "handed": ground.handed,
+                "verdict": verdict_name(ground.verdict),
+                "held": ground.held,
+                "of": ground.of,
+            })
+        })
+        .collect();
+    if !uses.is_empty()
+        && let Some(fields) = found.as_object_mut()
+    {
+        fields.insert("uses".to_owned(), Value::Array(uses));
+    }
+    found
 }
 
 /// A dotted code, as allium spells its own.
@@ -183,7 +207,7 @@ mod tests {
             line: 4,
             stipulated: Vec::new(),
             inherited: Vec::new(),
-            after: None,
+            ground: Vec::new(),
             notes: Vec::new(),
             steps: vec![inspect_journey::Walked {
                 number: 1,
@@ -204,6 +228,41 @@ mod tests {
                 assumed: Vec::new(),
             }],
         }
+    }
+
+    fn ground(kept: bool) -> inspect_journey::Ground {
+        inspect_journey::Ground {
+            journey: "SignsUp".to_owned(),
+            title: "Signs Up".to_owned(),
+            verdict: Verdict::Specified,
+            held: 1,
+            of: 1,
+            line: 2,
+            kept,
+            handed: if kept {
+                Vec::new()
+            } else {
+                vec![inspect_journey::Handed { from: "user".to_owned(), to: "ines".to_owned() }]
+            },
+            asked: Vec::new(),
+            refused: Vec::new(),
+        }
+    }
+
+    /// Each `uses:` line, with what it handed over — and no `uses` key at all
+    /// for a journey that only continues from another, so a set that never
+    /// wrote one reads as it always did.
+    #[test]
+    fn a_finding_lists_its_uses_only_when_it_has_some() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        walk.ground = vec![ground(true), ground(false)];
+        let found = finding(&walk);
+        let uses = found["uses"].as_array().expect("listed");
+        assert_eq!(uses.len(), 1, "{found:#}");
+        assert_eq!(uses[0]["handed"][0]["to"], "ines");
+
+        walk.ground = vec![ground(true)];
+        assert!(finding(&walk).get("uses").is_none());
     }
 
     #[test]

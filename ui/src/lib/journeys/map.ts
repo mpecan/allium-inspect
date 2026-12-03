@@ -1,5 +1,5 @@
-// The journeys as one picture: each a box, and an arrow wherever one starts
-// where another ended (`after:`).
+// The journeys as one picture: each a box, and an arrow wherever one stands on
+// another — `after:`, or a `uses:` line.
 //
 // Drawn on the same canvas as the spec, the way the modules view draws files:
 // as `config`-shaped boxes whose rows are a census, because that is the one
@@ -11,10 +11,12 @@
 // seen together rather than discovered one journey at a time.
 
 import type { Edge } from "../api/Edge";
+import type { Ground } from "../api/Ground";
 import type { OutlineNode } from "../api/OutlineNode";
 import type { Verdict } from "../api/Verdict";
 import type { Walk } from "../api/Walk";
 import { isJourneyNode, JOURNEY } from "../graph/views";
+import type { Trace } from "../graph/trace";
 import { BRIEF } from "./verdicts";
 
 /** The canvas id of a journey's box. Journey names are unique across a set. */
@@ -35,10 +37,16 @@ export interface Placed {
 }
 
 /**
- * Every journey as a box, and every `after:` as an arrow from the journey
- * stood on to the one standing on it.
+ * Every journey as a box, and one arrow from each journey stood on to each one
+ * standing on it — one per pair, however many uses it carries.
  *
- * A journey whose predecessor is not among `walks` gets no arrow: its own
+ * One per use drew a journey used twice as two arrows on the same route, each
+ * with a label wanting the same gap between the boxes; with a few journeys the
+ * labels covered each other and the boxes. So the arrow says how many uses it
+ * stands for and every name they handed over, and the Steps view has each use
+ * on its own line.
+ *
+ * A journey whose ground is not among `walks` gets no arrow from it: its own
  * report already says the journey it names does not exist, and an arrow into
  * empty space would say less than that.
  */
@@ -66,21 +74,75 @@ export function journeyMap(walks: Placed[]): { nodes: OutlineNode[]; edges: Edge
     };
   });
   const edges: Edge[] = walks
-    .filter(({ walk }) => walk.after !== null && named.has(walk.after.journey))
-    .map(({ walk }) => ({
-      from: journeyId(walk.after?.journey ?? ""),
-      to: journeyId(walk.name),
-      kind: "triggers" as const,
-      label: "then",
-      span: null,
-    }))
-    .sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : a.from + a.to > b.from + b.to ? 1 : 0));
+    .flatMap(({ walk }) => {
+      const pairs = new Map<string, Ground[]>();
+      for (const ground of drawnGround(walk, named)) {
+        pairs.set(ground.journey, [...(pairs.get(ground.journey) ?? []), ground]);
+      }
+      return [...pairs].map(([from, grounds]) => ({
+        from: journeyId(from),
+        to: journeyId(walk.name),
+        kind: "triggers" as const,
+        label: label(grounds),
+        span: null,
+      }));
+    })
+    .sort((a, b) => {
+      const left = `${a.from} ${a.to} ${a.label}`;
+      const right = `${b.from} ${b.to} ${b.label}`;
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
   return { nodes, edges };
 }
 
-/** The journeys that start where `name` ended, in the order they are listed. */
-export function continuedBy(walks: Placed[], name: string): Walk[] {
-  return walks.filter(({ walk }) => walk.after?.journey === name).map(({ walk }) => walk);
+/**
+ * What an arrow says: `then` for `after:`, the names its uses asked for, or
+ * `uses` for one that asked for none — with how many uses when it is more than
+ * one, and `refused` when any of their lines was.
+ */
+function label(grounds: Ground[]): string {
+  const parts: string[] = [];
+  if (grounds.length > 1) {
+    parts.push(`×${grounds.length}`);
+  }
+  if (grounds.some((ground) => ground.kept)) {
+    parts.push("then");
+  }
+  const names = [
+    ...new Set(grounds.flatMap((ground) => ground.asked.map((handed) => handed.to))),
+  ];
+  if (names.length > 0) {
+    parts.push(`as ${names.join(", ")}`);
+  } else if (grounds.some((ground) => !ground.kept)) {
+    parts.push("uses");
+  }
+  if (grounds.some((ground) => ground.refused.length > 0)) {
+    parts.push("refused");
+  }
+  return parts.join(" · ");
+}
+
+/** A journey standing on another, every use it makes of it, and how it came out. */
+export interface Standing {
+  walk: Walk;
+  verdict: Verdict;
+  uses: Ground[];
+}
+
+/** The journeys that stand on `name`, each once, in the order they are listed. */
+export function usedBy(walks: Placed[], name: string): Standing[] {
+  return walks
+    .map(({ walk, verdict }) => ({
+      walk,
+      verdict,
+      uses: walk.ground.filter((ground) => ground.journey === name),
+    }))
+    .filter((entry) => entry.uses.length > 0);
+}
+
+/** The ground of a walk that is among `named`: what draws an arrow. */
+export function drawnGround(walk: Walk, named: Set<string>): Ground[] {
+  return walk.ground.filter((ground) => named.has(ground.journey));
 }
 
 function row(name: string, value: string) {
@@ -88,17 +150,39 @@ function row(name: string, value: string) {
 }
 
 /**
- * The journeys in some chain: each that continues from another drawn here, and
- * each that another continues from. The ones standing alone are what is left.
+ * The journeys in some chain: each that stands on another drawn here, and each
+ * that another stands on. The ones standing alone are what is left.
  */
 export function inChains(walks: Placed[]): Set<string> {
   const named = new Set(walks.map((entry) => entry.walk.name));
   const linked = new Set<string>();
   for (const { walk } of walks) {
-    if (walk.after !== null && named.has(walk.after.journey)) {
+    for (const ground of drawnGround(walk, named)) {
       linked.add(walk.name);
-      linked.add(walk.after.journey);
+      linked.add(ground.journey);
     }
   }
   return linked;
+}
+
+/** How many journeys stand on another drawn here. */
+export function standing(walks: Placed[]): number {
+  const named = new Set(walks.map((entry) => entry.walk.name));
+  return walks.filter(({ walk }) => drawnGround(walk, named).length > 0).length;
+}
+
+/**
+ * The arrows into and out of the journey being read, as a trace the canvas can
+ * light — with every box on it, so none is dimmed; or null when it has none. A map of a few dozen
+ * journeys is a tangle of arrows; the reader's question is which of them are
+ * this journey's, and the answer should not cost them the rest of the picture.
+ */
+export function around(drawn: { nodes: OutlineNode[]; edges: Edge[] }, name: string): Trace | null {
+  const id = journeyId(name);
+  const edges = new Set(drawn.edges.filter((edge) => edge.from === id || edge.to === id));
+  // None to light: a trace of nothing would dim every arrow for no reason.
+  if (edges.size === 0) {
+    return null;
+  }
+  return { nodes: new Set(drawn.nodes.map((node) => node.id)), edges, depth: 1 };
 }

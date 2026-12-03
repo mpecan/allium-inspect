@@ -87,15 +87,32 @@ pub fn render(walks: &[Walk]) -> String {
         // for it — the end state of another journey is a world — so what is
         // given instead is the thing that decides whether any of this means
         // anything: whether the ground itself held.
-        if let Some(standing) = &walk.after {
+        for standing in &walk.ground {
             let how = if standing.verdict.holds() {
                 String::new()
             } else {
                 ", so this begins somewhere the spec does not fully support".to_owned()
             };
+            // `after` names the journey; a use names what it handed over too,
+            // because the same journey used twice is two different grounds.
+            let (key, named) = if standing.kept {
+                ("after", standing.journey.clone())
+            } else {
+                let handed: Vec<String> = standing
+                    .handed
+                    .iter()
+                    .map(|handed| format!("{} as {}", handed.from, handed.to))
+                    .collect();
+                let named = if handed.is_empty() {
+                    standing.journey.clone()
+                } else {
+                    format!("{} with {}", standing.journey, handed.join(", "))
+                };
+                ("uses ", named)
+            };
             out.push_str(&format!(
-                "    after  {}  —  {} of {} steps held{how}\n",
-                standing.journey, standing.held, standing.of
+                "    {key}  {named}  —  {} of {} steps held{how}\n",
+                standing.held, standing.of
             ));
         }
 
@@ -117,7 +134,11 @@ pub fn render(walks: &[Walk]) -> String {
                 .through
                 .as_ref()
                 .map_or_else(String::new, |journey| format!("through {journey}  "));
-            out.push_str(&format!("    stipulated  {whose}{}\n", told.said));
+            let over = told
+                .over
+                .as_ref()
+                .map_or_else(String::new, |earlier| format!("  (over {earlier})"));
+            out.push_str(&format!("    stipulated  {whose}{}{over}\n", told.said));
         }
 
         // What is wrong with the journey outside its steps, before the steps.
@@ -173,6 +194,18 @@ fn truncate(text: &str, at: usize) -> String {
     format!("{kept}…")
 }
 
+/// One stipulation, with what it overrode only when it overrode something, so
+/// a report from a set that never did reads as it always did.
+fn stipulation(told: &crate::run::Stipulation) -> serde_json::Value {
+    let mut said = serde_json::json!({ "said": told.said, "through": told.through });
+    if let Some(over) = &told.over
+        && let Some(fields) = said.as_object_mut()
+    {
+        fields.insert("over".to_owned(), serde_json::Value::String(over.clone()));
+    }
+    said
+}
+
 /// The walks, for whatever wrote them.
 #[must_use]
 pub fn as_json(walks: &[Walk]) -> serde_json::Value {
@@ -180,15 +213,12 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
         walks
             .iter()
             .map(|walk| {
-                serde_json::json!({
+                let mut said = serde_json::json!({
                     "journey": walk.name,
                     "title": walk.title,
                     "verdict": walk.verdict().as_str(),
-                    "stipulated": walk.stipulated.iter().map(|told| serde_json::json!({
-                        "said": told.said,
-                        "through": told.through,
-                    })).collect::<Vec<_>>(),
-                    "after": walk.after.as_ref().map(|standing| serde_json::json!({
+                    "stipulated": walk.stipulated.iter().map(stipulation).collect::<Vec<_>>(),
+                    "after": walk.after().map(|standing| serde_json::json!({
                         "journey": standing.journey,
                         "verdict": standing.verdict.as_str(),
                         "held": standing.held,
@@ -226,7 +256,33 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                             "convention": assumed.convention,
                         })).collect::<Vec<_>>(),
                     })).collect::<Vec<_>>(),
-                })
+                });
+                // Only when there are any, so a report from a set that has
+                // never written `uses:` reads as it always did.
+                let uses: Vec<serde_json::Value> = walk
+                    .ground
+                    .iter()
+                    .filter(|standing| !standing.kept)
+                    .map(|standing| {
+                        serde_json::json!({
+                            "journey": standing.journey,
+                            "line": standing.line,
+                            "handed": standing.handed.iter().map(|handed| serde_json::json!({
+                                "from": handed.from,
+                                "to": handed.to,
+                            })).collect::<Vec<_>>(),
+                            "verdict": standing.verdict.as_str(),
+                            "held": standing.held,
+                            "of": standing.of,
+                        })
+                    })
+                    .collect();
+                if !uses.is_empty()
+                    && let Some(fields) = said.as_object_mut()
+                {
+                    fields.insert("uses".to_owned(), serde_json::Value::Array(uses));
+                }
+                said
             })
             .collect(),
     )
@@ -252,21 +308,26 @@ mod tests {
             title: crate::title::readable(name),
             stipulated: stipulated
                 .into_iter()
-                .map(|said| crate::run::Stipulation { said, through: None })
+                .map(|said| crate::run::Stipulation { said, through: None, over: None })
                 .collect(),
             inherited: Vec::new(),
-            after: None,
+            ground: Vec::new(),
             notes: Vec::new(),
         }
     }
 
     fn ground(verdict: Verdict, held: usize, of: usize) -> crate::run::Ground {
         crate::run::Ground {
-            journey: "SheBorrowsACopy".to_owned(),
-            title: "She Borrows A Copy".to_owned(),
+            journey: "SomeoneBorrowsACopy".to_owned(),
+            title: "Someone Borrows A Copy".to_owned(),
             verdict,
             held,
             of,
+            line: 2,
+            kept: true,
+            handed: Vec::new(),
+            asked: Vec::new(),
+            refused: Vec::new(),
         }
     }
 
@@ -277,18 +338,18 @@ mod tests {
     #[test]
     fn ground_that_held_is_reported_without_alarm() {
         let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
-        result.after = Some(ground(Verdict::Specified, 3, 3));
+        result.ground = vec![ground(Verdict::Specified, 3, 3)];
         let out = render(&[result]);
-        assert!(out.contains("after  SheBorrowsACopy  —  3 of 3 steps held"), "{out}");
+        assert!(out.contains("after  SomeoneBorrowsACopy  —  3 of 3 steps held"), "{out}");
         assert!(!out.contains("does not fully support"), "{out}");
     }
 
     #[test]
     fn ground_that_did_not_hold_says_what_that_means_for_this_journey() {
         let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
-        result.after = Some(ground(Verdict::Undecided, 1, 3));
+        result.ground = vec![ground(Verdict::Undecided, 1, 3)];
         let out = render(&[result]);
-        assert!(out.contains("after  SheBorrowsACopy  —  1 of 3 steps held"), "{out}");
+        assert!(out.contains("after  SomeoneBorrowsACopy  —  1 of 3 steps held"), "{out}");
         assert!(out.contains("does not fully support"), "{out}");
     }
 
@@ -302,8 +363,13 @@ mod tests {
             crate::run::Stipulation {
                 said: "ada.is_at_limit = false".to_owned(),
                 through: Some("SheIsWithinHerLimit".to_owned()),
+                over: None,
             },
-            crate::run::Stipulation { said: "copy.status = lost".to_owned(), through: None },
+            crate::run::Stipulation {
+                said: "copy.status = lost".to_owned(),
+                through: None,
+                over: None,
+            },
         ];
         let out = render(&[result]);
         assert!(out.contains("stipulated  through SheIsWithinHerLimit  ada.is_at_limit"), "{out}");
@@ -428,11 +494,11 @@ mod tests {
     #[test]
     fn the_ground_line_is_judged_by_the_same_test_as_the_count() {
         let mut on_remark = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
-        on_remark.after = Some(ground(Verdict::Remark, 0, 1));
+        on_remark.ground = vec![ground(Verdict::Remark, 0, 1)];
         let out = render(&[on_remark]);
         assert!(out.contains("0 of 1 steps held, so this begins somewhere"), "{out}");
         let mut on_firm = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
-        on_firm.after = Some(ground(Verdict::Specified, 1, 1));
+        on_firm.ground = vec![ground(Verdict::Specified, 1, 1)];
         let out = render(&[on_firm]);
         assert!(out.contains("1 of 1 steps held\n"), "{out}");
     }

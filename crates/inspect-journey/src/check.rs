@@ -18,7 +18,7 @@
 //! the states the spec declares (`crate::words`, `crate::states`).
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
 use inspect_model::{
@@ -80,7 +80,7 @@ pub fn check(
     graph: &SpecGraph,
     program: &inspect_model::Program,
 ) -> Vec<Note> {
-    let mut notes = Vec::new();
+    let mut notes = crate::grounds::notes(journey, everything);
     let mut known = Names::new(journey, everything);
 
     for member in &journey.cast {
@@ -124,7 +124,9 @@ struct Names {
     types: BTreeMap<String, String>,
     /// Names bound only after the lines these names are read for: what the
     /// journey itself casts, for a line of the file's world.
-    later: std::collections::BTreeSet<String>,
+    later: BTreeSet<String>,
+    /// Names a `uses:` line kept to itself, and what to say about reading one.
+    kept: BTreeMap<String, String>,
 }
 
 impl Names {
@@ -168,32 +170,16 @@ impl Names {
     }
 
     fn preceding(journey: &Journey, everything: &[Journey]) -> Self {
-        let mut types = BTreeMap::new();
-        // The journeys this one continues from, oldest first, so a nearer one
-        // wins. A name cast in the journey before this one is a name this one
-        // has — the walk binds it, and a checker that said otherwise would
-        // report every inherited actor as nobody, one line before the steps.
-        for earlier in preceding(journey, everything) {
-            for member in &earlier.cast {
-                types.insert(member.name.clone(), member.type_expr.clone());
-            }
-            for given in &earlier.given {
-                if let crate::journey::Given::Instance { name, type_expr, .. } = given {
-                    types.insert(name.clone(), type_expr.clone());
-                }
-            }
-            // And what a step of it caught, which is a name like any other.
-            for step in &earlier.steps {
-                for clause in &step.clauses {
-                    if let Clause::Does { creating, .. } = clause {
-                        for caught in creating {
-                            types.insert(caught.cast.name.clone(), caught.cast.type_expr.clone());
-                        }
-                    }
-                }
-            }
+        // The journeys this one stands on. A name cast in the journey before
+        // this one is a name this one has — the walk binds it, and a checker
+        // that said otherwise would report every inherited actor as nobody,
+        // one line before the steps. A `uses:` line hands over only what it
+        // renames, and under the name it gives it.
+        Self {
+            types: crate::grounds::handed(journey, everything),
+            later: BTreeSet::new(),
+            kept: crate::grounds::kept(journey, everything),
         }
-        Self { types, later: std::collections::BTreeSet::new() }
     }
 
     fn bind(&mut self, caught: &Cast) {
@@ -355,30 +341,6 @@ fn check_field(
     }
 }
 
-/// The journeys `journey` stands on, oldest first.
-///
-/// Bounded by what it has already seen rather than by a depth: a chain that
-/// comes back to where it started is a mistake the walk reports, and looping
-/// here while deciding whether a name exists would hang before it could.
-fn preceding<'a>(journey: &Journey, everything: &'a [Journey]) -> Vec<&'a Journey> {
-    let mut chain: Vec<&Journey> = Vec::new();
-    let mut seen = vec![journey.name.clone()];
-    let mut next = journey.after.clone();
-    while let Some(named) = next {
-        if seen.contains(&named) {
-            break;
-        }
-        seen.push(named.clone());
-        let Some(earlier) = everything.iter().find(|candidate| candidate.name == named) else {
-            break;
-        };
-        chain.push(earlier);
-        next = earlier.after.clone();
-    }
-    chain.reverse();
-    chain
-}
-
 /// Is the collection an `in` reads from one the spec declares?
 ///
 /// A capitalised name the journey never bound reads as "every instance of that
@@ -432,7 +394,9 @@ fn check_actor(actor: &str, line: usize, known: &Names, notes: &mut Vec<Note>) {
         notes.push(Note {
             line,
             verdict: Verdict::Unspecified,
-            message: format!("`{actor}` is nobody in this journey — add them to the cast"),
+            message: known.kept.get(actor).cloned().unwrap_or_else(|| {
+                format!("`{actor}` is nobody in this journey — add them to the cast")
+            }),
         });
     }
 }

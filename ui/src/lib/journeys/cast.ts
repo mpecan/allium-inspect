@@ -16,6 +16,7 @@ export const ORIGIN: Record<Origin, string> = {
   cast: "cast",
   given: "given",
   caught: "caught",
+  used: "used",
 };
 
 /** What each origin means, for the reader who has not written a journey yet. */
@@ -23,7 +24,27 @@ export const ORIGIN_MEANING: Record<Origin, string> = {
   cast: "named in the cast block",
   given: "described in the given block",
   caught: "created by a step, and caught there",
+  used: "handed over by a journey this one uses",
 };
+
+/**
+ * Which use handed a member over, and what it called them there:
+ * `SomeoneJoins (user)`. The first use that handed the name over, because that is
+ * where the person was made; a later use handed the same name is one they were
+ * handed *into*. Null for a member no use handed over.
+ *
+ * "used" alone says a member came from a setup; a journey with three of them
+ * needs to say which, or the reader opens each one to find out.
+ */
+export function cameThrough(walk: Walk, name: string): string | null {
+  for (const ground of walk.ground) {
+    const handed = ground.handed.find((each) => each.to === name);
+    if (handed) {
+      return `${ground.journey} (${handed.from})`;
+    }
+  }
+  return null;
+}
 
 /**
  * The world as it stood after step `at`, or before anything ran.

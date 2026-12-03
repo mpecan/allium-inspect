@@ -14,6 +14,7 @@
   import type { Walk } from "../api/Walk";
   import { render } from "../sim/values";
   import {
+    cameThrough,
     ORIGIN,
     ORIGIN_MEANING,
     appearsAt,
@@ -62,7 +63,7 @@
     <p class="prose empty">This journey names nobody.</p>
   {:else}
     <ul class="members">
-      {#each walk.cast as member (member.name)}
+      {#each walk.cast as member, at (`${at}:${member.name}`)}
         {@const instance = instanceOf(world, member)}
         {@const isOpen = opened.includes(member.name)}
         <li>
@@ -74,7 +75,9 @@
           >
             <span class="who">
               <span class="name">{member.name}</span>
-              <span class="type">{member.type_expr}</span>
+              <span class="type">
+                {member.type_expr}{#if member.origin === "used" && cameThrough(walk, member.name)}{" · from "}{cameThrough(walk, member.name)}{/if}
+              </span>
             </span>
             <span class="origin" title={ORIGIN_MEANING[member.origin]}>
               {ORIGIN[member.origin]}

@@ -30,10 +30,12 @@
   }: EdgeProps = $props();
 
   const points = $derived((data as { points?: Point[] } | undefined)?.points);
+  /** Where the layout put the label, when it made room for one. */
+  const labelAt = $derived((data as { labelAt?: Point } | undefined)?.labelAt);
 
   const drawn = $derived.by(() => {
     if (points !== undefined && points.length > 1) {
-      const middle = midpoint(points);
+      const middle = labelAt ?? midpoint(points);
       return { path: pathThrough(points), labelX: middle.x, labelY: middle.y };
     }
     const [path, labelX, labelY] = getBezierPath({

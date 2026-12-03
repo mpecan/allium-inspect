@@ -73,6 +73,34 @@ journey SomebodyMeetsASpecTheyDidNotWrite {
           directory name and nothing else.
 }
 
+-- The ground a journey about what happens *next* starts from: somebody pointed
+-- the tool at a directory, and it finished reading it. Written once and used by
+-- name, so the journey does not restate it — and never declares a set `read`
+-- that nothing read.
+journey ASpecSetHasBeenRead {
+    goal: Somebody points the tool at a spec set, and it reads every file in it.
+
+    cast:
+        reader: Reader
+        person: Person
+
+    given:
+        person.role = reader
+
+    1. somebody points at the directory
+        reader does SomebodyPointsAtASpecSet(reader, "./specs") on SetOfFiles
+            creating set: SpecSet
+        then set.status = reading
+
+    2. and it finishes reading
+        stipulate set.module_count = 4
+        stipulate set.parsed = true
+        after 1.second
+        then set.status = read
+
+    ends: There is a spec set, read, and nobody has looked at it yet.
+}
+
 -- The loop the tool is built around: save the file, watch the picture move.
 --
 -- Nobody presses reload. If they have to, the tool has failed at the one thing
@@ -126,27 +154,22 @@ journey AnEditReachesTheReaderWithoutBeingAskedAbout {
 
 -- Narrowing to one file, which is the question the Modules view exists for.
 journey NarrowingToOneFileStillShowsWhatItNeeds {
-    goal: Tomas wants to know what one module actually depends on. He switches
+    goal: Tomas wants to know what one module actually depends on. They switch
           the others off — and the references that leave the file end on the
-          files they went to, so the one he is looking at never looks
+          files they went to, so the one being looked at never looks
           self-contained when it is not.
 
+    uses: ASpecSetHasBeenRead with reader as tomas, set as set
+
     cast:
-        tomas:  Reader
-        person: Person
-        set:    SpecSet
         other:  Module
 
-    given:
-        person.role = reader
-        set.status = read
-
-    1. he opens the set
+    1. they open the set
         tomas does SomebodyOpensTheBrowser(tomas, set) on Canvas
             creating session: Session
         then OpenTheBrowser fires
 
-    2. he switches another file off
+    2. they switch another file off
         tomas does SomebodySwitchesAModuleOff(tomas, session, other) on Canvas
             creating hidden: HiddenModule
         then HideAModule fires

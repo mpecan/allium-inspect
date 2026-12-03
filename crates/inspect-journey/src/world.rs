@@ -22,10 +22,30 @@ use inspect_sim::{
 use crate::{
     Outcome,
     config::{self, Unwritten},
-    journey::{Cast, Given, Journey, Path, Term},
+    journey::{Cast, Given, Journey, Path, Shared, Term},
     run::{CastMember, Origin, Stipulation, Walker},
     words,
 };
+
+/// A file's world, once laid out, and the instance each of its names was given.
+#[derive(Debug, Clone)]
+pub(crate) struct Laid {
+    shared: Shared,
+    named: Vec<(Cast, EntityId, Origin)>,
+}
+
+/// Every name a file's world binds, cast first, as `place` binds them.
+fn world_names(shared: &Shared) -> impl Iterator<Item = (Cast, Origin)> + '_ {
+    let cast = shared.cast.iter().map(|member| (member.clone(), Origin::Cast));
+    let given = shared.given.iter().filter_map(|given| match given {
+        Given::Instance { name, type_expr, line, .. } => Some((
+            Cast { name: name.clone(), type_expr: type_expr.clone(), line: *line },
+            Origin::Given,
+        )),
+        _ => None,
+    });
+    cast.chain(given)
+}
 
 impl Walker<'_> {
     /// Build the world the journey says exists.
@@ -45,12 +65,34 @@ impl Walker<'_> {
     pub(crate) fn lay_out(&mut self, journey: &Journey) {
         if let Some(shared) = &journey.inherits {
             self.inherited = ledger(shared, journey, self.spec);
-            if !self.worlds.contains(shared) {
-                self.worlds.push(shared.clone());
-                self.place(&shared.cast, &shared.given, Told::FromTheFile);
+            match self.worlds.iter().find(|laid| laid.shared == *shared) {
+                // Laid out by a journey this one uses, under names private to
+                // that use: the world's people are the file's, not the use's,
+                // so they are named here too — the same instances, never a
+                // second `ada`. A name this journey already has is left alone,
+                // which is every name when `after:` laid the world out.
+                Some(laid) => {
+                    for (who, id, origin) in laid.named.clone() {
+                        if !self.bound.contains_key(&who.name) {
+                            self.bind(&who, Some(id), origin);
+                        }
+                    }
+                }
+                None => {
+                    self.place(&shared.cast, &shared.given, Told::FromTheFile);
+                    let named = world_names(shared)
+                        .filter_map(|(who, origin)| {
+                            let id = self.bound.get(&who.name)?.clone();
+                            Some((who, id, origin))
+                        })
+                        .collect();
+                    self.worlds.push(Laid { shared: shared.clone(), named });
+                }
             }
         }
         self.place(&journey.cast, &journey.given, Told::Here);
+        // Whatever was handed in and not cast is not this journey's to keep.
+        self.handing.clear();
         // A world line refused as it was laid out put nothing in force, and
         // a ledger line for it would be a receipt for nothing.
         let refused = &self.refused_in_the_world;
@@ -62,8 +104,11 @@ impl Walker<'_> {
         // Cast first, so `given` can assign to any of them. A cast member is an
         // instance of its type: two people of one kind is the ordinary case.
         for member in cast {
-            let created = self.create(&member.type_expr);
-            self.bind(member, Some(created), Origin::Cast);
+            // Handed in by the `uses:` line walking this journey: the instance
+            // it already is, not a second one of the same name.
+            let handed = if told == Told::Here { self.handing.remove(&member.name) } else { None };
+            let id = handed.unwrap_or_else(|| self.create(&member.type_expr));
+            self.bind(member, Some(id), Origin::Cast);
         }
         // Every instance is made and named before any field is written, so a
         // field may name an instance given on a later line. The checker reads
@@ -134,8 +179,8 @@ impl Walker<'_> {
                         // listing it again `through` an earlier journey would
                         // credit that journey with a line it never wrote.
                         Ok(()) if config::is_config(path) && told == Told::Here => {
-                            self.stipulated
-                                .push(Stipulation { said, through: self.standing_on.clone() });
+                            let over = self.said_before(&path.as_written());
+                            self.tell(said, over);
                         }
                         Ok(()) => {}
                     }
@@ -152,6 +197,30 @@ impl Walker<'_> {
                 self.answer_from_the_start(answer, *line, told == Told::Here);
             }
         }
+    }
+
+    /// List something the journey was told, in the name of whoever told it.
+    ///
+    /// Once: a journey used twice tells the same thing twice in the same
+    /// name, and a ledger listing it twice is a ledger nobody can key.
+    pub(crate) fn tell(&mut self, said: String, over: Option<String>) {
+        let told = Stipulation { said, through: self.standing_on.clone(), over };
+        if told.through.is_some() && self.stipulated.contains(&told) {
+            return;
+        }
+        self.stipulated.push(told);
+    }
+
+    /// The journey this one stands on that set `key` before, when it is not
+    /// the one setting it now: the later is what holds, and the ledger says
+    /// whom it overrode.
+    pub(crate) fn said_before(&self, key: &str) -> Option<String> {
+        self.stipulated
+            .iter()
+            .rev()
+            .find(|told| told.said.split_once(" = ").is_some_and(|(said, _)| said == key))
+            .and_then(|told| told.through.clone())
+            .filter(|earlier| Some(earlier) != self.standing_on.as_ref())
     }
 
     /// An instance of `type_expr`, in the module that declares it — the one
@@ -382,9 +451,12 @@ impl Walker<'_> {
         let Some(id) = self.bound.get(&path.root) else {
             if !path.segments.is_empty() {
                 // Never a bare unknown: a name nothing bound says so.
-                let why = self.caught_nothing(&path.root).unwrap_or_else(|| {
-                    format!("`{}` names nothing this journey has bound", path.root)
-                });
+                let why = self
+                    .caught_nothing(&path.root)
+                    .or_else(|| self.kept.get(&path.root).cloned())
+                    .unwrap_or_else(|| {
+                        format!("`{}` names nothing this journey has bound", path.root)
+                    });
                 return (Value::Unknown, Some(why));
             }
             // Capitalised and unbound is a collection, which is the rule the

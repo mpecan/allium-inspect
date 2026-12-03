@@ -187,7 +187,7 @@ mod tests {
     }
 
     const ONE: &str =
-        "journey SheJoins {\n    goal: She joins.\n\n    cast:\n        ada: Member\n}\n";
+        "journey SomeoneJoins {\n    goal: Someone joins.\n\n    cast:\n        ada: Member\n}\n";
 
     #[test]
     fn a_journey_is_walked_and_named_by_its_file() {
@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(report.files[0].name, "lending.journey");
         assert_eq!(report.files[0].error, None);
         assert_eq!(report.files[0].walks.len(), 1);
-        assert_eq!(report.files[0].walks[0].name, "SheJoins");
+        assert_eq!(report.files[0].walks[0].name, "SomeoneJoins");
     }
 
     #[test]
