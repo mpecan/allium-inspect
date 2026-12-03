@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.8](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.7...allium-inspect-v0.1.8) (2026-12-03)
+
+
+### Features
+
+* `uses:` — another journey as setup, as often as needed, under new names ([#63](https://github.com/mpecan/allium-inspect/issues/63)) ([a69dfad](https://github.com/mpecan/allium-inspect/commit/a69dfad05720b063aaa2f9407209300a1919720c))
+* a map of how journeys join, and the route each step took through the spec ([#62](https://github.com/mpecan/allium-inspect/issues/62)) ([902d6f5](https://github.com/mpecan/allium-inspect/commit/902d6f57d92a7bd074cf4a997db6a0bec6b476c4))
+* load an outline up front, with detail, plan obligations and text search on request ([#59](https://github.com/mpecan/allium-inspect/issues/59)) ([a095c19](https://github.com/mpecan/allium-inspect/commit/a095c19682cdff08fc0349156867b66252da9997))
+* show allium plan's detail per obligation, and what it owes to constructs not drawn ([#61](https://github.com/mpecan/allium-inspect/issues/61)) ([0188188](https://github.com/mpecan/allium-inspect/commit/018818839149b7d42605808a6ddbc6553334e20f))
+
 ## [0.1.7](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.6...allium-inspect-v0.1.7) (2026-12-01)
 
 
