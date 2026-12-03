@@ -269,3 +269,33 @@ fn listed<'a>(names: impl Iterator<Item = &'a String>) -> String {
     let names: Vec<String> = names.map(|name| format!("`{name}`")).collect();
     if names.is_empty() { "nothing".to_owned() } else { names.join(", ") }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use super::kept;
+
+    /// A name handed over under its own name is this journey's, and no line
+    /// reading it needs telling where it went: a hint stored for it would be
+    /// one that says "read `user` instead of `user`".
+    #[test]
+    fn a_name_handed_over_as_itself_gets_no_hint() {
+        let journeys = crate::parse(
+            "\
+journey Joins {
+    cast:
+        user: Member
+        card: Card
+}
+
+journey Same {
+    uses: Joins with user as user, card as pass
+}",
+        )
+        .expect("parses");
+        let hints = kept(&journeys[1], &journeys);
+        assert!(!hints.contains_key("user"), "{hints:?}");
+        assert!(hints.get("card").is_some_and(|hint| hint.contains("as `pass`")), "{hints:?}");
+    }
+}
