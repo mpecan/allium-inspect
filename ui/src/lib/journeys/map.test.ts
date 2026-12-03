@@ -182,12 +182,19 @@ describe("around", () => {
       placed(walk("Browses", "Shelves")),
     ]);
     const trace = around(drawn, "Lends");
-    expect([...trace.edges].map((edge) => `${edge.from} ${edge.to}`).sort()).toEqual([
+    expect([...(trace?.edges ?? [])].map((edge) => `${edge.from} ${edge.to}`).sort()).toEqual([
       "Lends::journey Returns::journey",
       "SignsUp::journey Lends::journey",
     ]);
     // Every box stays lit: this says which arrows are this journey's, not
     // that the rest of the map stopped mattering.
-    expect(trace.nodes.size).toBe(5);
+    expect(trace?.nodes.size).toBe(5);
+  });
+
+  // A journey in no chain has no arrows to light, and an empty trace would
+  // dim every arrow on the map for the sake of none.
+  it("lights nothing, and dims nothing, for a journey with no arrow", () => {
+    const drawn = journeyMap([placed(walk("SignsUp")), placed(walk("Lends", "SignsUp")), placed(walk("Alone"))]);
+    expect(around(drawn, "Alone")).toBeNull();
   });
 });

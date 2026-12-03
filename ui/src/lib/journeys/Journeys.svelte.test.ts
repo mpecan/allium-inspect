@@ -302,8 +302,8 @@ describe("Journeys", () => {
           ...one,
           ground: [
             {
-              journey: "SheBorrowsACopy",
-              title: "She Borrows A Copy",
+              journey: "SomeoneBorrowsACopy",
+              title: "Someone Borrows A Copy",
               verdict: "specified",
               held: 3,
               of: 3,
@@ -319,10 +319,10 @@ describe("Journeys", () => {
       failure: null,
     });
     expect(screen.getByRole("heading", { name: "Stands on" })).toBeTruthy();
-    expect(screen.getByText("SheBorrowsACopy")).toBeTruthy();
+    expect(screen.getByText("SomeoneBorrowsACopy")).toBeTruthy();
     // Named in the sentence, not only in the list: "the world this journey
     // left" read as this one.
-    expect(screen.getByText("She Borrows A Copy")).toBeTruthy();
+    expect(screen.getByText("Someone Borrows A Copy")).toBeTruthy();
     expect(screen.getByText(/3 of 3 steps held/)).toBeTruthy();
   });
 
@@ -1176,13 +1176,44 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     expect(heading?.getAttribute("aria-label")).toBe("the spec does something else");
   });
 
-  // A setup that held is not one of this journey's steps holding: counted, it
-  // put "1 the spec does this" beside a journey with no step that held.
-  it("counts what it stands on only when that did not hold", () => {
-    const fine = { ...walk("Fine", [line("refused", "then x = 1")]), ground: [use()] };
-    const { container } = render(Journeys, { report: report([fine]), failure: null });
-    const tally = [...container.querySelectorAll(".tally li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
-    expect(tally).toEqual(["✗ 1 the spec does something else"]);
+  // The tally counts this journey's own lines. A setup that held is not one of
+  // them, and one that did not is already counted where its fault is: its
+  // notes come up into this walk, and counting its verdict too said one fault
+  // twice. The heading and the card say what the setup did to this journey.
+  it("tallies its own lines, and leaves a setup to the heading and its card", () => {
+    const tallied = (ground: Walk["ground"]) => {
+      const one = { ...walk("One", [line("refused", "then x = 1")]), ground };
+      const { container, unmount } = render(Journeys, { report: report([one]), failure: null });
+      const tally = [...container.querySelectorAll(".tally li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+      unmount();
+      return tally;
+    };
+    expect(tallied([use()])).toEqual(["✗ 1 the spec does something else"]);
+    expect(tallied([use({ verdict: "unspecified" })])).toEqual(["✗ 1 the spec does something else"]);
+  });
+
+  it("strikes out only the names a refused line did not hand over", () => {
+    const half = {
+      ...walk("Half", [line("specified", "then x = 1")]),
+      ground: [
+        use({
+          asked: [{ from: "user", to: "ines" }, { from: "member", to: "omar" }],
+          handed: [{ from: "user", to: "ines" }],
+          refused: [refusal],
+        }),
+      ],
+    };
+    const { container } = render(Journeys, { report: report([half]), failure: null });
+    const struck = [...container.querySelectorAll(".ground .struck")].map((name) => name.textContent?.trim());
+    expect(struck).toEqual(["member as omar"]);
+  });
+
+  it("names a use's link by what it shows, and says when its line was refused", () => {
+    render(Journeys, { report: report([signsUp, wrongName]), failure: null });
+    return fireEvent.click(screen.getByTitle("WrongName")).then(() => {
+      const link = screen.getByTitle("Read Signs Up");
+      expect(link.getAttribute("aria-label")).toBe("SignsUp, asked for member as ines, refused, 1 of 1 step held");
+    });
   });
 
   it("says in the cast which use handed a member over", () => {
@@ -1212,6 +1243,23 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     }
   });
 
+  // A note a used journey said on its own line 3, in its own file, is not this
+  // journey's line 3: moving the refusal onto its row must not take it along.
+  it("moves only the refusal itself onto the row, not another note on the same line number", () => {
+    const elsewhere = "`Inner` stands on `Missing`, which no journey file declares";
+    const both = {
+      ...wrongName,
+      notes: [...wrongName.notes, { line: 3, verdict: "undecided" as const, about: "line 3", detail: elsewhere }],
+    };
+    const { container } = render(Journeys, { report: report([both]), failure: null });
+    expect(container.querySelector(".notes")?.textContent).toContain(elsewhere);
+    expect(container.querySelector(".notes")?.textContent).not.toContain(refusal);
+    // And the row is marked by its own refusal, not by the other note.
+    expect(container.querySelector(".ground li [role=img]")?.getAttribute("aria-label")).toBe(
+      "the spec does not have this yet",
+    );
+  });
+
   it("marks each use with its own verdict, in words a screen reader hears", () => {
     const two = {
       ...walk("Two", [line("specified", "then x = 1")]),
@@ -1221,19 +1269,27 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     const marks = [...container.querySelectorAll(".ground li [role=img]")].map((mark) => mark.getAttribute("aria-label"));
     expect(marks).toEqual(["the spec does this", "this tool could not tell"]);
     const links = screen.getAllByTitle("Read Signs Up").map((link) => link.getAttribute("aria-label"));
+    // Starting with what the link shows, so "click SignsUp" finds it.
     expect(links).toEqual([
-      "Read Signs Up, used with user as ines, 1 of 1 step held",
-      "Read Signs Up, used with user as omar, 1 of 1 step held",
+      "SignsUp, used with user as ines, 1 of 1 step held",
+      "SignsUp, used with user as omar, 1 of 1 step held",
     ]);
   });
 
   it("points the source strip at the line a use was written on", async () => {
     const { container } = render(Journeys, {
-      report: report([{ ...walk("Uses", [line("specified", "then x = 1")]), ground: [use()] }]),
+      report: report([{ ...walk("Uses", [line("specified", "then x = 1")]), ground: [use()] }, signsUp]),
       failure: null,
     });
     await fireEvent.click(screen.getByRole("button", { name: "line 3" }));
     expect(container.querySelector(".strip.open")).toBeTruthy();
+    const lit = () => container.querySelector(".strip .highlit .gutter")?.textContent;
+    expect(lit()).toBe("3");
+    // Gone once the reader goes somewhere else and comes back: the strip is
+    // about what is being read, not about a click two journeys ago.
+    await fireEvent.click(screen.getByTitle("Read Signs Up"));
+    await fireEvent.click(screen.getByRole("button", { name: /Back to Uses/ }));
+    expect(lit()).toBe("6");
   });
 
   it("lists who stands on a journey with how each came out and what it took", () => {
@@ -1256,6 +1312,17 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     expect(screen.getByRole("heading", { level: 2, name: "SignsUp" })).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: /Back to OnTop/ }));
     expect(screen.getByRole("heading", { level: 2, name: "OnTop" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull();
+  });
+
+  // Picked on the map is somewhere new, the same as picked from the list: a
+  // way back left over from before would skip what was read in between.
+  it("forgets the way back when a journey is picked somewhere new", async () => {
+    const onTop = { ...walk("OnTop", [line("specified", "then x = 1")]), ground: [use()] };
+    render(Journeys, { report: report([onTop, signsUp]), failure: null });
+    await fireEvent.click(screen.getByTitle("Read Signs Up"));
+    expect(screen.getByRole("button", { name: /Back to OnTop/ })).toBeTruthy();
+    await fireEvent.click(screen.getByTitle("OnTop"));
     expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull();
   });
 

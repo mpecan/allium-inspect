@@ -80,23 +80,33 @@
     if (from !== null && from !== name) {
       trail = [...trail, from];
     }
+    pointed = null;
     chosen = name;
     shape = "steps";
   }
 
-  /** Picked from the list: somewhere new, so there is no way back to offer. */
+  /**
+   * Picked from the list or the map: somewhere new, so there is no way back to
+   * offer — one left over would skip whatever was read in between.
+   */
   function pick(name: string) {
     trail = [];
+    pointed = null;
     chosen = name;
   }
 
+  /** Where "back" goes: the last journey followed from that is still here. */
+  const behind = $derived(
+    [...trail].reverse().find((name) => walks.some((entry) => entry.walk.name === name)) ?? null,
+  );
+
   function back() {
-    const last = trail.at(-1);
-    if (last === undefined) {
+    if (behind === null) {
       return;
     }
-    trail = trail.slice(0, -1);
-    chosen = last;
+    trail = trail.slice(0, trail.lastIndexOf(behind));
+    pointed = null;
+    chosen = behind;
     shape = "steps";
   }
 
@@ -225,20 +235,24 @@
     // journey whose people do not exist — the panel showed the fault and the
     // heading above it disagreed.
     //
-    // And so does what it stands on, when it did not hold. A journey whose
-    // setup did not hold cannot hold either; leaving that out put a tick in the
-    // list and on the map under a card saying the journey could not come out
-    // better than it. One that held is not one of this journey's lines
-    // holding, and counted, it read as one in the tally.
+    //
+    // What it stands on is not counted here: a setup that held is not one of
+    // this journey's lines, and the faults of one that did not are already
+    // here — its notes come up into this walk — so counting its verdict too
+    // said one fault twice. `verdictOf` is where the setup counts.
     return [
       ...walk.steps.flatMap((step) => step.outcomes.map((outcome) => outcome.verdict)),
       ...walk.notes.map((note) => note.verdict),
-      ...walk.ground.map((ground) => ground.verdict).filter((verdict) => verdict !== "specified"),
     ];
   }
 
+  /**
+   * How a journey came out, for the list, the heading and the map: its own
+   * lines and what it stands on. A journey whose setup did not hold cannot hold
+   * either; leaving that out put a tick under a card saying so.
+   */
   function verdictOf(walk: Walk): VerdictKind {
-    return worst(verdictsOf(walk));
+    return worst([...verdictsOf(walk), ...walk.ground.map((ground) => ground.verdict)]);
   }
 
   function stepVerdict(step: Walk["steps"][number]): VerdictKind {
@@ -255,8 +269,17 @@
   function useVerdict(walk: Walk, ground: Standing): VerdictKind {
     return worst([
       ground.verdict,
-      ...walk.notes.filter((note) => note.line === ground.line).map((note) => note.verdict),
+      ...walk.notes.filter((note) => refuses(ground, note)).map((note) => note.verdict),
     ]);
+  }
+
+  /**
+   * Whether a note is one of this use's refusals. By line *and* by what it
+   * says: a note a used journey made carries a line number from its own file,
+   * and the same number on a different line is not this use's business.
+   */
+  function refuses(ground: Standing, note: Walk["notes"][number]): boolean {
+    return note.line === ground.line && ground.refused.includes(note.detail ?? note.about);
   }
 
   /** `user as ines, loan as first`: what a use asked for, as written. */
@@ -268,10 +291,26 @@
     return `${ground.held} of ${ground.of} ${ground.of === 1 ? "step" : "steps"} held`;
   }
 
-  /** A use's link, read out whole: which journey, which names, how it went. */
+  /**
+   * A use's link, read out whole: which journey, which names, how it went.
+   * Starting with what the link shows, so a reader saying "click SignsUp" to
+   * voice control reaches it; and saying "refused", which is otherwise only a
+   * line through the names.
+   */
   function useLabel(ground: Standing): string {
     const names = asked(ground);
-    return `Read ${ground.title}${names === "" ? "" : `, used with ${names}`}, ${stepsHeld(ground)}`;
+    const said =
+      names === ""
+        ? ""
+        : ground.refused.length > 0
+          ? `, asked for ${names}, refused`
+          : `, used with ${names}`;
+    return `${ground.journey}${said}, ${stepsHeld(ground)}`;
+  }
+
+  /** Whether a name a use asked for was handed over. */
+  function wasHanded(ground: Standing, name: Standing["asked"][number]): boolean {
+    return ground.handed.some((handed) => handed.from === name.from && handed.to === name.to);
   }
 
   /** How a journey standing on another uses it, for the other's Used by list. */
@@ -281,7 +320,7 @@
       .join(" · ");
   }
 
-  /** What a walk was told, grouped by the use that told it, this journey's own first. */
+  /** What a walk was told, grouped by the use that told it, this journey's own last. */
   function toldBy(walk: Walk): { through: string | null; facts: { fact: Walk["stipulated"][number]; at: number }[] }[] {
     const groups: { through: string | null; facts: { fact: Walk["stipulated"][number]; at: number }[] }[] = [];
     walk.stipulated.forEach((fact, at) => {
@@ -293,12 +332,15 @@
       }
       group.facts.push({ fact, at });
     });
-    return groups.sort((a, b) => (a.through === null ? -1 : b.through === null ? 1 : 0));
+    // This journey's own last: they run after its uses, and one of them can be
+    // over a value a use set, which reads wrong above the use it overrides.
+    return groups.sort((a, b) => (a.through === null ? 1 : b.through === null ? -1 : 0));
   }
 
   /** Past this many, Used by folds the rest behind a button. */
   const FOLD = 5;
-  let everyUser = $state(false);
+  /** The journey whose Used by list is unfolded, so it folds again elsewhere. */
+  let unfolded = $state<string | null>(null);
 
   let list = $state<HTMLElement | null>(null);
   // The list follows the reader: a journey opened from a link or the map is
@@ -311,7 +353,19 @@
     const button = [...list.querySelectorAll<HTMLElement>("[data-journey]")].find(
       (element) => element.dataset["journey"] === name,
     );
-    button?.scrollIntoView?.({ block: "nearest" });
+    // The list's own scroll, not `scrollIntoView`, which scrolls every
+    // scrolling ancestor — the page too — and can move away from what was
+    // just opened.
+    if (!button) {
+      return;
+    }
+    const box = list.getBoundingClientRect();
+    const at = button.getBoundingClientRect();
+    if (at.top < box.top) {
+      list.scrollTop -= box.top - at.top;
+    } else if (at.bottom > box.bottom) {
+      list.scrollTop += at.bottom - box.bottom;
+    }
   });
 </script>
 
@@ -395,7 +449,10 @@
             verdict: verdictOf(entry.walk),
           }))}
           current={current?.walk.name ?? null}
-          onpick={open}
+          onpick={(name) => {
+            pick(name);
+            shape = "steps";
+          }}
         />
       </div>
     {:else if !current}
@@ -408,10 +465,9 @@
     {:else}
       {@const walk = current.walk}
       {@const verdict = verdictOf(walk)}
-      {#if trail.length > 0}
-        {@const last = trail.at(-1) ?? ""}
+      {#if behind !== null}
         <button type="button" class="back" onclick={back}>
-          ← Back to {walks.find((entry) => entry.walk.name === last)?.walk.title ?? last}
+          ← Back to {walks.find((entry) => entry.walk.name === behind)?.walk.title ?? behind}
         </button>
       {/if}
       <header>
@@ -546,8 +602,12 @@
                     <code>{ground.journey}</code>
                   </button>
                   {#if ground.asked.length > 0}
-                    <span class="handed" class:struck={ground.refused.length > 0}>
-                      with {asked(ground)}
+                    <!-- Struck name by name: a line refused for one of two
+                         names still handed over the other. -->
+                    <span class="handed">
+                      with {#each ground.asked as name, index (index)}{#if index > 0}{", "}{/if}<span
+                          class:struck={!wasHanded(ground, name)}>{name.from} as {name.to}</span
+                        >{/each}
                     </span>
                   {/if}
                   <span class="whereabouts">{stepsHeld(ground)}</span>
@@ -585,7 +645,7 @@
             changes them.
           </p>
           <ul>
-            {#each everyUser ? next : next.slice(0, FOLD) as later (later.walk.name)}
+            {#each unfolded === walk.name ? next : next.slice(0, FOLD) as later (later.walk.name)}
               <li>
                 <Verdict kind={MARK[later.verdict]} label={MEANING[later.verdict]} />
                 <div class="use">
@@ -603,8 +663,13 @@
             {/each}
           </ul>
           {#if next.length > FOLD}
-            <button type="button" class="more" onclick={() => (everyUser = !everyUser)}>
-              {everyUser ? "Show fewer" : `Show all ${next.length}`}
+            <button
+              type="button"
+              class="more"
+              aria-expanded={unfolded === walk.name}
+              onclick={() => (unfolded = unfolded === walk.name ? null : walk.name)}
+            >
+              {unfolded === walk.name ? "Show fewer" : `Show all ${next.length}`}
             </button>
           {/if}
         </div>
@@ -667,8 +732,7 @@
         </div>
       {/if}
 
-      {@const onAUse = new Set(walk.ground.filter((ground) => ground.refused.length > 0).map((ground) => ground.line))}
-      {@const loose = walk.notes.filter((note) => !onAUse.has(note.line))}
+      {@const loose = walk.notes.filter((note) => !walk.ground.some((ground) => refuses(ground, note)))}
       {#if loose.length > 0}
         <!-- Faults that belong to no step: a cast member the spec cannot
              supply, a `given` that wrote nothing. They sit above the steps
@@ -909,7 +973,7 @@
     font-size: var(--t-small);
     color: var(--verdict-false);
   }
-  .handed.struck {
+  .handed .struck {
     text-decoration: line-through;
     text-decoration-color: var(--verdict-false);
   }

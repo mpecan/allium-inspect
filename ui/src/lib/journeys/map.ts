@@ -173,15 +173,16 @@ export function standing(walks: Placed[]): number {
 
 /**
  * The arrows into and out of the journey being read, as a trace the canvas can
- * light — with every box on it, so none is dimmed. A map of a few dozen
+ * light — with every box on it, so none is dimmed; or null when it has none. A map of a few dozen
  * journeys is a tangle of arrows; the reader's question is which of them are
  * this journey's, and the answer should not cost them the rest of the picture.
  */
-export function around(drawn: { nodes: OutlineNode[]; edges: Edge[] }, name: string): Trace {
+export function around(drawn: { nodes: OutlineNode[]; edges: Edge[] }, name: string): Trace | null {
   const id = journeyId(name);
-  return {
-    nodes: new Set(drawn.nodes.map((node) => node.id)),
-    edges: new Set(drawn.edges.filter((edge) => edge.from === id || edge.to === id)),
-    depth: 1,
-  };
+  const edges = new Set(drawn.edges.filter((edge) => edge.from === id || edge.to === id));
+  // None to light: a trace of nothing would dim every arrow for no reason.
+  if (edges.size === 0) {
+    return null;
+  }
+  return { nodes: new Set(drawn.nodes.map((node) => node.id)), edges, depth: 1 };
 }
