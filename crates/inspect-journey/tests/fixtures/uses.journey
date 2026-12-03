@@ -2,13 +2,13 @@
 -- names this one gives what it hands over. Two people who each joined is a
 -- line per person rather than a copy of joining.
 
-journey SheJoins {
+journey SomeoneJoins {
     cast:
         user: Member
     given:
         user.name = "someone"
 
-    1. she is on the books with nothing out
+    1. they are on the books with nothing out
         then user.open_loan_count = 0
 }
 
@@ -23,8 +23,8 @@ journey ACopyIsShelved {
 }
 
 journey InesLendsOmarABook {
-    uses: SheJoins with user as ines
-    uses: SheJoins with user as omar
+    uses: SomeoneJoins with user as ines
+    uses: SomeoneJoins with user as omar
     uses: ACopyIsShelved with copy as book
 
     1. ines borrows the book
@@ -37,25 +37,25 @@ journey InesLendsOmarABook {
     ends: The book is out to Ines, and Omar has nothing out.
 }
 
-journey SheBorrowsACopy {
+journey SomeoneBorrowsACopy {
     cast:
         user: Member
         copy: catalogue/Copy
     given:
         copy.status = available
 
-    1. she borrows it
+    1. they borrow it
         user does MemberBorrows(user, copy) on MemberShelf
             creating loan: Loan
         then loan.status = open
 }
 
--- Ines is handed *in* to each borrowing: its `user` is her, not a second
+-- Ines is handed *in* to each borrowing: its `user` is them, not a second
 -- member, so both loans are hers.
 journey InesBorrowsTwice {
-    uses: SheJoins with user as ines
-    uses: SheBorrowsACopy with user as ines, loan as first
-    uses: SheBorrowsACopy with user as ines, loan as second
+    uses: SomeoneJoins with user as ines
+    uses: SomeoneBorrowsACopy with user as ines, loan as first
+    uses: SomeoneBorrowsACopy with user as ines, loan as second
 
     1. both loans are hers
         then first.member = ines

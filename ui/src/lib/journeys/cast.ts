@@ -29,7 +29,7 @@ export const ORIGIN_MEANING: Record<Origin, string> = {
 
 /**
  * Which use handed a member over, and what it called them there:
- * `SheJoins (user)`. The first use that handed the name over, because that is
+ * `SomeoneJoins (user)`. The first use that handed the name over, because that is
  * where the person was made; a later use handed the same name is one they were
  * handed *into*. Null for a member no use handed over.
  *

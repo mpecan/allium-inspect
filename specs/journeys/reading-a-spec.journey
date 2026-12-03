@@ -154,9 +154,9 @@ journey AnEditReachesTheReaderWithoutBeingAskedAbout {
 
 -- Narrowing to one file, which is the question the Modules view exists for.
 journey NarrowingToOneFileStillShowsWhatItNeeds {
-    goal: Tomas wants to know what one module actually depends on. He switches
+    goal: Tomas wants to know what one module actually depends on. They switch
           the others off — and the references that leave the file end on the
-          files they went to, so the one he is looking at never looks
+          files they went to, so the one being looked at never looks
           self-contained when it is not.
 
     uses: ASpecSetHasBeenRead with reader as tomas, set as set
@@ -164,12 +164,12 @@ journey NarrowingToOneFileStillShowsWhatItNeeds {
     cast:
         other:  Module
 
-    1. he opens the set
+    1. they open the set
         tomas does SomebodyOpensTheBrowser(tomas, set) on Canvas
             creating session: Session
         then OpenTheBrowser fires
 
-    2. he switches another file off
+    2. they switch another file off
         tomas does SomebodySwitchesAModuleOff(tomas, session, other) on Canvas
             creating hidden: HiddenModule
         then HideAModule fires

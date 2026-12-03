@@ -370,6 +370,14 @@ the tests would notice the code changing. Only `just mutants` says that.
    invariant reporting "could not be checked" while the panel claimed to check
    them. `just run crates/inspect-model/tests/fixtures/specs/` is two seconds.
 
+## Words
+
+Journeys, fixtures, specs, docs and comments use gender-neutral language: a
+role or a plain noun in names (`SomeoneJoins`, not `SheJoins`), and singular
+*they* with the plural verb in sentences (`they borrow it`). The details are in
+`docs/journeys/reference.md`, under *Words that fit anybody*. Older text that
+predates this is being converted; don't add more of it.
+
 ## Commit conventions
 
 - Conventional Commits: `type(scope): description`

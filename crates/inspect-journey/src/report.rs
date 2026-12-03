@@ -318,8 +318,8 @@ mod tests {
 
     fn ground(verdict: Verdict, held: usize, of: usize) -> crate::run::Ground {
         crate::run::Ground {
-            journey: "SheBorrowsACopy".to_owned(),
-            title: "She Borrows A Copy".to_owned(),
+            journey: "SomeoneBorrowsACopy".to_owned(),
+            title: "Someone Borrows A Copy".to_owned(),
             verdict,
             held,
             of,
@@ -340,7 +340,7 @@ mod tests {
         let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
         result.ground = vec![ground(Verdict::Specified, 3, 3)];
         let out = render(&[result]);
-        assert!(out.contains("after  SheBorrowsACopy  —  3 of 3 steps held"), "{out}");
+        assert!(out.contains("after  SomeoneBorrowsACopy  —  3 of 3 steps held"), "{out}");
         assert!(!out.contains("does not fully support"), "{out}");
     }
 
@@ -349,7 +349,7 @@ mod tests {
         let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
         result.ground = vec![ground(Verdict::Undecided, 1, 3)];
         let out = render(&[result]);
-        assert!(out.contains("after  SheBorrowsACopy  —  1 of 3 steps held"), "{out}");
+        assert!(out.contains("after  SomeoneBorrowsACopy  —  1 of 3 steps held"), "{out}");
         assert!(out.contains("does not fully support"), "{out}");
     }
 

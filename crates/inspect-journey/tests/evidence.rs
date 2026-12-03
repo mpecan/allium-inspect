@@ -150,7 +150,7 @@ fn rewording_a_real_step_makes_its_picture_stale() {
     );
 
     // The same file with that step's heading reworded, and nothing else.
-    let reworded = source().replace("he switches another file off", "he hides a second file");
+    let reworded = source().replace("they switch another file off", "they hide a second file");
     let journeys = parse(&reworded).expect("the reworded file still parses");
     let after = step_texts(&reworded, &journeys);
 
@@ -159,7 +159,7 @@ fn rewording_a_real_step_makes_its_picture_stale() {
 
     assert_eq!(evidence.standing, Standing::Stale);
     assert!(
-        evidence.says_now.as_deref().is_some_and(|now| now.contains("hides a second file")),
+        evidence.says_now.as_deref().is_some_and(|now| now.contains("hide a second file")),
         "a stale step must carry what it says now: {:?}",
         evidence.says_now
     );
@@ -167,7 +167,7 @@ fn rewording_a_real_step_makes_its_picture_stale() {
         evidence
             .frames
             .first()
-            .is_some_and(|frame| frame.said.contains("switches another file off")),
+            .is_some_and(|frame| frame.said.contains("switch another file off")),
         "and the frame must keep what it said then"
     );
 

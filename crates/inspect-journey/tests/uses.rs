@@ -17,12 +17,12 @@ use inspect_journey::{Origin, Verdict, Walk, parse, render, walk};
 
 /// The journeys every test here builds on.
 const SETUP: &str = "\
-journey SheJoins {
+journey SomeoneJoins {
     cast:
         user: Member
     given:
         user.name = \"someone\"
-    1. she is on the books
+    1. they are on the books
         then user.open_loan_count = 0
 }
 
@@ -33,13 +33,13 @@ journey ACopyIsShelved {
         copy.status = available
 }
 
-journey SheBorrowsACopy {
+journey SomeoneBorrowsACopy {
     cast:
         user: Member
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it
+    1. they borrow it
         user does MemberBorrows(user, copy) on MemberShelf
             creating loan: Loan
         then loan.status = open
@@ -105,8 +105,8 @@ fn one_journey_used_twice_makes_two_people_under_two_names() {
     let walk = walked(
         "\
 journey AdaLendsToBea {
-    uses: SheJoins with user as ada
-    uses: SheJoins with user as bea
+    uses: SomeoneJoins with user as ada
+    uses: SomeoneJoins with user as bea
     uses: ACopyIsShelved with copy as book
     1. ada borrows the book
         ada does MemberBorrows(ada, book) on MemberShelf
@@ -133,8 +133,8 @@ journey AdaLendsToBea {
     assert_eq!(
         ground,
         [
-            ("SheJoins", at(2), false, "SheJoins (as ada)".to_owned()),
-            ("SheJoins", at(3), false, "SheJoins (as bea)".to_owned()),
+            ("SomeoneJoins", at(2), false, "SomeoneJoins (as ada)".to_owned()),
+            ("SomeoneJoins", at(3), false, "SomeoneJoins (as bea)".to_owned()),
             ("ACopyIsShelved", at(4), false, "ACopyIsShelved (as book)".to_owned()),
         ]
     );
@@ -148,8 +148,8 @@ fn each_name_resolves_to_the_person_its_use_made() {
     let walk = walked(
         "\
 journey NotBeasLoan {
-    uses: SheJoins with user as ada
-    uses: SheJoins with user as bea
+    uses: SomeoneJoins with user as ada
+    uses: SomeoneJoins with user as bea
     uses: ACopyIsShelved with copy as book
     1. ada borrows the book
         ada does MemberBorrows(ada, book) on MemberShelf
@@ -168,19 +168,19 @@ fn a_name_a_use_did_not_hand_over_is_nobody_here() {
     let walk = walked(
         "\
 journey WhoIsUser {
-    uses: SheJoins
-    1. she is still on the books
+    uses: SomeoneJoins
+    1. they are still on the books
         then user.open_loan_count = 0
 }",
         "WhoIsUser",
     );
     assert_ne!(walk.verdict(), Verdict::Specified, "{:#?}", said(&walk));
-    assert_eq!(instances(&walk, "Member"), 1, "the use still made her");
+    assert_eq!(instances(&walk, "Member"), 1, "the use still made them");
     // Said as what it is — a name the use kept — rather than as nobody, which
     // would send the reader off to cast a second one.
     let kept = format!(
-        "user.open_loan_count is unknown — `user` is a name `SheJoins` keeps to itself, on line {}: hand it over with \
-         `uses: SheJoins with user as user`",
+        "user.open_loan_count is unknown — `user` is a name `SomeoneJoins` keeps to itself, on line {}: hand it over with \
+         `uses: SomeoneJoins with user as user`",
         at(2)
     );
     let line = &walk.steps[0].outcomes[0];
@@ -188,8 +188,8 @@ journey WhoIsUser {
     let act = walked(
         "\
 journey WhoActs {
-    uses: SheJoins
-    1. she returns nothing
+    uses: SomeoneJoins
+    1. they return nothing
         user does MemberReturns(user) on MemberShelf
 }",
         "WhoActs",
@@ -208,8 +208,8 @@ fn after_and_uses_together_walk_after_first() {
     let walk = walked(
         "\
 journey BothKeys {
-    uses: SheJoins with user as bea
-    after: SheJoins
+    uses: SomeoneJoins with user as bea
+    after: SomeoneJoins
     1. two people
         then user.open_loan_count = 0
         then bea.open_loan_count = 0
@@ -231,7 +231,7 @@ fn a_name_a_use_hands_over_cannot_be_cast_again() {
     let walk = walked(
         "\
 journey TwoAdas {
-    uses: SheJoins with user as ada
+    uses: SomeoneJoins with user as ada
     cast:
         ada: Member
     1. who is ada
@@ -254,9 +254,9 @@ fn a_person_handed_in_is_the_same_person() {
     let walk = walked(
         "\
 journey AdaBorrowsTwice {
-    uses: SheJoins with user as ada
-    uses: SheBorrowsACopy with user as ada, loan as first
-    uses: SheBorrowsACopy with user as ada, loan as second
+    uses: SomeoneJoins with user as ada
+    uses: SomeoneBorrowsACopy with user as ada, loan as first
+    uses: SomeoneBorrowsACopy with user as ada, loan as second
     1. both are hers
         then first.member = ada
         then second.member = ada
@@ -268,7 +268,7 @@ journey AdaBorrowsTwice {
     assert_eq!(instances(&walk, "Member"), 1, "one Ada");
     assert_eq!(instances(&walk, "Loan"), 2);
     assert_ne!(entity(&walk, "first"), entity(&walk, "second"));
-    // Listed once, where she was first handed over.
+    // Listed once, where they were first handed over.
     entity(&walk, "ada");
 }
 
@@ -280,8 +280,8 @@ fn a_name_the_use_makes_itself_cannot_be_handed_in() {
     let walk = walked(
         "\
 journey OneNameTwoLoans {
-    uses: SheBorrowsACopy with loan as first
-    uses: SheBorrowsACopy with loan as first
+    uses: SomeoneBorrowsACopy with loan as first
+    uses: SomeoneBorrowsACopy with loan as first
     1. whose
         then first.status = open
 }",
@@ -291,7 +291,7 @@ journey OneNameTwoLoans {
     assert_eq!(note.verdict, Verdict::Unspecified);
     let why = note.detail.clone().unwrap_or_default();
     assert!(why.contains(&format!("already named, on line {}", at(2))), "{why}");
-    assert!(why.contains("`loan` of `SheBorrowsACopy` is not in its own `cast`"), "{why}");
+    assert!(why.contains("`loan` of `SomeoneBorrowsACopy` is not in its own `cast`"), "{why}");
 }
 
 /// `with nobody as x`: the used journey binds no such name, and the line says
@@ -301,13 +301,13 @@ fn handing_over_a_name_the_use_does_not_bind_is_refused() {
     let walk = walked(
         "\
 journey Misnamed {
-    uses: SheJoins with member as ada
+    uses: SomeoneJoins with member as ada
 }",
         "Misnamed",
     );
     let note = walk.notes.iter().find(|note| note.line == at(2)).expect("the use line");
     let why = note.detail.clone().unwrap_or_default();
-    assert!(why.contains("`SheJoins` binds no `member`"), "{why}");
+    assert!(why.contains("`SomeoneJoins` binds no `member`"), "{why}");
     assert!(why.contains("`user`"), "{why}");
     assert_eq!(walk.ground[0].handed, [], "nothing handed over");
 }
@@ -315,7 +315,7 @@ journey Misnamed {
 // --- rule 5: the file's world is laid out once ----------------------------
 
 /// The world's people belong to the file, not to whichever use laid it out:
-/// the journey using one sees the same `librarian`, and there is one of her.
+/// the journey using one sees the same `librarian`, and there is one of them.
 #[test]
 fn a_file_world_laid_out_inside_a_use_is_still_this_journeys() {
     let source = "\
@@ -327,13 +327,13 @@ world {
 }
 
 journey SheOpensUp {
-    1. she is there
+    1. they are there
         then librarian.name = \"Lin\"
 }
 
 journey AfterOpening {
     uses: SheOpensUp
-    1. still her
+    1. still them
         then librarian.name = \"Lin\"
 }
 ";
@@ -390,7 +390,7 @@ journey LooseLimit {
 journey BothLimits {
     uses: TightLimit
     uses: LooseLimit
-    uses: SheJoins with user as ada
+    uses: SomeoneJoins with user as ada
     1. the looser one holds
         then ada.is_at_limit = false
 }",
@@ -426,13 +426,13 @@ journey ItNeverOpened {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she sees it on the shelf
+    1. they see it on the shelf
         then copy.status = on_loan
 }
 
 journey StandsOnIt {
     uses: ItNeverOpened with copy as book
-    uses: SheJoins with user as ada
+    uses: SomeoneJoins with user as ada
     1. ada is fine
         then ada.open_loan_count = 0
 }",
@@ -450,7 +450,7 @@ journey StandsOnIt {
         "{report}"
     );
     assert!(
-        report.contains("uses   SheJoins with user as ada  —  1 of 1 steps held\n"),
+        report.contains("uses   SomeoneJoins with user as ada  —  1 of 1 steps held\n"),
         "{report}"
     );
 }
@@ -556,7 +556,7 @@ fn a_uses_steps_are_not_this_journeys() {
     let walk = walked(
         "\
 journey OnlyMine {
-    uses: SheJoins with user as ada
+    uses: SomeoneJoins with user as ada
     1. mine
         then ada.open_loan_count = 0
 }",
@@ -589,7 +589,7 @@ fn the_fixture_walks_as_the_reference_says() {
     let report = render(&walks);
     assert!(
         report.contains(
-            "Ines Lends Omar A Book  —  1 of 1 steps hold\n    uses   SheJoins with user as ines  \
+            "Ines Lends Omar A Book  —  1 of 1 steps hold\n    uses   SomeoneJoins with user as ines  \
              —  1 of 1 steps held\n"
         ),
         "{report}"
@@ -606,7 +606,7 @@ fn a_use_refused_outside_its_steps_caps_the_journey_standing_on_it() {
     let walk = walked(
         "\
 journey Middle {
-    uses: SheJoins with nobody as ghost
+    uses: SomeoneJoins with nobody as ghost
 }
 
 journey Top {
@@ -629,7 +629,7 @@ world {
 }
 
 journey OpensUp {
-    1. she is there
+    1. they are there
         then librarian.open_loan_count = 0
 }
 
@@ -658,14 +658,14 @@ world {
         ada: Member
 }
 
-journey SheJoins {
+journey SomeoneJoins {
     world: none
     cast:
         user: Member
 }
 
 journey Clash {
-    uses: SheJoins with user as ada
+    uses: SomeoneJoins with user as ada
 }
 ";
     let journeys = parse(source).expect("parses");
@@ -683,7 +683,7 @@ fn only_somebody_of_the_cast_members_type_can_be_handed_in() {
         "\
 journey AMemberMadeOfACopy {
     uses: ACopyIsShelved with copy as thing
-    uses: SheJoins with user as thing
+    uses: SomeoneJoins with user as thing
     1. look
         then 1 = 1
 }",
@@ -692,9 +692,9 @@ journey AMemberMadeOfACopy {
     let note = walk.notes.iter().find(|note| note.line == at(3)).expect("the second use");
     let why = note.detail.clone().unwrap_or_default();
     assert!(why.contains("`thing` is a `catalogue/Copy`"), "{why}");
-    assert!(why.contains("`user` of `SheJoins` is a `Member`"), "{why}");
+    assert!(why.contains("`user` of `SomeoneJoins` is a `Member`"), "{why}");
     // And the walk does not write a member's fields onto a copy.
-    assert_eq!(instances(&walk, "Member"), 1, "a member of her own");
+    assert_eq!(instances(&walk, "Member"), 1, "a member of their own");
 }
 
 /// A journey used twice says what it says twice: once in the report, or the
@@ -737,7 +737,7 @@ world {
 }
 
 journey OpensUp {
-    1. she is there
+    1. they are there
         then librarian.open_loan_count = 0
 }
 ";
@@ -810,7 +810,7 @@ fn a_name_handed_over_under_another_is_pointed_at_its_new_name() {
     let walk = walked(
         "\
 journey OldName {
-    uses: SheJoins with user as ines
+    uses: SomeoneJoins with user as ines
     1. under the old name
         then user.open_loan_count = 0
 }",
@@ -820,7 +820,7 @@ journey OldName {
     let why = line.detail.clone().unwrap_or_default();
     assert!(!why.contains("keeps to itself"), "{why}");
     let pointed = format!(
-        "`user` is what `SheJoins` calls it; line {} hands it over as `ines`, so read `ines` here",
+        "`user` is what `SomeoneJoins` calls it; line {} hands it over as `ines`, so read `ines` here",
         at(2)
     );
     assert!(why.contains(&pointed), "{why}");
@@ -833,15 +833,15 @@ fn a_name_a_refused_hand_over_was_to_bind_points_at_the_refusal() {
     let walk = walked(
         "\
 journey WrongName {
-    uses: SheJoins with member as ines
-    1. she is on the books
+    uses: SomeoneJoins with member as ines
+    1. they are on the books
         then ines.open_loan_count = 0
 }",
         "WrongName",
     );
     let why = walk.steps[0].outcomes[0].detail.clone().unwrap_or_default();
     let pointed = format!(
-        "`ines` was to be handed over on line {}, which was refused: `SheJoins` binds no `member`",
+        "`ines` was to be handed over on line {}, which was refused: `SomeoneJoins` binds no `member`",
         at(2)
     );
     assert!(why.contains(&pointed), "{why}");
@@ -855,7 +855,7 @@ fn a_refused_hand_over_is_listed_on_its_use() {
     let walk = walked(
         "\
 journey WrongName {
-    uses: SheJoins with member as ines
+    uses: SomeoneJoins with member as ines
     uses: ACopyIsShelved with copy as book
 }",
         "WrongName",
@@ -878,7 +878,7 @@ fn after_asks_for_no_names() {
     let walk = walked(
         "\
 journey Next {
-    after: SheJoins
+    after: SomeoneJoins
 }",
         "Next",
     );
@@ -893,7 +893,7 @@ fn a_name_a_use_hands_over_cannot_be_given_again() {
     let walk = walked(
         "\
 journey GivenAgain {
-    uses: SheJoins with user as ada
+    uses: SomeoneJoins with user as ada
     given:
         ada: Member { name: \"other\" }
 }",
@@ -911,16 +911,16 @@ fn the_json_report_lists_uses_only_where_there_are_some() {
     let lends = walked(
         "\
 journey Lends {
-    after: SheJoins
-    uses: SheJoins with user as bea
+    after: SomeoneJoins
+    uses: SomeoneJoins with user as bea
 }",
         "Lends",
     );
-    let only_after = walked("journey OnlyAfter {\n    after: SheJoins\n}", "OnlyAfter");
+    let only_after = walked("journey OnlyAfter {\n    after: SomeoneJoins\n}", "OnlyAfter");
     let json = inspect_journey::as_json(&[lends, only_after]);
     assert_eq!(json[0]["uses"].as_array().map(Vec::len), Some(1), "{json:#}");
     assert_eq!(json[0]["uses"][0]["handed"][0]["to"], "bea");
-    assert_eq!(json[0]["after"]["journey"], "SheJoins");
+    assert_eq!(json[0]["after"]["journey"], "SomeoneJoins");
     assert!(json[1].get("uses").is_none(), "{json:#}");
 }
 

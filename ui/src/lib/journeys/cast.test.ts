@@ -245,10 +245,10 @@ describe("cameThrough", () => {
   it("names the use a member was handed over by, and what it called them there", () => {
     const one = {
       ...walk([]),
-      ground: [use("SheJoins", "user", "ines"), use("SheBorrowsACopy", "user", "ines")],
+      ground: [use("SomeoneJoins", "user", "ines"), use("SomeoneBorrowsACopy", "user", "ines")],
     };
-    // The first: that is where she was made; the later ones were handed her.
-    expect(cameThrough(one, "ines")).toBe("SheJoins (user)");
+    // The first: that is where they were made; the later ones were handed them.
+    expect(cameThrough(one, "ines")).toBe("SomeoneJoins (user)");
     expect(cameThrough(one, "omar")).toBeNull();
   });
 });

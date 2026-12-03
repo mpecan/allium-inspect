@@ -31,7 +31,7 @@ journey ACopyGoesOut {
         ada.is_at_limit = false
         copy.status = available
 
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
         then copy.status = on_loan
 
@@ -47,7 +47,7 @@ journey can change a default — see [configuration](#configuration--running-wit
 the clause above it continues that clause. That is how a long act wraps.
 
 ```
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
 ```
@@ -98,11 +98,11 @@ one.
 The names are what every clause below refers to.
 
 **A type may be an actor.** `ines: Reader` makes somebody who *is* a `Reader`,
-by the journey's say-so, and every surface facing a `Reader` faces her — the
-actor's `identified_by` condition is not asked of her, because the cast line is
-where the claim is made and where a reader looks for it. Cast her as the entity
+by the journey's say-so, and every surface facing a `Reader` faces them — the
+actor's `identified_by` condition is not asked of them, because the cast line is
+where the claim is made and where a reader looks for it. Cast them as the entity
 instead — `ines: Person` with `ines.role = reader` in `given` — and the
-condition is asked, which is what to do when whether she is one is the point.
+condition is asked, which is what to do when whether they are one is the point.
 See [the surface has to face whoever acts](#does--somebody-acts).
 
 ## `shows` — how it should be demonstrated
@@ -402,8 +402,8 @@ world says who is there and how things stand; a step is something somebody
 *does*, and a world that could act would be a journey nobody named.
 
 **A journey can decline it**, which the design needs: one about somebody who has
-no identity yet cannot start from a world where she has one, and belongs in the
-file with the others about her.
+no identity yet cannot start from a world where they have one, and belongs in the
+file with the others about them.
 
 ```
 journey SheHasNoCopyYet {
@@ -413,7 +413,7 @@ journey SheHasNoCopyYet {
         ada:  Member
         copy: catalogue/Copy
 
-    1. she borrows a copy nobody has described
+    1. they borrow a copy nobody has described
         ada does MemberBorrows(ada, copy) on MemberShelf
 }
 ```
@@ -452,7 +452,7 @@ TheCopyIsAlreadyGone  —  1 of 1 steps hold
     from the file  ada: Member
     from the file  copy: catalogue/Copy
     from the file  overridden copy.status = available
-   1. she cannot borrow it                             holds
+   1. they cannot borrow it                            holds
 ```
 
 A journey that inherits nothing reports nothing here — printing its own `given`
@@ -466,21 +466,21 @@ the second and third spend their `given` blocks rebuilding what the first
 already established.
 
 ```
-journey SheBorrowsACopy {
+journey SomeoneBorrowsACopy {
     cast:
         ada:  Member
         copy: catalogue/Copy
     given:
         copy.status = available
 
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
 }
 
 journey AndBringsItBack {
-    after: SheBorrowsACopy
+    after: SomeoneBorrowsACopy
 
-    1. she brings it back, without saying again that she had it
+    1. they bring it back, without saying again that they had it
         ada does MemberReturns(loan) on MemberShelf
         then loan.status = returned
 }
@@ -513,8 +513,8 @@ itself checked, and what its verdict was:
 
 ```text
 And Brings It Back  —  1 of 1 steps hold
-    after  SheBorrowsACopy  —  1 of 1 steps held
-   1. she brings it back, without saying again that she had it   holds
+    after  SomeoneBorrowsACopy  —  1 of 1 steps held
+   1. they bring it back, without saying again that they had it   holds
 ```
 
 And when it did not hold, the line says so and **the journey standing on it
@@ -542,13 +542,13 @@ is needed, and each line says which of the used journey's names this one takes
 over, and as what:
 
 ```
-journey SheJoins {
+journey SomeoneJoins {
     cast:
         user: Member
     given:
         user.name = "someone"
 
-    1. she is on the books with nothing out
+    1. they are on the books with nothing out
         then user.open_loan_count = 0
 }
 
@@ -563,8 +563,8 @@ journey ACopyIsShelved {
 }
 
 journey InesLendsOmarABook {
-    uses: SheJoins with user as ines
-    uses: SheJoins with user as omar
+    uses: SomeoneJoins with user as ines
+    uses: SomeoneJoins with user as omar
     uses: ACopyIsShelved with copy as book
 
     1. ines borrows the book
@@ -591,8 +591,8 @@ The rules, each chosen so that nothing a use does is invisible:
 - **A name taken twice is refused.** A use handing over a name this journey also
   casts, or its file's world names, or one another use already made, would leave
   the name meaning whichever ran last.
-- **Handing in somebody who already exists.** `uses: SheBorrowsACopy with user
-  as ines`, after Ines joined, means its `user` *is* Ines: she is not made again.
+- **Handing in somebody who already exists.** `uses: SomeoneBorrowsACopy with user
+  as ines`, after Ines joined, means its `user` *is* Ines: they are not made again.
   Only a name in the used journey's own `cast` can be handed in, and only
   somebody of that member's type; a name it makes in a step, or gets from its
   own ground, is refused, and the check says why.
@@ -606,8 +606,8 @@ The rules, each chosen so that nothing a use does is invisible:
 - **Every use is ground.** It is reported as `after:` is, with what it handed
   over, and a use that did not hold caps this journey's verdict. So does a use
   two levels down.
-- **Stipulations travel with their source**, marked `through SheJoins (as
-  ines)` — or `through Wrap → SheJoins (as ines)` when a use's journey used it.
+- **Stipulations travel with their source**, marked `through SomeoneJoins (as
+  ines)` — or `through Wrap → SomeoneJoins (as ines)` when a use's journey used it.
   A journey used twice tells the ledger the same thing once.
 - **Circles are refused across both keys**, and the journeys in one are still
   walked.
@@ -620,8 +620,8 @@ so they cannot drift apart. A use's steps are run and not reported, as
 
 ```text
 Ines Lends Omar A Book  —  1 of 1 steps hold
-    uses   SheJoins with user as ines  —  1 of 1 steps held
-    uses   SheJoins with user as omar  —  1 of 1 steps held
+    uses   SomeoneJoins with user as ines  —  1 of 1 steps held
+    uses   SomeoneJoins with user as omar  —  1 of 1 steps held
     uses   ACopyIsShelved with copy as book  —  1 of 1 steps held
    1. ines borrows the book                            holds
 ```
@@ -634,13 +634,28 @@ Not yet: values passed into a use (`with email = "x"`) — this journey's own
 A step is a line beginning `<number>.` followed by a sentence:
 
 ```
-1. she borrows it
+1. they borrow it
 2. a fortnight passes
-3. she brings it back
+3. they bring it back
 ```
 
 The number is yours — it is reported back, not checked. The sentence is what the
 report shows beside the verdict, so write it for whoever reads the failure.
+
+### Words that fit anybody
+
+A journey is about a role — a member, a reader, a librarian — and whoever reads
+it should be able to picture themselves in it. So the words do not pick a
+gender:
+
+- **Name the role, not a pronoun**, where a name is needed: `SomeoneJoins`,
+  `AMemberBorrowsACopy`, `TheReaderSwitchesAFileOff` rather than `SheJoins`.
+  A role also says more about what the journey is for.
+- **Use singular *they* in sentences**, with the plural verb, as for any
+  *they*: `they borrow it`, `they are on the books`, `their own copy` — not
+  `they borrows`. Or repeat the name: `ines borrows it`.
+- **A cast member's name is a person's**, and any name will do; the sentences
+  around it still say *they*.
 
 Under each step come its clauses, in the order they happen.
 
@@ -723,11 +738,11 @@ anything fires, the same three ways a `requires` is asked:
 - **It holds**, and the act goes ahead to the rules behind it.
 - **It is definitely false**, and the act is refused without firing anything,
   so a rule that restates nothing of the surface's actor is still closed to
-  somebody the surface does not face. The world is the one he walked up to, and
+  somebody the surface does not face. The world is the one they walked up to, and
   a `then Flip fires` after it is told the surface is why.
 - **Nothing settles it** — `is_admin` never set — and the rules behind the act
-  are still asked, because an act goes through only if the surface faces him
-  *and* its rule lets him. A rule that refuses him anyway decides the line:
+  are still asked, because an act goes through only if the surface faces them
+  *and* its rule lets them. A rule that refuses them anyway decides the line:
   `cannot do` holds and `does` is refused, each saying both halves. Otherwise
   the act is undecided, with the condition as written and what was missing from
   it; the world is put back, and every rule it would have woken is undecided
@@ -794,7 +809,7 @@ surface Conversation {
 The guard is read for a *tie*: `group = …` or `… = group`, on its own or as
 one side of an `and`. The other side is evaluated with the line's parameters
 bound to the act's arguments, so `ada does PersonReadsMessage(note, ada) on
-Conversation` is at `note.group`, and Ada is asked whether she is a `Member`
+Conversation` is at `note.group`, and Ada is asked whether they are a `Member`
 of *that* group. A member of another group only is refused, with the condition
 quoted. A `note` whose `group` nothing set leaves the act undecided, naming
 the field — "`Conversation` passes `group` as `message.group`, and `note` has
@@ -1583,7 +1598,7 @@ says.
 
 **Say which one with `in`.** A surface scoped to a `Group` shows one group's
 business, and a person is usually in several — so
-`bruno sees proposal.decision on GroupMembers in room` says which room he has
+`bruno sees proposal.decision on GroupMembers in room` says which room they have
 open, and nothing else can.
 
 Without it the context is bound from the actor, and only when the actor is an

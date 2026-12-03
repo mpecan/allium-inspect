@@ -597,7 +597,7 @@ fn a_state_no_enumeration_declares_is_still_unknown() {
 /// A life, in three journeys. The second and third say nothing about the world
 /// they start in, because the one before them made it.
 const A_LIFE: &str = "\
-journey SheBorrowsACopy {
+journey SomeoneBorrowsACopy {
     cast:
         ada:  Member
         copy: catalogue/Copy
@@ -610,7 +610,7 @@ journey SheBorrowsACopy {
 }
 
 journey AndBringsItBack {
-    after: SheBorrowsACopy
+    after: SomeoneBorrowsACopy
 
     1. she brings it back, without saying again that she had it
         ada does MemberReturns(loan) on MemberShelf
@@ -651,8 +651,8 @@ fn a_chain_carries_as_far_as_it_is_written() {
 fn the_report_names_the_ground_and_how_it_came_out() {
     let result = walked_nth(A_LIFE, 1);
     let ground = result.after().expect("stands on something");
-    assert_eq!(ground.journey, "SheBorrowsACopy");
-    assert_eq!(ground.title, "She Borrows A Copy");
+    assert_eq!(ground.journey, "SomeoneBorrowsACopy");
+    assert_eq!(ground.title, "Someone Borrows A Copy");
     assert_eq!((ground.held, ground.of), (1, 1));
     assert_eq!(ground.verdict, Verdict::Specified);
 }
