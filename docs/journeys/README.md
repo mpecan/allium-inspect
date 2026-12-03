@@ -362,12 +362,15 @@ obligations a *spec* owes.
    every step's route at once. Picking a construct shows it on the main canvas.
 
    **How the journeys join.** *Map* draws every journey that stands on another
-   — `after:`, or `uses:` with the names a use hands over — as a box, with an
-   arrow from each journey it stands on, so one used twice sends two; the
-   caption counts the ones in no chain and draws them on request. A journey's
-   *Stands on* names each one below it as a link, with what it handed over, and
-   *Used by* lists the ones above it — so whoever changes a sign-up journey sees
-   what rests on it.
+   — `after:`, or `uses:` with the names a use hands over — as a box, with one
+   arrow from each journey it stands on, saying how many uses it carries and
+   who they made (`×2 · as ines, omar`); the journey being read has its arrows
+   lit. The caption counts the ones in no chain and draws them on request. A
+   journey's *Stands on* names each one below it as a link, with its own
+   verdict, what it asked for and the line it was written on — and a refused
+   hand-over struck through, with why — and *Used by* lists the ones above it
+   with how each came out, so whoever changes a sign-up journey sees what rests
+   on it. Following either link offers the way back.
 3. **Evidence** — a picture of the software doing the step, under the step. A
    test run photographs the product, a marker in the code says which step a test
    demonstrates, and the panel tells *shown* from *claimed and never

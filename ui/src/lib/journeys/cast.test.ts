@@ -5,6 +5,7 @@ import type { Instance } from "../api/Instance";
 import type { Walk } from "../api/Walk";
 import type { World } from "../api/World";
 import {
+  cameThrough,
   ORIGIN,
   ORIGIN_MEANING,
   appearsAt,
@@ -224,5 +225,30 @@ describe("setByJourney", () => {
       false,
     );
     expect(setByJourney(told("r.lfs_enabled = true"), lfs)).toBe(false);
+  });
+});
+
+describe("cameThrough", () => {
+  const use = (journey: string, from: string, to: string) => ({
+    journey,
+    title: journey,
+    verdict: "specified" as const,
+    held: 1,
+    of: 1,
+    line: 2,
+    kept: false,
+    handed: [{ from, to }],
+    asked: [{ from, to }],
+    refused: [],
+  });
+
+  it("names the use a member was handed over by, and what it called them there", () => {
+    const one = {
+      ...walk([]),
+      ground: [use("SheJoins", "user", "ines"), use("SheBorrowsACopy", "user", "ines")],
+    };
+    // The first: that is where she was made; the later ones were handed her.
+    expect(cameThrough(one, "ines")).toBe("SheJoins (user)");
+    expect(cameThrough(one, "omar")).toBeNull();
   });
 });

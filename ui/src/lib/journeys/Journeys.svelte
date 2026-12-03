@@ -65,10 +65,51 @@
    */
   let routeOf = $state<{ journey: string; step: number } | null>(null);
 
-  /** Open a journey's steps, from the map or from a link between journeys. */
-  function open(name: string) {
+  /**
+   * The journeys a reader followed a link from, most recent last: following a
+   * use to its setup and back is the ordinary way to read one, and without
+   * this the way back is finding the first one in the list again.
+   */
+  let trail = $state<string[]>([]);
+
+  /**
+   * Open a journey's steps, from the map or from a link between journeys —
+   * `from` the one the link was on, which is where "back" goes.
+   */
+  function open(name: string, from: string | null = null) {
+    if (from !== null && from !== name) {
+      trail = [...trail, from];
+    }
     chosen = name;
     shape = "steps";
+  }
+
+  /** Picked from the list: somewhere new, so there is no way back to offer. */
+  function pick(name: string) {
+    trail = [];
+    chosen = name;
+  }
+
+  function back() {
+    const last = trail.at(-1);
+    if (last === undefined) {
+      return;
+    }
+    trail = trail.slice(0, -1);
+    chosen = last;
+    shape = "steps";
+  }
+
+  /**
+   * A line the reader asked to see that is not a step's: the `uses:` line a
+   * setup was written on. Cleared by picking a step, which points the strip
+   * at that step again.
+   */
+  let pointed = $state<{ journey: string; line: number } | null>(null);
+
+  function point(journey: string, line: number) {
+    pointed = { journey, line };
+    sourceOpen = true;
   }
 
   /** Every walk in the report, with the file it came from. */
@@ -118,13 +159,19 @@
       return null;
     }
     const step = current.walk.steps[stepIndex];
-    const line = at?.journey === current.walk.name && step ? step.line : current.walk.line;
+    const line =
+      pointed?.journey === current.walk.name
+        ? pointed.line
+        : at?.journey === current.walk.name && step
+          ? step.line
+          : current.walk.line;
     return spanOfLine(current.text, line);
   });
 
   let sourceOpen = $state(false);
 
   function scrub(journey: string, step: number) {
+    pointed = null;
     at = at?.journey === journey && at.step === step ? null : { journey, step };
   }
 
@@ -177,9 +224,16 @@
     // meaningless, and leaving them out of the summary put a tick beside a
     // journey whose people do not exist — the panel showed the fault and the
     // heading above it disagreed.
+    //
+    // And so does what it stands on, when it did not hold. A journey whose
+    // setup did not hold cannot hold either; leaving that out put a tick in the
+    // list and on the map under a card saying the journey could not come out
+    // better than it. One that held is not one of this journey's lines
+    // holding, and counted, it read as one in the tally.
     return [
       ...walk.steps.flatMap((step) => step.outcomes.map((outcome) => outcome.verdict)),
       ...walk.notes.map((note) => note.verdict),
+      ...walk.ground.map((ground) => ground.verdict).filter((verdict) => verdict !== "specified"),
     ];
   }
 
@@ -190,10 +244,79 @@
   function stepVerdict(step: Walk["steps"][number]): VerdictKind {
     return worst(step.outcomes.map((outcome) => outcome.verdict));
   }
+
+  type Standing = Walk["ground"][number];
+
+  /**
+   * How one use came out, with any refusal of its own line counted: a use
+   * whose journey held but whose line asked for a name it does not have did
+   * not give this journey what it asked for.
+   */
+  function useVerdict(walk: Walk, ground: Standing): VerdictKind {
+    return worst([
+      ground.verdict,
+      ...walk.notes.filter((note) => note.line === ground.line).map((note) => note.verdict),
+    ]);
+  }
+
+  /** `user as ines, loan as first`: what a use asked for, as written. */
+  function asked(ground: Standing): string {
+    return ground.asked.map((handed) => `${handed.from} as ${handed.to}`).join(", ");
+  }
+
+  function stepsHeld(ground: Standing): string {
+    return `${ground.held} of ${ground.of} ${ground.of === 1 ? "step" : "steps"} held`;
+  }
+
+  /** A use's link, read out whole: which journey, which names, how it went. */
+  function useLabel(ground: Standing): string {
+    const names = asked(ground);
+    return `Read ${ground.title}${names === "" ? "" : `, used with ${names}`}, ${stepsHeld(ground)}`;
+  }
+
+  /** How a journey standing on another uses it, for the other's Used by list. */
+  function howUsed(uses: Standing[]): string {
+    return uses
+      .map((use) => (use.kept ? "after" : use.asked.length === 0 ? "names nothing" : asked(use)))
+      .join(" · ");
+  }
+
+  /** What a walk was told, grouped by the use that told it, this journey's own first. */
+  function toldBy(walk: Walk): { through: string | null; facts: { fact: Walk["stipulated"][number]; at: number }[] }[] {
+    const groups: { through: string | null; facts: { fact: Walk["stipulated"][number]; at: number }[] }[] = [];
+    walk.stipulated.forEach((fact, at) => {
+      const through = fact.through ?? null;
+      let group = groups.find((entry) => entry.through === through);
+      if (!group) {
+        group = { through, facts: [] };
+        groups.push(group);
+      }
+      group.facts.push({ fact, at });
+    });
+    return groups.sort((a, b) => (a.through === null ? -1 : b.through === null ? 1 : 0));
+  }
+
+  /** Past this many, Used by folds the rest behind a button. */
+  const FOLD = 5;
+  let everyUser = $state(false);
+
+  let list = $state<HTMLElement | null>(null);
+  // The list follows the reader: a journey opened from a link or the map is
+  // brought into view there, or a long list leaves no sign of where they are.
+  $effect(() => {
+    const name = current?.walk.name;
+    if (!name || !list) {
+      return;
+    }
+    const button = [...list.querySelectorAll<HTMLElement>("[data-journey]")].find(
+      (element) => element.dataset["journey"] === name,
+    );
+    button?.scrollIntoView?.({ block: "nearest" });
+  });
 </script>
 
 <div class="journeys" class:mapped={shape === "map" && walks.length > 0}>
-  <aside class="list" aria-label="Journeys">
+  <aside class="list" aria-label="Journeys" bind:this={list}>
     <h2>Journeys</h2>
     {#if walks.length === 0}
       <p class="prose empty">
@@ -217,7 +340,8 @@
               type="button"
               class:current={current?.walk.name === entry.walk.name}
               aria-current={current?.walk.name === entry.walk.name ? "true" : undefined}
-              onclick={() => (chosen = entry.walk.name)}
+              data-journey={entry.walk.name}
+              onclick={() => pick(entry.walk.name)}
             >
               <Verdict kind={MARK[verdict]} label={MEANING[verdict]} />
               <!-- The readable name. The identifier is what everything keys
@@ -284,6 +408,12 @@
     {:else}
       {@const walk = current.walk}
       {@const verdict = verdictOf(walk)}
+      {#if trail.length > 0}
+        {@const last = trail.at(-1) ?? ""}
+        <button type="button" class="back" onclick={back}>
+          ← Back to {walks.find((entry) => entry.walk.name === last)?.walk.title ?? last}
+        </button>
+      {/if}
       <header>
         <div class="title">
           <Verdict kind={MARK[verdict]} label={MEANING[verdict]} />
@@ -362,7 +492,9 @@
       {/if}
 
       {#if walk.ground.length > 0}
-        {@const unsound = walk.ground.some((ground) => ground.verdict !== "specified")}
+        {@const failing = walk.ground.some((ground) => ground.verdict !== "specified")}
+        {@const refused = walk.ground.some((ground) => ground.refused.length > 0)}
+        {@const unsound = failing || refused}
         <!-- Before everything, because everything below is answered in a world
              this journey did not make. A list of lines cannot be given for the
              end state of another journey — it is a world — so what is given is
@@ -373,46 +505,64 @@
             {#if walk.ground.length === 1}
               This journey starts in the world <strong>{walk.ground[0]?.title}</strong>
               left, and never says again what it established.
-              {#if !unsound}
-                That one holds end to end, so this one begins somewhere the
-                specification supports.
-              {:else}
+              {#if failing}
                 <strong>That one does not hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than it.
+              {:else if !refused}
+                That one holds end to end, so this one begins somewhere the
+                specification supports.
               {/if}
             {:else}
               This journey starts in the world these journeys left, walked in
               order, and never says again what they established.
-              {#if !unsound}
-                Each holds end to end, so this one begins somewhere the
-                specification supports.
-              {:else}
+              {#if failing}
                 <strong>Not all of them hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than the worst of them.
+              {:else if !refused}
+                Each holds end to end, so this one begins somewhere the
+                specification supports.
               {/if}
+            {/if}
+            {#if refused}
+              <strong>A line asking for names was refused</strong>, so this
+              journey starts without what that line asked for.
             {/if}
           </p>
           <ul>
             {#each walk.ground as ground, at (`${at}:${ground.journey}`)}
-              <li class:unsound={ground.verdict !== "specified"}>
-                <button
-                  type="button"
-                  class="journey-link"
-                  title="Read {ground.title}"
-                  onclick={() => open(ground.journey)}
-                >
-                  <code>{ground.journey}</code>
-                </button>
-                {#if ground.handed.length > 0}
-                  <span class="handed">
-                    with {ground.handed.map((handed) => `${handed.from} as ${handed.to}`).join(", ")}
-                  </span>
-                {/if}
-                <span class="whereabouts">
-                  {ground.held} of {ground.of} steps held
-                </span>
+              {@const mark = useVerdict(walk, ground)}
+              <li class:unsound={mark !== "specified"}>
+                <Verdict kind={MARK[mark]} label={MEANING[mark]} />
+                <div class="use">
+                  <button
+                    type="button"
+                    class="journey-link"
+                    title="Read {ground.title}"
+                    aria-label={useLabel(ground)}
+                    onclick={() => open(ground.journey, walk.name)}
+                  >
+                    <code>{ground.journey}</code>
+                  </button>
+                  {#if ground.asked.length > 0}
+                    <span class="handed" class:struck={ground.refused.length > 0}>
+                      with {asked(ground)}
+                    </span>
+                  {/if}
+                  <span class="whereabouts">{stepsHeld(ground)}</span>
+                  <button
+                    type="button"
+                    class="line-link"
+                    title="Show this line in the source"
+                    onclick={() => point(walk.name, ground.line)}
+                  >
+                    line {ground.line}
+                  </button>
+                  {#each ground.refused as why, index (index)}
+                    <p class="refusal">{why}</p>
+                  {/each}
+                </div>
               </li>
             {/each}
           </ul>
@@ -420,29 +570,43 @@
       {/if}
 
       {@const next = usedBy(
-        walks.map((entry) => ({ walk: entry.walk, file: entry.file, verdict: "specified" })),
+        walks.map((entry) => ({ walk: entry.walk, file: entry.file, verdict: verdictOf(entry.walk) })),
         walk.name,
       )}
       {#if next.length > 0}
         <!-- The other direction of `after:` and `uses:`. A journey others stand
              on is a foundation, and whoever changes it should see what rests on
-             it. -->
-        <div class="continued">
-          <h3>Used by</h3>
+             it — and how each of those came out, or the list says only that a
+             change here reaches somewhere. -->
+        <div class="stipulated ground continued">
+          <h3>Used by · {next.length}</h3>
+          <p class="prose">
+            These journeys walk this one as their setup, so a change here
+            changes them.
+          </p>
           <ul>
-            {#each next as later (later.name)}
+            {#each everyUser ? next : next.slice(0, FOLD) as later (later.walk.name)}
               <li>
-                <button
-                  type="button"
-                  class="journey-link"
-                  title="Read {later.title}"
-                  onclick={() => open(later.name)}
-                >
-                  <code>{later.name}</code>
-                </button>
+                <Verdict kind={MARK[later.verdict]} label={MEANING[later.verdict]} />
+                <div class="use">
+                  <button
+                    type="button"
+                    class="journey-link"
+                    title="Read {later.walk.title}"
+                    onclick={() => open(later.walk.name, walk.name)}
+                  >
+                    <code>{later.walk.name}</code>
+                  </button>
+                  <span class="handed">{howUsed(later.uses)}</span>
+                </div>
               </li>
             {/each}
           </ul>
+          {#if next.length > FOLD}
+            <button type="button" class="more" onclick={() => (everyUser = !everyUser)}>
+              {everyUser ? "Show fewer" : `Show all ${next.length}`}
+            </button>
+          {/if}
         </div>
       {/if}
 
@@ -471,33 +635,47 @@
       {/if}
 
       {#if walk.stipulated.length > 0}
+        {@const groups = toldBy(walk)}
+        {@const elsewhere = groups.some((group) => group.through !== null)}
         <!-- First, and always. An agent can make any journey pass; it cannot
              make one pass invisibly, and this is where that is enforced. -->
         <div class="stipulated">
           <h3>Told rather than shown</h3>
           <p class="prose">
-            The journey set these directly instead of reaching them through an
-            act. Everything below stands on them.
+            {#if elsewhere}
+              These were set directly, here or by a journey this one stands on,
+              instead of being reached through an act. Everything below stands
+              on them.
+            {:else}
+              The journey set these directly instead of reaching them through an
+              act. Everything below stands on them.
+            {/if}
           </p>
-          <ul>
-            {#each walk.stipulated as fact, at (`${at}:${fact.said}`)}
-              <li>
-                {#if fact.through}<span class="whereabouts">through {fact.through}</span>{/if}
-                <code>{fact.said}</code>
-                {#if fact.over}<span class="over" title="Set before by {fact.over}, and set again here">over {fact.over}</span>{/if}
-              </li>
-            {/each}
-          </ul>
+          {#each groups as group (group.through ?? "")}
+            {#if group.through !== null}
+              <p class="told-by">Set by <code>{group.through}</code></p>
+            {/if}
+            <ul>
+              {#each group.facts as { fact, at } (`${at}:${fact.said}`)}
+                <li>
+                  <code>{fact.said}</code>
+                  {#if fact.over}<span class="over" title="Set before by {fact.over}, and set again here">over {fact.over}</span>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/each}
         </div>
       {/if}
 
-      {#if walk.notes.length > 0}
+      {@const onAUse = new Set(walk.ground.filter((ground) => ground.refused.length > 0).map((ground) => ground.line))}
+      {@const loose = walk.notes.filter((note) => !onAUse.has(note.line))}
+      {#if loose.length > 0}
         <!-- Faults that belong to no step: a cast member the spec cannot
              supply, a `given` that wrote nothing. They sit above the steps
              because they make every step below them meaningless, and a reader
              who stops at the first thing they see has still been told. -->
         <ul class="notes">
-          {#each walk.notes as note, at (`${at}:${note.line}:${note.about}`)}
+          {#each loose as note, at (`${at}:${note.line}:${note.about}`)}
             <li>
               <Verdict kind={MARK[note.verdict]} label={MEANING[note.verdict]} />
               <div class="line-body">
@@ -685,13 +863,60 @@
   .journey-link:hover {
     text-decoration-color: currentColor;
   }
-  .continued h3 {
-    margin: var(--gap-3) 0 var(--gap-1);
-  }
-  .continued ul {
-    list-style: none;
-    margin: 0;
+  .back {
+    margin-bottom: var(--gap-2);
     padding: 0;
+    font-size: var(--t-small);
+    color: var(--behaviour);
+  }
+  .back:hover {
+    text-decoration: underline;
+  }
+  .ground li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--gap-2);
+    align-items: baseline;
+    padding: var(--gap-1) 0;
+  }
+  .use {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--gap-2);
+    row-gap: var(--gap-1);
+  }
+  .line-link,
+  .more {
+    padding: 0;
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    color: var(--ink-dim);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+  }
+  .line-link:hover,
+  .more:hover {
+    color: var(--ink);
+  }
+  .more {
+    margin-top: var(--gap-2);
+    font-family: inherit;
+  }
+  .refusal {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--t-small);
+    color: var(--verdict-false);
+  }
+  .handed.struck {
+    text-decoration: line-through;
+    text-decoration-color: var(--verdict-false);
+  }
+  .told-by {
+    margin: var(--gap-3) 0 0;
+    font-size: var(--t-small);
+    color: var(--ink-dim);
   }
 
   /* The map is a picture of all of them, and the cast panel answers a question
@@ -993,6 +1218,13 @@
     font-family: var(--font-mono);
     font-size: var(--t-micro);
     color: var(--ink-faint);
+  }
+
+  /* Inside a card the provenance is half of what the card says, so it is read
+     at body contrast rather than as a margin note. */
+  .stipulated .whereabouts {
+    font-size: var(--t-small);
+    color: var(--ink-dim);
   }
 
   /* What a use handed over: which person this ground made, read beside the

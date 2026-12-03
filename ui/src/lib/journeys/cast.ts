@@ -28,6 +28,25 @@ export const ORIGIN_MEANING: Record<Origin, string> = {
 };
 
 /**
+ * Which use handed a member over, and what it called them there:
+ * `SheJoins (user)`. The first use that handed the name over, because that is
+ * where the person was made; a later use handed the same name is one they were
+ * handed *into*. Null for a member no use handed over.
+ *
+ * "used" alone says a member came from a setup; a journey with three of them
+ * needs to say which, or the reader opens each one to find out.
+ */
+export function cameThrough(walk: Walk, name: string): string | null {
+  for (const ground of walk.ground) {
+    const handed = ground.handed.find((each) => each.to === name);
+    if (handed) {
+      return `${ground.journey} (${handed.from})`;
+    }
+  }
+  return null;
+}
+
+/**
  * The world as it stood after step `at`, or before anything ran.
  *
  * `-1` is the world the `given` block laid out — which is a real and useful

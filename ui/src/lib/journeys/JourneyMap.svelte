@@ -9,7 +9,7 @@
   import { onDestroy } from "svelte";
   import Canvas from "../graph/Canvas.svelte";
   import { browserEngine } from "../graph/elk";
-  import { inChains, journeyId, journeyMap, journeyOf, type Placed, standing } from "./map";
+  import { around, inChains, journeyId, journeyMap, journeyOf, type Placed, standing } from "./map";
 
   interface Props {
     walks: Placed[];
@@ -60,7 +60,7 @@
       severities={NONE}
       selected={current === null ? null : journeyId(current)}
       frame={null}
-      trace={null}
+      trace={current === null ? null : around(drawn, current)}
       onselect={(id) => {
         const name = id === null ? null : journeyOf(id);
         if (name !== null) {

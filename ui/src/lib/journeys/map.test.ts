@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { Ground } from "../api/Ground";
 import type { Verdict } from "../api/Verdict";
 import type { Walk } from "../api/Walk";
-import { inChains, journeyId, journeyMap, journeyOf, type Placed, usedBy } from "./map";
+import { around, inChains, journeyId, journeyMap, journeyOf, type Placed, usedBy } from "./map";
 
 /** `after: journey`. */
 function after(journey: string): Ground {
-  return { journey, title: journey, verdict: "specified", held: 1, of: 1, line: 2, kept: true, handed: [] };
+  return { journey, title: journey, verdict: "specified", held: 1, of: 1, line: 2, kept: true, handed: [], asked: [], refused: [] };
 }
 
 /** `uses: journey with from as to, …`. */
@@ -16,6 +16,7 @@ function uses(journey: string, ...pairs: [string, string][]): Ground {
     ...after(journey),
     kept: false,
     handed: pairs.map(([from, to]) => ({ from, to })),
+    asked: pairs.map(([from, to]) => ({ from, to })),
   };
 }
 
@@ -84,7 +85,7 @@ describe("journeyMap", () => {
     ]);
   });
 
-  it("draws an arrow per use, saying what each handed over", () => {
+  it("draws one arrow per pair of journeys, saying what every use between them handed over", () => {
     const { edges } = journeyMap([
       placed(walk("SignsUp")),
       placed(walk("Shelves")),
@@ -96,12 +97,22 @@ describe("journeyMap", () => {
         ]),
       ),
     ]);
-    // Two arrows from one box: one journey used twice is two people.
+    // One arrow, not two lying on top of each other with two labels fighting
+    // for the gap between the boxes: how many uses, and who each one made.
     expect(edges.map((edge) => [edge.from, edge.to, edge.label])).toEqual([
       ["Shelves::journey", "Lends::journey", "uses"],
-      ["SignsUp::journey", "Lends::journey", "as ines"],
-      ["SignsUp::journey", "Lends::journey", "as omar"],
+      ["SignsUp::journey", "Lends::journey", "×2 · as ines, omar"],
     ]);
+  });
+
+  it("says on the arrow when the line it stands for was refused", () => {
+    const refused: Ground = {
+      ...uses("SignsUp"),
+      asked: [{ from: "member", to: "ines" }],
+      refused: ["`SignsUp` binds no `member`"],
+    };
+    const { edges } = journeyMap([placed(walk("SignsUp")), placed(walk("Wrong", [refused]))]);
+    expect(edges.map((edge) => edge.label)).toEqual(["as ines · refused"]);
   });
 
   it("draws no arrow into empty space for a journey continuing from one that does not exist", () => {
@@ -126,7 +137,7 @@ describe("usedBy", () => {
       placed(walk("BuysSomething", "SignsUp")),
       placed(walk("ReturnsIt", "BuysSomething")),
     ];
-    expect(usedBy(walks, "SignsUp").map((w) => w.name)).toEqual([
+    expect(usedBy(walks, "SignsUp").map((w) => w.walk.name)).toEqual([
       "ChangesTheirEmail",
       "BuysSomething",
     ]);
@@ -134,11 +145,11 @@ describe("usedBy", () => {
     const lends = placed(
       walk("Lends", [uses("SignsUp", ["user", "ines"]), uses("SignsUp", ["user", "omar"])]),
     );
-    expect(usedBy([...walks, lends], "SignsUp").map((w) => w.name)).toEqual([
-      "ChangesTheirEmail",
-      "BuysSomething",
-      "Lends",
-    ]);
+    const all = usedBy([...walks, lends], "SignsUp");
+    expect(all.map((w) => w.walk.name)).toEqual(["ChangesTheirEmail", "BuysSomething", "Lends"]);
+    // Each with every use it makes of this one, and how it came out.
+    expect(all[2]?.uses.map((use) => use.handed[0]?.to)).toEqual(["ines", "omar"]);
+    expect(all[2]?.verdict).toBe("specified");
   });
 });
 
@@ -158,5 +169,25 @@ describe("inChains", () => {
       "ReadsTheFaq",
       "SignsUp",
     ]);
+  });
+});
+
+describe("around", () => {
+  it("lights the arrows into and out of the journey being read, and dims no box", () => {
+    const drawn = journeyMap([
+      placed(walk("SignsUp")),
+      placed(walk("Lends", "SignsUp")),
+      placed(walk("Returns", "Lends")),
+      placed(walk("Shelves")),
+      placed(walk("Browses", "Shelves")),
+    ]);
+    const trace = around(drawn, "Lends");
+    expect([...trace.edges].map((edge) => `${edge.from} ${edge.to}`).sort()).toEqual([
+      "Lends::journey Returns::journey",
+      "SignsUp::journey Lends::journey",
+    ]);
+    // Every box stays lit: this says which arrows are this journey's, not
+    // that the rest of the map stopped mattering.
+    expect(trace.nodes.size).toBe(5);
   });
 });
