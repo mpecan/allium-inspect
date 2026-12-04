@@ -3,7 +3,17 @@ import { describe, expect, it } from "vitest";
 import type { Ground } from "../api/Ground";
 import type { Verdict } from "../api/Verdict";
 import type { Walk } from "../api/Walk";
-import { type Below, below, failingBelow, moreBelow, underVerdict, useLabel, useVerdict, wrongBelow } from "./below";
+import {
+  type Below,
+  below,
+  failingBelow,
+  moreBelow,
+  underVerdict,
+  useLabel,
+  useVerdict,
+  writtenWrongBelow,
+  wrongBelow,
+} from "./below";
 
 function on(journey: string, verdict: Verdict = "specified", ...under: Ground[]): Ground {
   return {
@@ -118,6 +128,18 @@ describe("below", () => {
     const rows = below(on("Mid", "undecided", on("Wrong", "miswritten"), on("Short", "refused")));
     expect(failingBelow(rows)).toBe(1);
     expect(wrongBelow(rows)).toBe(1);
+  });
+
+  // Undecided only because the journey under it is written wrong: that is a
+  // journey file to fix, and counting it as not holding sends the reader to
+  // the spec.
+  it("does not count a journey undecided by one written wrong under it as not holding", () => {
+    const rows = below(on("Top", "undecided", on("Mid", "undecided", on("Wrong", "miswritten"))));
+    expect(failingBelow(rows)).toBe(0);
+    expect(wrongBelow(rows)).toBe(1);
+    expect(writtenWrongBelow(on("Mid", "undecided", on("Wrong", "miswritten")))).toBe(true);
+    expect(writtenWrongBelow(on("Mid", "undecided", on("Short", "refused")))).toBe(false);
+    expect(writtenWrongBelow(on("Wrong", "miswritten"))).toBe(false);
   });
 
   it("marks a row down for a refusal of the line that named it", () => {

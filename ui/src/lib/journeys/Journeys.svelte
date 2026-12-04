@@ -26,7 +26,7 @@
   import JourneyPath from "./JourneyPath.svelte";
   import { usedBy } from "./map";
   import StandsBelow from "./StandsBelow.svelte";
-  import { asked, refuses, stepsHeld, useLabel, useVerdict } from "./below";
+  import { asked, refuses, stepsHeld, useLabel, useVerdict, writtenWrongBelow } from "./below";
   import { MARK, MEANING, beneath, needsAttention, ownNotes, tally, worst } from "./verdicts";
   import {
     WORD,
@@ -517,6 +517,17 @@
              journey file, and saying it is somewhere the specification does
              not support sends the reader to the wrong file. -->
         {@const wrongly = walk.ground.some((ground) => ground.verdict === "miswritten")}
+        <!-- Undecided only because a journey under it is written wrong is the
+             same fix one floor down, and no more the spec's to answer for. -->
+        {@const wrongBeneath = walk.ground.some(
+          (ground) => ground.verdict === "undecided" && writtenWrongBelow(ground),
+        )}
+        {@const short = walk.ground.some(
+          (ground) =>
+            ground.verdict !== "specified" &&
+            ground.verdict !== "miswritten" &&
+            !(ground.verdict === "undecided" && writtenWrongBelow(ground)),
+        )}
         {@const refused = walk.ground.some((ground) => ground.refused.length > 0)}
         {@const unsound = failing || refused}
         <!-- Where a ground began matters as much as whether it held: one that
@@ -536,7 +547,11 @@
               {#if wrongly}
                 <strong>That one is written wrong</strong>: fix its journey file
                 first, because until then this one cannot come out better than it.
-              {:else if failing}
+              {:else if wrongBeneath}
+                <strong>A journey under that one is written wrong</strong>: fix
+                its journey file first, because until then this one cannot come
+                out better than it.
+              {:else if short}
                 <strong>That one does not hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than it.
@@ -558,7 +573,11 @@
                 <strong>One of them is written wrong</strong>: fix its journey
                 file first, because until then this one cannot come out better
                 than it.
-              {:else if failing}
+              {:else if wrongBeneath}
+                <strong>A journey under one of them is written wrong</strong>:
+                fix its journey file first, because until then this one cannot
+                come out better than it.
+              {:else if short}
                 <strong>Not all of them hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than the worst of them.
@@ -749,7 +768,12 @@
         </div>
       {/if}
 
-      {@const loose = walk.notes.filter((note) => !walk.ground.some((ground) => refuses(ground, note)))}
+      <!-- Its own lines only: what came up from a journey below was said on
+           that journey's lines, which say it where they were written, and the
+           row it came up through already says this one stands on it. -->
+      {@const loose = ownNotes(walk.notes, walk.carried).filter(
+        (note) => !walk.ground.some((ground) => refuses(ground, note)),
+      )}
       {#if loose.length > 0}
         <!-- Faults that belong to no step: a cast member the spec cannot
              supply, a `given` that wrote nothing. They sit above the steps

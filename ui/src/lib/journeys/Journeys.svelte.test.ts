@@ -1476,6 +1476,34 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     expect(listed?.getAttribute("aria-label")).toBe("this tool could not tell");
     const tally = [...container.querySelectorAll(".tally li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(tally.some((entry) => entry?.startsWith("✎"))).toBe(false);
+    // Nor listed among its own lines: the line is the journey below's.
+    const notes = container.querySelector(".notes")?.textContent ?? "";
+    expect(notes).not.toMatch(/✎/);
+    expect(notes).not.toMatch(/line 6/);
+  });
+
+  // Undecided only because a journey two floors down is written wrong: still
+  // a journey file's to fix, not somewhere the spec does not support.
+  it("does not blame the spec for a ground undecided by a journey written wrong under it", () => {
+    const setup = use({ journey: "Setup", title: "Setup", verdict: "miswritten", held: 0, of: 0, kept: true, asked: [], handed: [] });
+    const middle = use({
+      journey: "Middle",
+      title: "Middle",
+      verdict: "undecided",
+      held: 0,
+      of: 0,
+      kept: true,
+      asked: [],
+      handed: [],
+      under: [setup],
+    });
+    const onTop = { ...walk("Consumer", [line("specified", "then x = 1")]), ground: [middle] };
+    const { container } = render(Journeys, { report: report([onTop]), failure: null });
+    const ground = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(ground).not.toMatch(/does not (fully support|hold)/);
+    expect(ground).toMatch(/under that one is written wrong/);
+    const summary = container.querySelector(".ground .below summary")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(summary).not.toMatch(/does not hold/);
   });
 
   it("strikes out only the names a refused line did not hand over", () => {

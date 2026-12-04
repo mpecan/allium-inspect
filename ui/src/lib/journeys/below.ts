@@ -52,6 +52,16 @@ export function underVerdict(ground: Ground): Verdict {
   return worst([ground.verdict, ...(ground.refused.length > 0 ? (["miswritten"] as const) : [])]);
 }
 
+/**
+ * Whether a journey somewhere under this one is written wrong, as
+ * `Ground::written_wrong_below` says it. One floor up that is undecided, which
+ * is right for the verdict and wrong for the words: it is a journey file to
+ * fix, not somewhere the specification does not support.
+ */
+export function writtenWrongBelow(ground: Ground): boolean {
+  return (ground.under ?? []).some((under) => under.verdict === "miswritten" || writtenWrongBelow(under));
+}
+
 /** `2 of 3 steps held`. */
 export function stepsHeld(ground: Ground): string {
   return `${ground.held} of ${ground.of} ${ground.of === 1 ? "step" : "steps"} held`;
@@ -140,10 +150,18 @@ export function moreBelow(rows: Below[]): number {
 /**
  * How many of those did not hold, each once — leaving out one written wrong,
  * which is the journey file's to fix rather than the specification's to
- * support, as the card above says them apart.
+ * support, as the card above says them apart; and one undecided only because
+ * a journey under it is written wrong, which is the same fix one floor down.
  */
 export function failingBelow(rows: Below[]): number {
-  return journeys(every(rows).filter((row) => row.verdict !== "specified" && row.verdict !== "miswritten"));
+  return journeys(
+    every(rows).filter(
+      (row) =>
+        row.verdict !== "specified" &&
+        row.verdict !== "miswritten" &&
+        !(row.verdict === "undecided" && writtenWrongBelow(row.ground)),
+    ),
+  );
 }
 
 /** How many of those are written wrong, each once. */
