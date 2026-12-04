@@ -12,7 +12,7 @@ use crate::{
     check,
     journey::{Cast, Journey, Rename, Use},
     parse::{ParseError, fail},
-    run::{CastMember, Ground, Handed, Origin, Walked, Walker},
+    run::{CastMember, Ground, Handed, Origin, Started, Walked, Walker},
 };
 
 /// The shape a reader is pointed at when a line is not it.
@@ -230,7 +230,13 @@ impl Walker<'_> {
         // Handed in now rather than on the way in: laying out its own ground
         // above would have taken them.
         self.handing = handing;
-        self.lay_out(earlier);
+        let mut own = self.lay_out(earlier);
+        // The file's world, when the journey being walked takes the same one,
+        // is already in its own ledger, `from the file`: not said twice.
+        let top = everything.iter().find(|journey| Some(&journey.name) == chain.first());
+        if top.is_some_and(|top| top.inherits.is_some() && top.inherits == earlier.inherits) {
+            own.retain(|line| !line.from_the_file);
+        }
         let checked = check::check(earlier, everything, self.spec, self.program);
         let steps: Vec<Walked> =
             earlier.steps.iter().map(|step| self.walk_step(step, &checked)).collect();
@@ -298,6 +304,7 @@ impl Walker<'_> {
             // Said by whoever walks the journey that wrote the line: only it
             // has that line's notes.
             refused: Vec::new(),
+            given: started(&below, own),
         });
     }
 
@@ -362,6 +369,44 @@ impl Walker<'_> {
         }
         handed
     }
+}
+
+/// What a ground started from: what the journeys under it started from, each
+/// marked with the way it came, and then its own `given` — the order they ran.
+fn started(below: &[Ground], own: Vec<Started>) -> Vec<Started> {
+    let under = below.iter().flat_map(|ground| {
+        // Named as the stipulations name the same use: what the line asked
+        // for, which a refused rename does not change.
+        let asked: Vec<&str> = ground.asked.iter().map(|asked| asked.to.as_str()).collect();
+        let label = if asked.is_empty() {
+            ground.journey.clone()
+        } else {
+            format!("{} (as {})", ground.journey, asked.join(", "))
+        };
+        ground.given.iter().map(move |line| Started {
+            said: line.said.clone(),
+            through: Some(match &line.through {
+                Some(deeper) => format!("{label} → {deeper}"),
+                None => label.clone(),
+            }),
+            from_the_file: line.from_the_file,
+        })
+    });
+    let mut started: Vec<Started> = Vec::new();
+    // Once: a journey used twice under a ground starts from the same line
+    // twice, and a file's world is laid out once however many journeys in
+    // the chain take it.
+    for line in under.chain(own) {
+        let again = started.iter().any(|seen| {
+            seen.said == line.said
+                && seen.from_the_file == line.from_the_file
+                && (line.from_the_file || seen.through == line.through)
+        });
+        if !again {
+            started.push(line);
+        }
+    }
+    started
 }
 
 /// A refusal of a `uses:` line, on the row of the use it refused.

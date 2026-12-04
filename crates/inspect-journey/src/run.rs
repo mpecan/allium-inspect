@@ -25,7 +25,7 @@ use inspect_sim::{
 };
 
 pub use crate::shapes::{
-    CastMember, Ground, Handed, Inherited, Origin, Stipulation, Walk, Walked, beneath,
+    CastMember, Ground, Handed, Inherited, Origin, Started, Stipulation, Walk, Walked, beneath,
     notes_outside_steps,
 };
 pub(crate) use crate::shapes::{Settled, worst};

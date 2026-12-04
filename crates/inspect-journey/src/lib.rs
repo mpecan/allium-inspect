@@ -55,6 +55,7 @@ pub use journey::{
 pub use parse::{ParseError, parse};
 pub use report::{Strictness, as_json, passes, render};
 pub use run::{
-    CastMember, Ground, Handed, Origin, Outcome, Walk, Walked, beneath, notes_outside_steps, walk,
+    CastMember, Ground, Handed, Origin, Outcome, Started, Walk, Walked, beneath,
+    notes_outside_steps, walk,
 };
 pub use touched::{Touch, Touched};

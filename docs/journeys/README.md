@@ -378,7 +378,8 @@ obligations a *spec* owes.
    lit. The caption counts the ones in no chain and draws them on request. A
    journey's *Stands on* names each one below it as a link, with its own
    verdict, what it asked for and the line it was written on — and a refused
-   hand-over struck through, with why — and *Used by* lists the ones above it
+   hand-over struck through, with why, and what its `given:` started it from
+   folded under it — and *Used by* lists the ones above it
    with how each came out, so whoever changes a sign-up journey sees what rests
    on it. Following either link offers the way back.
 3. **Evidence** — a picture of the software doing the step, under the step. A

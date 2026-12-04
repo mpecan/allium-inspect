@@ -613,7 +613,7 @@ fn the_fixture_walks_as_the_reference_says() {
     assert!(
         report.contains(
             "Ines Lends Omar A Book  —  1 of 1 steps hold\n    uses   SomeoneJoins with user as ines  \
-             —  1 of 1 steps held\n"
+             —  1 of 1 steps held\n          given  user.name = \"someone\"\n"
         ),
         "{report}"
     );
@@ -1082,4 +1082,439 @@ journey Lost {
         .find(|note| note.about == "after NobodyWroteThis")
         .expect("the after line is reported");
     assert_eq!(note.line, at(2), "{note:#?}");
+}
+
+// --- what a use started from (issue #65) -------------------------------------
+
+/// What one ground's `given` set, as the report lists it under that ground:
+/// each line as written, and the journey below it that wrote it, if any.
+fn started(walk: &Walk, at: usize) -> Vec<(String, Option<String>)> {
+    walk.ground[at].given.iter().map(|line| (line.said.clone(), line.through.clone())).collect()
+}
+
+/// A use that only holds because of where its `given` put it looks just like
+/// one the spec supports, unless what it was given travels with it.
+#[test]
+fn a_use_lists_the_given_lines_it_started_from() {
+    let walk = walked(
+        "\
+journey Lends {
+    uses: SomeoneJoins with user as ines
+    uses: ACopyIsShelved with copy as book
+}",
+        "Lends",
+    );
+    assert_eq!(started(&walk, 0), [("user.name = \"someone\"".to_owned(), None)]);
+    assert_eq!(started(&walk, 1), [("copy.status = available".to_owned(), None)]);
+}
+
+/// `after:` is a use that keeps every name, and starts from its `given` as
+/// much as a `uses:` line does.
+#[test]
+fn after_lists_the_given_lines_it_started_from() {
+    let walk = walked("journey Then {\n    after: SomeoneJoins\n}", "Then");
+    assert_eq!(started(&walk, 0), [("user.name = \"someone\"".to_owned(), None)]);
+}
+
+/// A line that sets a parameter, or answers a call, is already listed with
+/// what the journey was told; a field and an instance are not, and are the
+/// ones listed here. Once each.
+#[test]
+fn only_what_the_told_list_does_not_already_say_is_listed() {
+    let walk = walked(
+        "\
+journey Shelved {
+    cast:
+        user: Member
+    given:
+        config.loan_limit = 1
+        spare: catalogue/Copy { status: available }
+        user.name = \"Uma\"
+}
+
+journey OnTop {
+    uses: Shelved with user as uma
+}",
+        "OnTop",
+    );
+    assert_eq!(
+        started(&walk, 0),
+        [
+            ("spare: catalogue/Copy { status: available }".to_owned(), None),
+            ("user.name = \"Uma\"".to_owned(), None),
+        ]
+    );
+    let told: Vec<&str> = walk.stipulated.iter().map(|told| told.said.as_str()).collect();
+    assert_eq!(told, ["config.loan_limit = 1"]);
+}
+
+/// Two uses down, the line is listed under the use this journey wrote, and
+/// says the way it came — as a stipulation two uses down does.
+#[test]
+fn a_given_line_two_uses_down_says_the_way_it_came() {
+    let walk = walked(
+        "\
+journey Inner {
+    cast:
+        user: Member
+    given:
+        user.name = \"in\"
+}
+
+journey Wrap {
+    uses: Inner with user as u
+    cast:
+        other: Member
+    given:
+        other.name = \"wrap\"
+}
+
+journey Outer {
+    uses: Wrap
+}",
+        "Outer",
+    );
+    assert_eq!(
+        started(&walk, 0),
+        [
+            ("user.name = \"in\"".to_owned(), Some("Inner (as u)".to_owned())),
+            ("other.name = \"wrap\"".to_owned(), None),
+        ]
+    );
+}
+
+/// A line that wrote nothing is not a value anything started from, and a list
+/// entry for it would be a receipt for nothing.
+#[test]
+fn a_given_line_that_wrote_nothing_is_not_listed() {
+    let walk = walked(
+        "\
+journey Misshelved {
+    cast:
+        copy: catalogue/Copy
+    given:
+        copy.status = nowhere_at_all
+        copy.status = available
+}
+
+journey OnTop {
+    uses: Misshelved with copy as book
+}",
+        "OnTop",
+    );
+    assert_eq!(started(&walk, 0), [("copy.status = available".to_owned(), None)]);
+}
+
+/// A use whose journey gives nothing lists nothing, and the JSON says nothing
+/// about it, so a report from a set that never wrote `given` reads as before.
+#[test]
+fn the_report_says_what_a_use_started_from_only_when_it_started_from_something() {
+    let lends = walked(
+        "\
+journey Lends {
+    uses: SomeoneJoins with user as ines
+    uses: AFortnight
+}",
+        "Lends",
+    );
+    assert!(lends.ground[1].given.is_empty(), "{:#?}", lends.ground[1]);
+    let text = render(std::slice::from_ref(&lends));
+    assert!(text.contains("          given  user.name = \"someone\"\n"), "{text}");
+    let json = inspect_journey::as_json(std::slice::from_ref(&lends));
+    assert_eq!(json[0]["uses"][0]["given"][0]["said"], "user.name = \"someone\"", "{json:#}");
+    assert!(json[0]["uses"][1].get("given").is_none(), "{json:#}");
+    let wire = serde_json::to_value(&lends.ground[1]).expect("serialises");
+    assert!(wire.get("given").is_none(), "{wire:#}");
+}
+
+/// A field the walk refused to write is not a value the instance started
+/// with: the instance is listed with what was written into it, and nothing
+/// else.
+#[test]
+fn a_given_instance_is_listed_with_only_the_fields_written_into_it() {
+    let walk = walked(
+        "\
+journey Shelved {
+    given:
+        spare: catalogue/Copy { status: nowhere_at_all }
+        member: Member { name: \"Mo\", status: nowhere_at_all }
+}
+
+journey OnTop {
+    uses: Shelved
+}",
+        "OnTop",
+    );
+    assert_eq!(
+        started(&walk, 0),
+        [
+            ("spare: catalogue/Copy".to_owned(), None),
+            ("member: Member { name: \"Mo\" }".to_owned(), None),
+        ]
+    );
+}
+
+/// The lines of a file's world, as a use whose journey takes it started from
+/// them, each with whether it came from the file.
+fn from_the_file(walk: &Walk, at: usize) -> Vec<(String, Option<String>, bool)> {
+    walk.ground[at]
+        .given
+        .iter()
+        .map(|line| (line.said.clone(), line.through.clone(), line.from_the_file))
+        .collect()
+}
+
+/// The world a use's file laid out is where the use started, and a journey
+/// that declines that world has no ledger to say so: the row of the use
+/// says it, marked as the file's.
+#[test]
+fn a_uses_file_world_is_listed_under_it_when_this_journey_declines_it() {
+    let source = "\
+world {
+    cast:
+        shelf: catalogue/Copy
+    given:
+        shelf.status = available
+        config.loan_limit = 2
+}
+
+journey Shelved {
+    given:
+        extra: catalogue/Copy { status: available }
+    1. it is there
+        then shelf.status = available
+}
+
+journey OnTop {
+    world: none
+    uses: Shelved with shelf as book
+}
+
+journey Wrapped {
+    world: none
+    uses: OnTop
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let on_top = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    assert_eq!(
+        from_the_file(&on_top, 0),
+        [
+            ("shelf.status = available".to_owned(), None, true),
+            ("extra: catalogue/Copy { status: available }".to_owned(), None, false),
+        ]
+    );
+    let text = render(std::slice::from_ref(&on_top));
+    assert!(text.contains("given  from the file  shelf.status = available\n"), "{text}");
+    let json = inspect_journey::as_json(std::slice::from_ref(&on_top));
+    assert_eq!(json[0]["uses"][0]["given"][0]["from_the_file"], true, "{json:#}");
+    assert!(json[0]["uses"][0]["given"][1].get("from_the_file").is_none(), "{json:#}");
+    // And one use further down, it says the way it came as well.
+    let wrapped = walk(&journeys[2], &journeys, &graph, &program, &sources);
+    assert_eq!(
+        from_the_file(&wrapped, 0)[0],
+        ("shelf.status = available".to_owned(), Some("Shelved (as book)".to_owned()), true)
+    );
+}
+
+/// A journey that takes the same world already lists its lines `from the
+/// file`; the row of a use does not say them a second time.
+#[test]
+fn a_uses_file_world_is_not_listed_again_under_it_when_this_journey_takes_it() {
+    let source = "\
+world {
+    cast:
+        shelf: catalogue/Copy
+    given:
+        shelf.status = available
+}
+
+journey Shelved {
+    1. it is there
+        then shelf.status = available
+}
+
+journey OnTop {
+    uses: Shelved
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let walk = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    assert!(walk.ground[0].given.is_empty(), "{:#?}", walk.ground[0]);
+    assert!(walk.inherited.iter().any(|line| line.said == "shelf.status = available"));
+}
+
+/// The way a line came is said in the words the stipulations use for the same
+/// use — what the line asked for — even when part of it was refused.
+#[test]
+fn a_given_line_says_the_way_it_came_as_a_stipulation_does() {
+    let walk = walked(
+        "\
+journey Inner {
+    cast:
+        user: Member
+    given:
+        user.name = \"in\"
+        config.loan_limit = 3
+}
+
+journey Wrap {
+    uses: Inner with user as u, nobody as v
+}
+
+journey Outer {
+    uses: Wrap
+}",
+        "Outer",
+    );
+    let told = walk.stipulated[0].through.clone();
+    assert_eq!(told.as_deref(), Some("Wrap → Inner (as u, v)"), "{:#?}", walk.stipulated);
+    assert_eq!(
+        started(&walk, 0),
+        [("user.name = \"in\"".to_owned(), Some("Inner (as u, v)".to_owned()))]
+    );
+}
+
+/// A file's world is laid out once however many journeys under a use take it,
+/// and is listed under the use once: through the journey that laid it out.
+#[test]
+fn a_file_world_two_journeys_under_a_use_take_is_listed_once() {
+    let source = "\
+world {
+    cast:
+        shelf: catalogue/Copy
+    given:
+        shelf.status = available
+}
+
+journey Inner {
+    1. it is there
+        then shelf.status = available
+}
+
+journey Wrap {
+    uses: Inner
+}
+
+journey Outer {
+    world: none
+    uses: Wrap
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let outer = walk(&journeys[2], &journeys, &graph, &program, &sources);
+    assert_eq!(
+        from_the_file(&outer, 0),
+        [("shelf.status = available".to_owned(), Some("Inner".to_owned()), true)]
+    );
+}
+
+/// A journey used twice under a ground starts from its line twice: listed
+/// once for each way it came, and once for a way it came twice.
+#[test]
+fn a_journey_used_twice_under_a_ground_lists_its_line_once_for_each_way_it_came() {
+    let walk = walked(
+        "\
+journey Inner {
+    cast:
+        user: Member
+    given:
+        user.name = \"in\"
+}
+
+journey Twice {
+    uses: Inner with user as a
+    uses: Inner with user as b
+}
+
+journey Again {
+    uses: Inner
+    uses: Inner
+}
+
+journey Outer {
+    uses: Twice
+    uses: Again
+}",
+        "Outer",
+    );
+    assert_eq!(
+        started(&walk, 0),
+        [
+            ("user.name = \"in\"".to_owned(), Some("Inner (as a)".to_owned())),
+            ("user.name = \"in\"".to_owned(), Some("Inner (as b)".to_owned())),
+        ]
+    );
+    assert_eq!(started(&walk, 1), [("user.name = \"in\"".to_owned(), Some("Inner".to_owned()))]);
+}
+
+/// A world line the used journey wrote over is not where it started: its own
+/// line is, and only that is listed.
+#[test]
+fn a_file_world_line_the_used_journey_wrote_over_is_not_listed() {
+    let source = "\
+world {
+    cast:
+        shelf: catalogue/Copy
+    given:
+        shelf.status = available
+        spare.status = available
+}
+
+journey Shelved {
+    cast:
+        spare: catalogue/Copy
+    given:
+        shelf.status = lost
+    1. it is gone
+        then shelf.status = lost
+}
+
+journey OnTop {
+    world: none
+    uses: Shelved
+}
+";
+    let journeys = parse(source).expect("parses");
+    let (graph, program, sources) = common::library(LENDING);
+    let on_top = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    assert_eq!(from_the_file(&on_top, 0), [("shelf.status = lost".to_owned(), None, false)]);
+}
+
+/// A journey that takes its own file's world does not take the world of a
+/// used journey's file: that one's lines are still listed under the use.
+#[test]
+fn a_uses_file_world_is_listed_under_it_when_this_journey_takes_another() {
+    let theirs = "\
+world {
+    cast:
+        shelf: catalogue/Copy
+    given:
+        shelf.status = available
+}
+
+journey Shelved {
+    1. it is there
+        then shelf.status = available
+}
+";
+    let ours = "\
+world {
+    cast:
+        librarian: Member
+}
+
+journey OnTop {
+    uses: Shelved
+}
+";
+    let mut journeys = parse(theirs).expect("parses");
+    journeys.extend(parse(ours).expect("parses"));
+    let (graph, program, sources) = common::library(LENDING);
+    let on_top = walk(&journeys[1], &journeys, &graph, &program, &sources);
+    assert!(on_top.inherited.iter().any(|line| line.said == "librarian: Member"), "{on_top:#?}");
+    assert_eq!(from_the_file(&on_top, 0), [("shelf.status = available".to_owned(), None, true)]);
 }

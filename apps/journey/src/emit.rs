@@ -192,7 +192,7 @@ fn finding(walk: &Walk) -> Value {
         .iter()
         .filter(|ground| !ground.kept)
         .map(|ground| {
-            json!({
+            let mut entry = json!({
                 "journey": ground.journey,
                 "line": ground.line,
                 "handed": ground.handed,
@@ -204,7 +204,16 @@ fn finding(walk: &Walk) -> Value {
                 "verdict": verdict_name(ground.verdict),
                 "held": ground.held,
                 "of": ground.of,
-            })
+            });
+            // What it started from, only when it started from something: a
+            // ground that holds because it was handed its position reads like
+            // one the spec supports unless the position travels with it.
+            if !ground.given.is_empty()
+                && let Some(fields) = entry.as_object_mut()
+            {
+                fields.insert("given".to_owned(), json!(ground.given));
+            }
+            entry
         })
         .collect();
     if !uses.is_empty()
@@ -315,6 +324,7 @@ mod tests {
             },
             asked: Vec::new(),
             refused: Vec::new(),
+            given: Vec::new(),
         }
     }
 
@@ -332,6 +342,23 @@ mod tests {
 
         walk.ground = vec![ground(true)];
         assert!(finding(&walk).get("uses").is_none());
+    }
+
+    /// What a use started from travels with it, and a use that started from
+    /// nothing carries no `given` key — the same as the report's JSON.
+    #[test]
+    fn a_use_says_what_it_started_from_only_when_it_started_from_something() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        let mut started = ground(false);
+        started.given = vec![inspect_journey::Started {
+            said: "user.name = \"someone\"".to_owned(),
+            through: None,
+            from_the_file: false,
+        }];
+        walk.ground = vec![started, ground(false)];
+        let found = finding(&walk);
+        assert_eq!(found["uses"][0]["given"][0]["said"], "user.name = \"someone\"", "{found:#}");
+        assert!(found["uses"][1].get("given").is_none(), "{found:#}");
     }
 
     #[test]

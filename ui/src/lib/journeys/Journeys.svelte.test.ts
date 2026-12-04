@@ -390,6 +390,135 @@ describe("Journeys", () => {
     expect(container.querySelector(".ground.unsound")).toBeTruthy();
   });
 
+  // A ground that holds only because of where its `given:` put it reads just
+  // like one the spec supports, unless the position travels with it (#65).
+  it("says what each journey it stands on started from", async () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const use = (to: string, given: Walk["ground"][number]["given"]) => ({
+      journey: "SignsUp",
+      title: "Signs Up",
+      verdict: "specified" as Verdict,
+      held: 1,
+      of: 1,
+      line: 3,
+      kept: false,
+      handed: [{ from: "user", to }],
+      asked: [{ from: "user", to }],
+      refused: [],
+      given,
+    });
+    const { container } = render(Journeys, {
+      report: report([
+        {
+          ...one,
+          ground: [
+            use("ines", [
+              { said: 'user.name = "Ines"', through: null },
+              { said: "card.status = active", through: "Issues (as card)" },
+              { said: "shelf.status = available", through: "Issues (as card)", from_the_file: true },
+              { said: "desk.open = true", through: null, from_the_file: true },
+            ]),
+            use("omar", undefined),
+          ],
+        },
+      ]),
+      failure: null,
+    });
+    const rows = [...container.querySelectorAll(".ground > ul > li")];
+    expect(rows).toHaveLength(2);
+    // Quiet until asked for: one line saying how many, under the row it is about.
+    const started = rows[0]?.querySelector("details.started");
+    expect(started?.hasAttribute("open")).toBe(false);
+    expect(started?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "started from 4 given values",
+    );
+    await fireEvent.click(started!.querySelector("summary")!);
+    const lines = [...(started?.querySelectorAll("li") ?? [])].map((li) =>
+      li.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    // Where each came from ends where the line begins, in words a screen
+    // reader says, not only in a gap on the screen.
+    expect(lines).toEqual([
+      'user.name = "Ines"',
+      "through Issues (as card): card.status = active",
+      "through Issues (as card), from the file: shelf.status = available",
+      "from the file: desk.open = true",
+    ]);
+    // A use that was given nothing says nothing about it.
+    expect(rows[1]?.querySelector("details.started")).toBeNull();
+    // And the sentence above does not say the specification supports where
+    // a given position began without saying it was given.
+    const prose = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ");
+    // Not that the specification supports where this one begins: only that
+    // it does from those values.
+    expect(prose).not.toContain("begins somewhere the specification supports");
+    expect(prose).toContain(
+      "Each holds end to end, but 1 of them from values given rather than reached, listed under it",
+    );
+    expect(prose).toContain("the specification supports where this one begins only from those values");
+  });
+
+  it("says every journey it stands on started from given values when each did", () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const use = (journey: string) => ({
+      journey,
+      title: journey,
+      verdict: "specified" as Verdict,
+      held: 1,
+      of: 1,
+      line: 3,
+      kept: false,
+      handed: [],
+      asked: [],
+      refused: [],
+      given: [{ said: "copy.status = available", through: null }],
+    });
+    const { container } = render(Journeys, {
+      report: report([{ ...one, ground: [use("B"), use("C")] }]),
+      failure: null,
+    });
+    const prose = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ");
+    expect(prose).toContain(
+      "Each holds end to end, but each from values given to it rather than reached, listed under each",
+    );
+  });
+
+  it("says a single journey it stands on started from one given value", () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const { container } = render(Journeys, {
+      report: report([
+        {
+          ...one,
+          ground: [
+            {
+              journey: "ACopyIsShelved",
+              title: "A Copy Is Shelved",
+              verdict: "specified",
+              held: 1,
+              of: 1,
+              line: 2,
+              kept: true,
+              handed: [],
+              asked: [],
+              refused: [],
+              given: [{ said: "copy.status = available", through: null }],
+            },
+          ],
+        },
+      ]),
+      failure: null,
+    });
+    expect(container.querySelector("details.started summary")?.textContent?.trim()).toBe(
+      "started from 1 given value",
+    );
+    const prose = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ");
+    expect(prose).not.toContain("begins somewhere the specification supports");
+    expect(prose).toContain(
+      "That one holds end to end, but from values given to it rather than reached, listed under it",
+    );
+    expect(prose).toContain("the specification supports where this one begins only from those values");
+  });
+
   it("says nothing about ground when a journey stands on none", () => {
     render(Journeys, {
       report: report([walk("A", [line("specified", "then x = 1")])]),

@@ -95,6 +95,38 @@ pub struct Ground {
     /// it. Kept on the use it is about, so a row that handed over nothing
     /// because it was refused does not read as a use that held.
     pub refused: Vec<String>,
+    /// What its `given:` block set, and what the `given:` blocks of the
+    /// journeys under it set — the position it started from.
+    ///
+    /// A ground that holds only because it was handed its starting state
+    /// would otherwise read exactly like one the spec supports. Only what
+    /// [`Walk::stipulated`] does not already list — a field set, an instance
+    /// described — and only a line that wrote something.
+    ///
+    /// Left out of the JSON when there is none, so a report from a set whose
+    /// grounds give nothing reads as it always did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Started>>", optional)]
+    pub given: Vec<Started>,
+}
+
+/// One `given:` line a journey this one stands on started from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../ui/src/lib/api/")]
+pub struct Started {
+    /// The line as written: `user.name = "someone"`.
+    pub said: String,
+    /// The journey under the ground that wrote it, when it was not the ground
+    /// itself, the way a stipulation names it: `Inner (as u)`.
+    pub through: Option<String>,
+    /// Written in the `world` of that journey's file rather than in its own
+    /// `given:`, by a world the journey being walked does not take — so its
+    /// own ledger of the file's lines cannot say it.
+    ///
+    /// Left out of the JSON when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub from_the_file: bool,
 }
 
 /// `user as ines`: one name a use handed over, and what it is called here.

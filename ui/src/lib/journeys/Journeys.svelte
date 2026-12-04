@@ -560,6 +560,10 @@
         {@const wrongly = walk.ground.some((ground) => ground.verdict === "miswritten")}
         {@const refused = walk.ground.some((ground) => ground.refused.length > 0)}
         {@const unsound = failing || refused}
+        <!-- Where a ground began matters as much as whether it held: one that
+             holds only from the position its `given:` set reads just like one
+             the spec supports, unless that is said (#65). -->
+        {@const given = walk.ground.filter((ground) => (ground.given?.length ?? 0) > 0).length}
         <!-- Before everything, because everything below is answered in a world
              this journey did not make. A list of lines cannot be given for the
              end state of another journey — it is a world — so what is given is
@@ -577,6 +581,13 @@
                 <strong>That one does not hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than it.
+              {:else if !refused && given > 0}
+                <!-- Not "begins somewhere the specification supports": it
+                     began where it was put, and the spec says nothing of how
+                     the world got there. -->
+                That one holds end to end, but from values given to it rather
+                than reached, listed under it — so the specification supports
+                where this one begins only from those values.
               {:else if !refused}
                 That one holds end to end, so this one begins somewhere the
                 specification supports.
@@ -592,6 +603,13 @@
                 <strong>Not all of them hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than the worst of them.
+              {:else if !refused && given > 0}
+                Each holds end to end, but {given === walk.ground.length
+                  ? "each from values given to it"
+                  : `${given} of them from values given`} rather than reached,
+                listed under {given === 1 ? "it" : given === walk.ground.length ? "each" : "those"}
+                — so the specification supports where this one begins only from
+                those values.
               {:else if !refused}
                 Each holds end to end, so this one begins somewhere the
                 specification supports.
@@ -638,6 +656,27 @@
                   {#each ground.refused as why, index (index)}
                     <p class="refusal">{why}</p>
                   {/each}
+                  {#if ground.given && ground.given.length > 0}
+                    <!-- Folded: the row says whether the ground held; this says
+                         where it began, for the reader who asks. -->
+                    <details class="started">
+                      <summary>
+                        started from {ground.given.length} given {ground.given.length === 1 ? "value" : "values"}
+                      </summary>
+                      <ul>
+                        {#each ground.given as line, index (index)}
+                          <li>
+                            <!-- The colon is the boundary a screen reader
+                                 hears; the margin is only the one seen. -->
+                            {#if line.through || line.from_the_file}<span class="through"
+                                >{#if line.through}through <code>{line.through}</code>{/if}{#if line.through && line.from_the_file}{", "}{/if}{#if line.from_the_file}from the file{/if}:</span
+                              >{/if}
+                            <code>{line.said}</code>
+                          </li>
+                        {/each}
+                      </ul>
+                    </details>
+                  {/if}
                 </div>
               </li>
             {/each}
@@ -988,6 +1027,38 @@
     margin: 0;
     font-size: var(--t-small);
     color: var(--verdict-false);
+  }
+  /* Where a ground began: a quiet line under its row, opened on asking. */
+  .started {
+    flex-basis: 100%;
+    font-size: var(--t-small);
+    color: var(--ink-dim);
+  }
+  .started summary {
+    cursor: pointer;
+    width: fit-content;
+  }
+  .started summary:hover {
+    color: var(--ink);
+  }
+  .ground .started ul {
+    margin: var(--gap-1) 0 0;
+    padding-left: var(--gap-3);
+    border-left: 1px solid var(--line-strong);
+  }
+  .ground .started li {
+    display: block;
+    padding: var(--gap-1) 0 0;
+  }
+  .started code {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .started .through {
+    margin-right: var(--gap-2);
+  }
+  .started .through code {
+    color: var(--ink-dim);
   }
   .handed .struck {
     text-decoration: line-through;

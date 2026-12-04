@@ -128,6 +128,17 @@ pub fn render(walks: &[Walk]) -> String {
                 "    {key}  {named}  —  {} of {} steps held{how}\n",
                 standing.held, standing.of
             ));
+            // What it started from, under it: a ground that holds because it
+            // was handed its position reads like one the spec supports unless
+            // the position is said beside it.
+            for line in &standing.given {
+                let whose = line
+                    .through
+                    .as_ref()
+                    .map_or_else(String::new, |journey| format!("through {journey}  "));
+                let file = if line.from_the_file { "from the file  " } else { "" };
+                out.push_str(&format!("          given  {whose}{file}{}\n", line.said));
+            }
         }
 
         // What it was told rather than shown, first and always. An agent can
@@ -220,6 +231,17 @@ fn stipulation(told: &crate::run::Stipulation) -> serde_json::Value {
     said
 }
 
+/// A ground, with what it started from only when it started from something,
+/// so a report from a set whose grounds give nothing reads as it always did.
+fn given(standing: &crate::run::Ground, mut said: serde_json::Value) -> serde_json::Value {
+    if !standing.given.is_empty()
+        && let Some(fields) = said.as_object_mut()
+    {
+        fields.insert("given".to_owned(), serde_json::json!(standing.given));
+    }
+    said
+}
+
 /// The walks, for whatever wrote them.
 #[must_use]
 pub fn as_json(walks: &[Walk]) -> serde_json::Value {
@@ -232,12 +254,12 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                     "title": walk.title,
                     "verdict": walk.verdict().as_str(),
                     "stipulated": walk.stipulated.iter().map(stipulation).collect::<Vec<_>>(),
-                    "after": walk.after().map(|standing| serde_json::json!({
+                    "after": walk.after().map(|standing| given(standing, serde_json::json!({
                         "journey": standing.journey,
                         "verdict": standing.verdict.as_str(),
                         "held": standing.held,
                         "of": standing.of,
-                    })),
+                    }))),
                     "inherited": walk.inherited.iter().map(|line| serde_json::json!({
                         "said": line.said,
                         "line": line.line,
@@ -278,25 +300,28 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                     .iter()
                     .filter(|standing| !standing.kept)
                     .map(|standing| {
-                        serde_json::json!({
-                            "journey": standing.journey,
-                            "line": standing.line,
-                            "handed": standing.handed.iter().map(|handed| serde_json::json!({
-                                "from": handed.from,
-                                "to": handed.to,
-                            })).collect::<Vec<_>>(),
-                            // What the line asked for, and why any of it was
-                            // refused, so a use refused into handing over
-                            // nothing does not read as one that held.
-                            "asked": standing.asked.iter().map(|asked| serde_json::json!({
-                                "from": asked.from,
-                                "to": asked.to,
-                            })).collect::<Vec<_>>(),
-                            "refused": standing.refused,
-                            "verdict": standing.verdict.as_str(),
-                            "held": standing.held,
-                            "of": standing.of,
-                        })
+                        given(
+                            standing,
+                            serde_json::json!({
+                                "journey": standing.journey,
+                                "line": standing.line,
+                                "handed": standing.handed.iter().map(|handed| serde_json::json!({
+                                    "from": handed.from,
+                                    "to": handed.to,
+                                })).collect::<Vec<_>>(),
+                                // What the line asked for, and why any of it was
+                                // refused, so a use refused into handing over
+                                // nothing does not read as one that held.
+                                "asked": standing.asked.iter().map(|asked| serde_json::json!({
+                                    "from": asked.from,
+                                    "to": asked.to,
+                                })).collect::<Vec<_>>(),
+                                "refused": standing.refused,
+                                "verdict": standing.verdict.as_str(),
+                                "held": standing.held,
+                                "of": standing.of,
+                            }),
+                        )
                     })
                     .collect();
                 if !uses.is_empty()
@@ -351,6 +376,7 @@ mod tests {
             handed: Vec::new(),
             asked: Vec::new(),
             refused: Vec::new(),
+            given: Vec::new(),
         }
     }
 

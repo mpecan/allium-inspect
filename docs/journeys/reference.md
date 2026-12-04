@@ -525,8 +525,31 @@ itself checked, and what its verdict was:
 ```text
 And Brings It Back  —  1 of 1 steps hold
     after  SomeoneBorrowsACopy  —  1 of 1 steps held
+          given  copy.status = available
    1. they bring it back, without saying again that they had it   holds
 ```
+
+Under it, what that journey's `given` set: a ground that holds only because of
+the position it was handed reads exactly like one the spec supports, unless the
+position is said beside it. Each field and instance it wrote is listed as
+written — a parameter or an answer is a stipulation and is listed with those
+instead, below — and so is what the `given` of each journey *it* stands on
+set, marked `through` the way it came. A line that wrote nothing is left out,
+and an instance is listed with only the fields written into it: a field the
+walk refused is not a value it started with.
+
+A used journey that takes its file's `world`, standing under a journey that
+does not take the same one, started from that world too, and nothing else
+would say so — this journey's own ledger lists only its own file's lines. Those
+lines are listed as well, marked `from the file`. Under a journey that takes
+the same world they are already in its ledger, and are not said twice.
+
+In the JSON these are `given` on the `after` entry, and on each entry under
+`uses`, each with `said`, `through` and — when it came from a file's world —
+`from_the_file: true`; in the browser, a quiet *started from N given values*
+under each row of *Stands on*, opened on asking, and the sentence above the
+rows says the specification supports where this journey begins only from those
+values.
 
 And when it did not hold, the line says so and **the journey standing on it
 cannot come out better than it**:
@@ -626,7 +649,8 @@ The rules, each chosen so that nothing a use does is invisible:
   two levels down. In the JSON each entry under `uses` carries `handed`,
   `asked` — the names as the line wrote them — and `refused`, why any of it
   was refused, so a use refused into handing over nothing does not read as
-  one that held.
+  one that held — and `given`, what its journey's `given` set, as under
+  [`after`](#what-makes-it-safe).
 - **Stipulations travel with their source**, marked `through SomeoneJoins (as
   ines)` — or `through Wrap → SomeoneJoins (as ines)` when a use's journey used it.
   A journey used twice tells the ledger the same thing once.
@@ -646,8 +670,11 @@ so they cannot drift apart. A use's steps are run and not reported, as
 ```text
 Ines Lends Omar A Book  —  1 of 1 steps hold
     uses   SomeoneJoins with user as ines  —  1 of 1 steps held
+          given  user.name = "someone"
     uses   SomeoneJoins with user as omar  —  1 of 1 steps held
+          given  user.name = "someone"
     uses   ACopyIsShelved with copy as book  —  1 of 1 steps held
+          given  copy.status = available
    1. ines borrows the book                            holds
 ```
 
