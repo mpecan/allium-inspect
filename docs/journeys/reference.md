@@ -544,7 +544,8 @@ would say so — this journey's own ledger lists only its own file's lines. Thos
 lines are listed as well, marked `from the file`. Under a journey that takes
 the same world they are already in its ledger, and are not said twice.
 
-In the JSON these are `given` on the `after` entry, and on each entry under
+In the JSON — `allium-journey walk`'s findings and `allium-inspect --check
+--json` alike — these are `given` on the `after` entry, and on each entry under
 `uses`, each with `said`, `through` and — when it came from a file's world —
 `from_the_file: true`; in the browser, a quiet *started from N given values*
 under each row of *Stands on*, opened on asking, and the sentence above the
@@ -588,6 +589,16 @@ The journey standing on it comes out **undecided**, not miswritten: it has no
 line of its own to fix, and whether the spec supports it is not known until the
 journey below is fixed. It does not hold, and it is not an error of its own —
 the journey written wrong is, under its own name, and fails the run.
+
+One floor further up the same holds, and is said the same way: a ground that is
+undecided only because a journey somewhere under it is written wrong says `,
+and a journey below it is written wrong — fix that one first`, not that this
+begins somewhere the spec does not support, and the fold under it does not
+count it among those that do not hold. The note saying what is wrong is that
+journey's, on its lines: it is printed under that journey's own header, and in
+the JSON it is listed among this journey's `notes` marked `carried: true`, as
+seen from on top (undecided) and with no `line`, because the line is in
+another journey's file.
 
 Every step above was answered in a world that journey built, so a green report
 over a broken foundation is the same invisible pass everything else here
@@ -1914,7 +1925,9 @@ Seven verdicts, and telling them apart is the whole point.
 | **miswritten** | the journey is written wrong: fix it there, not in the spec | ✎ |
 
 **miswritten is about the journey, not the spec.** A step whose actor nobody
-cast, an `in` naming nothing the journey has, a `uses:` or `after:` naming no
+cast, a `then` or `sees` reading a path through a name nobody in the journey
+is (`then bob.open_loan_count = 0` with no `bob`), an `in` naming nothing the
+journey has, a `uses:` or `after:` naming no
 journey, journeys standing on each other in a circle, a refused `uses:` line, a
 world line naming somebody the journey casts later, a cast member or `given`
 instance of a kind the spec does not declare. The test is where the fix is: no

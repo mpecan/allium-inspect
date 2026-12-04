@@ -177,13 +177,15 @@ journey WhoIsUser {
     assert_ne!(walk.verdict(), Verdict::Specified, "{:#?}", said(&walk));
     assert_eq!(instances(&walk, "Member"), 1, "the use still made them");
     // Said as what it is — a name the use kept — rather than as nobody, which
-    // would send the reader off to cast a second one.
+    // would send the reader off to cast a second one. And as the journey's to
+    // fix: no spec makes a line about nobody here hold.
     let kept = format!(
-        "user.open_loan_count is unknown — `user` is a name `SomeoneJoins` keeps to itself, on line {}: hand it over with \
+        "`user` is a name `SomeoneJoins` keeps to itself, on line {}: hand it over with \
          `uses: SomeoneJoins with user as user`",
         at(2)
     );
     let line = &walk.steps[0].outcomes[0];
+    assert_eq!(line.verdict, Verdict::Miswritten, "{line:#?}");
     assert_eq!(line.detail.as_deref(), Some(kept.as_str()), "{line:#?}");
     let act = walked(
         "\

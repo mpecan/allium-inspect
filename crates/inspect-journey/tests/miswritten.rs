@@ -497,3 +497,33 @@ fn own_notes_leave_out_exactly_what_was_carried() {
     // Its own line counts as it is; the carried one only as seen from on top.
     assert_eq!(walk.verdict(), Verdict::Unspecified);
 }
+
+/// A `then` or `sees` reading a path that starts at a name nobody in the
+/// journey is: no spec could make it hold, so it is the journey's to fix, the
+/// same as an actor nobody cast — not a limit of this tool, which is what
+/// undecided would say.
+#[test]
+fn a_path_from_a_name_nobody_cast_is_the_journeys_to_fix() {
+    let source = "\
+journey Stranger {
+    cast:
+        ada: Member
+    1. ada looks
+        then bob.open_loan_count = 0
+        ada sees bob.open_loan_count on MemberShelf
+        then ada.open_loan_count = 0
+}";
+    let notes = checked(source);
+    let wrong = verdicts_of(&notes, Verdict::Miswritten);
+    assert_eq!(wrong.len(), 2, "{notes:?}");
+    assert!(wrong.iter().all(|message| message.contains("`bob` is nobody")), "{notes:?}");
+
+    let walk = walked(source);
+    assert_eq!(walk.verdict(), Verdict::Miswritten, "{:#?}", walk.steps);
+    assert!(!passes(std::slice::from_ref(&walk), Strictness::Report));
+
+    // `config` is the one root nobody casts.
+    let config =
+        checked("journey Configured {\n    1. it is set\n        then config.loan_limit = 3\n}");
+    assert!(verdicts_of(&config, Verdict::Miswritten).is_empty(), "{config:?}");
+}

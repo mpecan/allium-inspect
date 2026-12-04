@@ -105,6 +105,11 @@ pub fn render(walks: &[Walk]) -> String {
                 Verdict::Miswritten => {
                     ", and it is written wrong — fix its journey file first".to_owned()
                 }
+                // Undecided only because of a typo further down is the same
+                // fault one floor removed, and the same file to go to.
+                Verdict::Undecided if standing.written_wrong_below() => {
+                    ", and a journey below it is written wrong — fix that one first".to_owned()
+                }
                 _ => ", so this begins somewhere the spec does not fully support".to_owned(),
             };
             // `after` names the journey; a use names what it handed over too,
@@ -169,7 +174,11 @@ pub fn render(walks: &[Walk]) -> String {
         // What is wrong with the journey outside its steps, before the steps.
         // A cast the spec cannot supply makes every step below it meaningless,
         // so a reader who stops at the first line has still been told.
-        for note in &walk.notes {
+        //
+        // Only its own: what came up from a journey below was said on that
+        // journey's lines, which it prints under its own header, and the
+        // ground row above already says this one stands on it.
+        for note in walk.own_notes() {
             out.push_str(&format!("    {}  {}\n", note.verdict.as_str(), note.about));
             if let Some(detail) = &note.detail {
                 out.push_str(&format!("          {detail}\n"));
@@ -242,6 +251,30 @@ fn given(standing: &crate::run::Ground, mut said: serde_json::Value) -> serde_js
     said
 }
 
+/// A walk's notes: its own as they are, then what came up from a journey it
+/// stands on, marked `carried`, as seen from on top ([`crate::run::beneath`])
+/// and with no `line` — the line is that journey's, maybe in another file, and
+/// a reader handed it would go to the wrong one.
+fn notes(walk: &Walk) -> Vec<serde_json::Value> {
+    let own = walk.own_notes().map(|note| {
+        serde_json::json!({
+            "line": note.line,
+            "verdict": note.verdict.as_str(),
+            "about": note.about,
+            "detail": note.detail,
+        })
+    });
+    let carried = walk.carried.iter().map(|note| {
+        serde_json::json!({
+            "verdict": crate::run::beneath(note.verdict).as_str(),
+            "about": note.about,
+            "detail": note.detail,
+            "carried": true,
+        })
+    });
+    own.chain(carried).collect()
+}
+
 /// The walks, for whatever wrote them.
 #[must_use]
 pub fn as_json(walks: &[Walk]) -> serde_json::Value {
@@ -265,12 +298,7 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                         "line": line.line,
                         "overridden": line.overridden,
                     })).collect::<Vec<_>>(),
-                    "notes": walk.notes.iter().map(|note| serde_json::json!({
-                        "line": note.line,
-                        "verdict": note.verdict.as_str(),
-                        "about": note.about,
-                        "detail": note.detail,
-                    })).collect::<Vec<_>>(),
+                    "notes": notes(walk),
                     "steps": walk.steps.iter().map(|step| serde_json::json!({
                         "number": step.number,
                         "title": step.title,

@@ -110,6 +110,11 @@ fn fell_through(file: &str, walk: &Walk, ground: &inspect_journey::Ground) -> Op
             "is written wrong, so this could not be decided — fix `{}`'s journey file first",
             ground.journey
         )
+    } else if ground.verdict == Verdict::Undecided && ground.written_wrong_below() {
+        // Undecided only because of a typo further down: the same journey
+        // file to go to, and not the spec's to answer for.
+        "stands on a journey written wrong, so this could not be decided — fix that one first"
+            .to_owned()
     } else {
         format!("came out {}", verdict_name(ground.verdict))
     };
@@ -192,36 +197,55 @@ fn finding(walk: &Walk) -> Value {
         .iter()
         .filter(|ground| !ground.kept)
         .map(|ground| {
-            let mut entry = json!({
-                "journey": ground.journey,
-                "line": ground.line,
-                "handed": ground.handed,
-                // What the line asked for, and why any of it was refused: a
-                // use that handed over nothing because it was refused must
-                // not read as a use that held.
-                "asked": ground.asked,
-                "refused": ground.refused,
-                "verdict": verdict_name(ground.verdict),
-                "held": ground.held,
-                "of": ground.of,
-            });
-            // What it started from, only when it started from something: a
-            // ground that holds because it was handed its position reads like
-            // one the spec supports unless the position travels with it.
-            if !ground.given.is_empty()
-                && let Some(fields) = entry.as_object_mut()
-            {
-                fields.insert("given".to_owned(), json!(ground.given));
-            }
-            entry
+            started(
+                ground,
+                json!({
+                    "journey": ground.journey,
+                    "line": ground.line,
+                    "handed": ground.handed,
+                    // What the line asked for, and why any of it was refused:
+                    // a use that handed over nothing because it was refused
+                    // must not read as a use that held.
+                    "asked": ground.asked,
+                    "refused": ground.refused,
+                    "verdict": verdict_name(ground.verdict),
+                    "held": ground.held,
+                    "of": ground.of,
+                }),
+            )
         })
         .collect();
-    if !uses.is_empty()
-        && let Some(fields) = found.as_object_mut()
-    {
-        fields.insert("uses".to_owned(), Value::Array(uses));
+    if let Some(fields) = found.as_object_mut() {
+        if !uses.is_empty() {
+            fields.insert("uses".to_owned(), Value::Array(uses));
+        }
+        // The journey `after:` continues from, the same way — and with where
+        // it started, which is the whole of what makes it safe to stand on.
+        // Only when there is one, as with `uses`.
+        if let Some(after) = walk.after() {
+            let entry = json!({
+                "journey": after.journey,
+                "line": after.line,
+                "verdict": verdict_name(after.verdict),
+                "held": after.held,
+                "of": after.of,
+            });
+            fields.insert("after".to_owned(), started(after, entry));
+        }
     }
     found
+}
+
+/// A ground's entry, with what it started from only when it started from
+/// something: a ground that holds because it was handed its position reads
+/// like one the spec supports unless the position travels with it.
+fn started(ground: &inspect_journey::Ground, mut entry: Value) -> Value {
+    if !ground.given.is_empty()
+        && let Some(fields) = entry.as_object_mut()
+    {
+        fields.insert("given".to_owned(), json!(ground.given));
+    }
+    entry
 }
 
 /// A dotted code, as allium spells its own.
@@ -640,6 +664,50 @@ mod tests {
         assert_eq!(
             diagnostics[1]["message"],
             "J: `uses SignsUp with user as ines` — `SignsUp` came out unspecified, 1 of 2 steps held"
+        );
+    }
+
+    /// The `after:` a journey continues from is in its finding, with where it
+    /// started — not only the `uses:` lines — and absent when there is none.
+    #[test]
+    fn an_after_is_in_the_finding_with_what_it_started_from() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        assert!(finding(&walk).get("after").is_none());
+        let mut after = ground(true);
+        after.given = vec![inspect_journey::Started {
+            said: "user.name = \"someone\"".to_owned(),
+            through: None,
+            from_the_file: false,
+        }];
+        walk.ground = vec![after];
+        let found = finding(&walk);
+        assert_eq!(found["after"]["journey"], "SignsUp", "{found:#}");
+        assert_eq!(found["after"]["verdict"], "specified");
+        assert_eq!(found["after"]["held"], 1);
+        assert_eq!(found["after"]["given"][0]["said"], "user.name = \"someone\"");
+        assert!(found.get("uses").is_none(), "an after is not a use: {found:#}");
+        walk.ground[0].given = Vec::new();
+        assert!(finding(&walk)["after"].get("given").is_none());
+    }
+
+    /// Undecided only because a journey under it is written wrong: said as the
+    /// journey file's to fix, not as the spec coming out undecided.
+    #[test]
+    fn a_ground_undecided_by_a_journey_written_wrong_under_it_says_so() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        let mut wrong = ground(true);
+        wrong.verdict = Verdict::Miswritten;
+        let mut middle = ground(true);
+        middle.verdict = Verdict::Undecided;
+        middle.under = vec![wrong];
+        walk.ground = vec![middle];
+        let document = document("walk", "j.journey", &[walk], None);
+        let said = &document["diagnostics"][0];
+        assert_eq!(said["severity"], "info", "{document:#}");
+        assert_eq!(
+            said["message"],
+            "J: `after SignsUp` — `SignsUp` stands on a journey written wrong, so this could not \
+             be decided — fix that one first, 1 of 1 step held"
         );
     }
 

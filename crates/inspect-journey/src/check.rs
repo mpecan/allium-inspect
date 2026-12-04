@@ -261,6 +261,9 @@ fn check_step(
             }
             Clause::Sees { actor, subject, surface, contexts, negated, line } => {
                 check_actor(actor, *line, known, notes);
+                if let crate::journey::Subject::Path(path) = subject {
+                    check_root(path, *line, known, notes);
+                }
                 // Not `check_actor`: a context is a room rather than a
                 // person, and "add them to the cast" is the wrong advice for
                 // one — a group is usually something `given` made.
@@ -297,16 +300,21 @@ fn check_step(
                     });
                 }
                 crate::journey::Assertion::Within { needle, haystack } => {
+                    check_root(haystack, *line, known, notes);
                     check_collection(haystack, *line, known, graph, notes);
                     let written = Written { value: needle, into: None, line: *line };
                     words::check(written, known, graph, notes);
                 }
                 crate::journey::Assertion::Compare { left, right, .. } => {
+                    check_root(left, *line, known, notes);
                     check_field(left, *line, known, graph, notes);
                     let written = Written { value: right, into: None, line: *line };
                     words::written(left, written, known, graph, notes);
                 }
-                _ => {}
+                crate::journey::Assertion::Exists { path, .. } => {
+                    check_root(path, *line, known, notes);
+                }
+                crate::journey::Assertion::Fires { .. } => {}
             },
             // A call's arguments and answer are matched against what the spec
             // spells in that call, not against states: `can(r, code)` names a
@@ -423,6 +431,30 @@ fn check_actor(actor: &str, line: usize, known: &Names, notes: &mut Vec<Note>) {
             }),
         });
     }
+}
+
+/// Does a path read through somebody this journey has?
+///
+/// Miswritten when not, as for an actor: `then bob.open_loan_count = 0` with
+/// nobody called `bob` came back undecided — this tool could not tell — when
+/// no spec could ever make the line hold. Only a path that goes somewhere: a
+/// bare name is a collection (`Loans`) or a state (`active`), and `config` is
+/// the one root nobody casts.
+fn check_root(path: &crate::journey::Path, line: usize, known: &Names, notes: &mut Vec<Note>) {
+    if path.segments.is_empty() || crate::config::is_config(path) || known.knows(&path.root) {
+        return;
+    }
+    notes.push(Note {
+        line,
+        verdict: Verdict::Miswritten,
+        message: known.kept.get(&path.root).cloned().unwrap_or_else(|| {
+            format!(
+                "`{}` is nobody in this journey — add them to the cast, or catch them with \
+                 `creating`",
+                path.root
+            )
+        }),
+    });
 }
 
 /// Does the act pass the number of arguments the trigger declares?

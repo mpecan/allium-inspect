@@ -162,6 +162,19 @@ impl Ground {
             format!("{} (as {})", self.journey, named.join(", "))
         }
     }
+
+    /// Whether a journey somewhere under this one is written wrong.
+    ///
+    /// [`beneath`] makes that undecided one floor up, which is right for the
+    /// verdict and wrong for the words: a ground undecided because of a typo
+    /// two files away is not somewhere the spec does not support, and saying
+    /// so sends its reader to the `.allium` files. This is what says which.
+    #[must_use]
+    pub fn written_wrong_below(&self) -> bool {
+        self.under
+            .iter()
+            .any(|under| under.verdict == Verdict::Miswritten || under.written_wrong_below())
+    }
 }
 
 /// One line the file's world laid out, and what this journey did with it.
