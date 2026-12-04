@@ -345,8 +345,11 @@ fn cannot_see_is_answered_by_a_boundary_that_does_not_carry_it() {
     assert!(found[0].1.contains("nobody sees it there"), "{found:?}");
 }
 
+/// The journey's to fix, not a requirement: a cast presumes a kind of thing
+/// the spec has, where a step demands what it does — and nobody can be cast as
+/// a kind the walk cannot make. Issue #64.
 #[test]
-fn a_cast_type_the_spec_does_not_declare_is_a_requirement() {
+fn a_cast_type_the_spec_does_not_declare_is_the_journeys_to_fix() {
     let found = notes(
         "journey J {
     cast:
@@ -356,7 +359,7 @@ fn a_cast_type_the_spec_does_not_declare_is_a_requirement() {
 }",
     );
     assert!(
-        found.iter().any(|(verdict, message)| *verdict == Verdict::Unspecified
+        found.iter().any(|(verdict, message)| *verdict == Verdict::Miswritten
             && message.contains("no entity or actor called `Archivist`")),
         "{found:?}"
     );

@@ -11,16 +11,18 @@
   // the checker's side: error and warning are things the reader must attend to,
   // info is not.
 
-  // The last two are a journey's, not a simulation's. A step can name
+  // The last three are a journey's, not a simulation's. A step can name
   // something the spec has never declared, or ask an actor to see something no
   // surface carries — and neither is the spec saying no, which is what a cross
   // means everywhere else in this tool. Collapsing them into `false` would
-  // throw away the one distinction a journey exists to draw.
+  // throw away the one distinction a journey exists to draw. And a journey can
+  // be written wrong, which is not about the spec at all.
   type Kind =
     | "true"
     | "false"
     | "unknown"
     | "unspecified"
+    | "miswritten"
     | "unexposed"
     | "error"
     | "warning"
@@ -42,6 +44,9 @@
     // A plus: this is work to add, and it is the shape of a backlog item
     // rather than of a fault.
     unspecified: "+",
+    // A pencil: the journey file is where the fix is. Not a cross, which is
+    // the spec saying no, and not the plus of work the spec still owes.
+    miswritten: "✎",
     // It happens, and nobody is shown it.
     unexposed: "⊘",
     error: "✗",
@@ -54,6 +59,7 @@
     false: "does not hold",
     unknown: "could not be decided",
     unspecified: "the spec does not have this yet",
+    miswritten: "fix this in the journey, not the spec",
     unexposed: "nothing lets this actor see it",
     error: "error",
     warning: "warning",
@@ -104,6 +110,12 @@
   .unspecified,
   .unexposed {
     color: var(--verdict-missing);
+  }
+
+  /* Its own hue, because it is a different kind of thing from every verdict
+   * above: not about the spec at all. */
+  .miswritten {
+    color: var(--verdict-miswritten);
   }
 
   .error {

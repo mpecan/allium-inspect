@@ -105,6 +105,15 @@ instead — `ines: Person` with `ines.role = reader` in `given` — and the
 condition is asked, which is what to do when whether they are one is the point.
 See [the surface has to face whoever acts](#does--somebody-acts).
 
+**A type the spec does not declare is miswritten**, not unspecified: `ada:
+Archivist` against a spec with no `Archivist` is `` no entity or actor called
+`Archivist` ``, marked as the journey's to fix. A cast *presumes* a kind of thing
+the spec has, where a step *demands* what it does — and nobody can be cast as a
+kind the walk cannot make, so every step that names them reads against nobody.
+The same for an instance `given` makes. An act that catches one — `creating
+renewal: Renewal` — is still **unspecified**: that is the step demanding the
+spec have it. See [what comes back](#what-comes-back).
+
 ## `shows` — how it should be demonstrated
 
 Optional, and only worth writing when a journey is photographed more than one
@@ -249,8 +258,9 @@ of the entity declaring the field: `bo.item.stage` on a `queue/Issue` with
 The file's `world` is laid out before the journey's own cast, so a world line
 can name only the world's own cast and instances, and the journeys this one
 continues from. A world line naming somebody only the journey casts is
-**unspecified** — `` `ada` is cast by this journey, and the file's world is
-laid out before the journey's cast `` — and left unset.
+**miswritten** — `` `ada` is cast by this journey, and the file's world is
+laid out before the journey's cast `` — and left unset: the order is the
+file's, and no spec could change it.
 
 **An act's arguments** have no field to check against: a trigger's parameters
 carry no types. A word nobody cast and nothing declares there is reported as
@@ -499,7 +509,8 @@ the chain reads as a life rather than as three unrelated mornings.
 
 A journey that continues from one that does not exist is told so. So is a circle
 of them — reported and not followed, because the journeys in it are real and
-their steps are still worth walking; only the loop is refused.
+their steps are still worth walking; only the loop is refused. Both are
+**miswritten**: the journey file's to fix, and nothing the spec could gain.
 
 `after:` is also a clause — `after 1.hour` — and the two are told apart the way
 every block key is: a colon, and a place above the steps rather than under one.
@@ -524,6 +535,13 @@ cannot come out better than it**:
 What Stands On It  —  1 of 1 steps hold
     after  TheGroundGivesWay  —  0 of 1 steps held, so this begins somewhere the spec does not fully support
 ```
+
+A ground that is **miswritten** says that instead — `, and it is written wrong
+— fix its journey file first` — because it is not yet anything about the spec.
+The journey standing on it comes out **undecided**, not miswritten: it has no
+line of its own to fix, and whether the spec supports it is not known until the
+journey below is fixed. It does not hold, and it is not an error of its own —
+the journey written wrong is, under its own name, and fails the run.
 
 Every step above was answered in a world that journey built, so a green report
 over a broken foundation is the same invisible pass everything else here
@@ -614,6 +632,10 @@ The rules, each chosen so that nothing a use does is invisible:
   A journey used twice tells the ledger the same thing once.
 - **Circles are refused across both keys**, and the journeys in one are still
   walked.
+- **A refusal is miswritten.** Every refused `uses:` line — a name the used
+  journey never binds, a name taken twice, somebody handed in who cannot be —
+  and a `uses:` naming no journey is the journey file's to fix, and is counted
+  as such rather than as something the spec lacks.
 
 `uses:` lines go above the steps, which they run before. `after: X` is the use
 that keeps every name: `uses: X` with each name handed
@@ -1826,7 +1848,7 @@ journey pass; it cannot make one pass invisibly.
 
 ## What comes back
 
-Six verdicts, and telling them apart is the whole point.
+Seven verdicts, and telling them apart is the whole point.
 
 | Verdict | Means | In the report |
 |---|---|---|
@@ -1836,6 +1858,36 @@ Six verdicts, and telling them apart is the whole point.
 | **unexposed** | it happens, and nobody is shown it | ⊘ |
 | **undecided** | this tool could not tell | ◈ |
 | **remark** | worth a look | · |
+| **miswritten** | the journey is written wrong: fix it there, not in the spec | ✎ |
+
+**miswritten is about the journey, not the spec.** A step whose actor nobody
+cast, an `in` naming nothing the journey has, a `uses:` or `after:` naming no
+journey, journeys standing on each other in a circle, a refused `uses:` line, a
+world line naming somebody the journey casts later, a cast member or `given`
+instance of a kind the spec does not declare. The test is where the fix is: no
+change to the specification would make these lines hold, or the journey cannot
+be set up as written. The last is the cast and `given` types: declaring the type
+would also make the line hold, but a cast presumes a kind of thing where a step
+demands one, so the verdict points at the line that presumed it. They used to read **unspecified**, which sent an author
+into the `.allium` files for a typo in the `.journey` one and swelled the count
+a team reads as "what the spec still lacks" with journey typos. What a step
+*demands* that the spec has not got — a surface, a rule, a field, a state, an
+argument count — is still **unspecified**: that is the backlog, and a journey is
+written before it is met.
+
+A journey's verdict is the worst of its lines and of what it stands on — a
+ground that is miswritten counting as undecided, because the fault is in that
+journey's file and not this one's — in this order, worst first: **miswritten**, **refused**, **unspecified**,
+**unexposed**, **undecided**, **remark**, **holds**. Miswritten is first
+because every other verdict is an answer about the spec, and a journey written
+wrong has had its other lines answered against a journey that is not the one
+its author meant — a refusal beside a `uses:` line that handed over nobody is
+not yet a conclusion about the specification, and stating it as the journey's
+verdict would be. It is also the fix to make before any other can be read.
+Then the three that fail a strict run, and only then undecided, which does not:
+ranked above unexposed, one undecided line would hide an unexposed one from the
+strict gate. The browser's tally counts each in its own row, so the spec's
+backlog is never swelled by the journey's faults.
 
 A step marked **remark** is an act no rule waits for: not a failure, and not
 the spec supporting anything either, so it is not counted in "N of M steps
@@ -1969,7 +2021,11 @@ allium-inspect --journeys journeys/ specs/    # in the browser
 
 Exit `0` nothing to say, `1` something reported, `2` nothing to read. `--report`
 exits 0 anyway, which is the mode a journey is *written* in: the steps the spec
-cannot support are the backlog, not an error.
+cannot support are the backlog, not an error. A journey that is **miswritten**
+is not backlog, so `--report` does not excuse it, as it does not excuse one
+that will not parse: there is no answer to read from it yet. In the JSON it is
+an `error`, code `allium.journey.miswritten`; the backlog stays a `warning`.
+`allium-inspect --check` without `--strict` fails on it for the same reason.
 
 In `walk`'s JSON, every line of a journey that did not hold is a diagnostic at
 that line, with why: a step's clauses, and what sits above the steps — a
@@ -1980,7 +2036,10 @@ journey it stands on that did not hold is a diagnostic on the `uses:` or
 own diagnostics, at its own lines and in its own file's document, never
 repeated at a line of this one.
 
-`check` gives the same diagnostics for a journey's own steps and cast, and
-refuses a `uses:` line handing over a name its journey never binds. It walks no
-journey, so a `uses:` or `after:` naming no journey, and a used journey that
-did not hold, are `walk`'s to report.
+`check` gives the same diagnostics for a journey's own steps and cast, refuses
+a `uses:` line handing over a name its journey never binds, and says a `uses:`
+or `after:` naming no journey, and a circle the journey is in, on the line that
+wrote it — so `check --report` fails on those as `walk --report` does. It walks
+no journey, so a used journey that did not hold is `walk`'s to report. There a
+ground that is miswritten is an `info` diagnostic, `allium.journey.undecided`,
+on the line that named it: the error is in that journey's own document.

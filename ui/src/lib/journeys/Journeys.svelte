@@ -25,7 +25,7 @@
   import JourneyMap from "./JourneyMap.svelte";
   import JourneyPath from "./JourneyPath.svelte";
   import { usedBy } from "./map";
-  import { MARK, MEANING, needsAttention, tally, worst } from "./verdicts";
+  import { MARK, MEANING, beneath, needsAttention, ownNotes, tally, worst } from "./verdicts";
   import {
     WORD,
     at as evidenceAt,
@@ -240,9 +240,14 @@
     // this journey's lines, and the faults of one that did not are already
     // here — its notes come up into this walk — so counting its verdict too
     // said one fault twice. `verdictOf` is where the setup counts.
+    //
+    // What came up from a journey below is counted as seen from on top: a line
+    // written wrong in that journey's file leaves this one undecided, and does
+    // not tell this journey's author to fix it.
     return [
       ...walk.steps.flatMap((step) => step.outcomes.map((outcome) => outcome.verdict)),
-      ...walk.notes.map((note) => note.verdict),
+      ...ownNotes(walk.notes, walk.carried).map((note) => note.verdict),
+      ...walk.carried.map((note) => beneath(note.verdict)),
     ];
   }
 
@@ -252,7 +257,7 @@
    * either; leaving that out put a tick under a card saying so.
    */
   function verdictOf(walk: Walk): VerdictKind {
-    return worst([...verdictsOf(walk), ...walk.ground.map((ground) => ground.verdict)]);
+    return worst([...verdictsOf(walk), ...walk.ground.map((ground) => beneath(ground.verdict))]);
   }
 
   function stepVerdict(step: Walk["steps"][number]): VerdictKind {
@@ -549,6 +554,10 @@
 
       {#if walk.ground.length > 0}
         {@const failing = walk.ground.some((ground) => ground.verdict !== "specified")}
+        <!-- Not the spec's to answer for: a ground written wrong is fixed in a
+             journey file, and saying it is somewhere the specification does
+             not support sends the reader to the wrong file. -->
+        {@const wrongly = walk.ground.some((ground) => ground.verdict === "miswritten")}
         {@const refused = walk.ground.some((ground) => ground.refused.length > 0)}
         {@const unsound = failing || refused}
         <!-- Before everything, because everything below is answered in a world
@@ -561,7 +570,10 @@
             {#if walk.ground.length === 1}
               This journey starts in the world <strong>{walk.ground[0]?.title}</strong>
               left, and never says again what it established.
-              {#if failing}
+              {#if wrongly}
+                <strong>That one is written wrong</strong>: fix its journey file
+                first, because until then this one cannot come out better than it.
+              {:else if failing}
                 <strong>That one does not hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than it.
@@ -572,7 +584,11 @@
             {:else}
               This journey starts in the world these journeys left, walked in
               order, and never says again what they established.
-              {#if failing}
+              {#if wrongly}
+                <strong>One of them is written wrong</strong>: fix its journey
+                file first, because until then this one cannot come out better
+                than it.
+              {:else if failing}
                 <strong>Not all of them hold</strong>, so this one begins
                 somewhere the specification does not fully support — and cannot
                 come out better than the worst of them.

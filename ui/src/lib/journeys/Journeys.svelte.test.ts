@@ -78,6 +78,7 @@ function walk(
     inherited,
     ground: [],
     notes: [],
+    carried: [],
   };
 }
 
@@ -1164,7 +1165,7 @@ describe("Journeys · what a use says when it did not go to plan", () => {
   const wrongName = {
     ...walk("WrongName", [line("specified", "then x = 1")]),
     ground: [use({ handed: [], asked: [{ from: "member", to: "ines" }], refused: [refusal] })],
-    notes: [{ line: 3, verdict: "unspecified" as const, about: "uses SignsUp with member as ines", detail: refusal }],
+    notes: [{ line: 3, verdict: "miswritten" as const, about: "uses SignsUp with member as ines", detail: refusal }],
   };
 
   // The Rust side has always counted it; the list, the heading and the map
@@ -1190,6 +1191,48 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     };
     expect(tallied([use()])).toEqual(["✗ 1 the spec does something else"]);
     expect(tallied([use({ verdict: "unspecified" })])).toEqual(["✗ 1 the spec does something else"]);
+  });
+
+  // Issue #64. A refused `uses:` line is the journey file's to fix: the
+  // heading, the list and the tally say so in their own words, and the count
+  // of what the spec lacks does not include it.
+  it("says a journey written wrong is the journey's to fix, not the spec's", () => {
+    const { container } = render(Journeys, { report: report([wrongName]), failure: null });
+    const heading = container.querySelector("header .title [role=img]");
+    expect(heading?.getAttribute("aria-label")).toBe("fix this in the journey, not the spec");
+    const listed = container.querySelector(`[data-journey="WrongName"] [role=img]`);
+    expect(listed?.getAttribute("aria-label")).toBe("fix this in the journey, not the spec");
+    const tally = [...container.querySelectorAll(".tally li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(tally).toEqual(["✎ 1 fix this in the journey, not the spec", "✓ 1 the spec does this"]);
+    expect(container.textContent).not.toMatch(/the spec does not have this yet/);
+  });
+
+  it("does not blame the spec for standing on a journey written wrong", () => {
+    const onTop = { ...walk("OnTop", [line("specified", "then x = 1")]), ground: [use({ verdict: "miswritten", held: 0, kept: true, asked: [], handed: [] })] };
+    const { container } = render(Journeys, { report: report([onTop]), failure: null });
+    const ground = container.querySelector(".ground")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(ground).not.toMatch(/does not fully support/);
+    expect(ground).toMatch(/written wrong/);
+  });
+
+  // A line of the journey below, written wrong, comes up into this walk as a
+  // note. It is that journey's to fix: this one, whose own lines are fine,
+  // could not be decided, and is not told to fix itself.
+  it("does not tell a journey on one written wrong to fix itself", () => {
+    const below = { line: 6, verdict: "miswritten" as const, about: "line 6", detail: "`bob` is nobody in this journey" };
+    const onTop = {
+      ...walk("OnTop", [line("specified", "then x = 1")]),
+      ground: [use({ verdict: "miswritten", held: 0, kept: true, asked: [], handed: [] })],
+      notes: [below],
+      carried: [below],
+    };
+    const { container } = render(Journeys, { report: report([onTop]), failure: null });
+    const heading = container.querySelector("header .title [role=img]");
+    expect(heading?.getAttribute("aria-label")).toBe("this tool could not tell");
+    const listed = container.querySelector(`[data-journey="OnTop"] [role=img]`);
+    expect(listed?.getAttribute("aria-label")).toBe("this tool could not tell");
+    const tally = [...container.querySelectorAll(".tally li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(tally.some((entry) => entry?.startsWith("✎"))).toBe(false);
   });
 
   it("strikes out only the names a refused line did not hand over", () => {
@@ -1256,7 +1299,7 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     expect(container.querySelector(".notes")?.textContent).not.toContain(refusal);
     // And the row is marked by its own refusal, not by the other note.
     expect(container.querySelector(".ground li [role=img]")?.getAttribute("aria-label")).toBe(
-      "the spec does not have this yet",
+      "fix this in the journey, not the spec",
     );
   });
 

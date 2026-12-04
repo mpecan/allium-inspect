@@ -206,8 +206,9 @@ axis is opting in to being told about the rest.
 ## For an agent adding this to a repository
 
 1. **Write the journeys first**, against the spec, without thinking about
-   pictures. `allium-journey check specs/ journeys/ --text` until the
-   `unspecified` list is the backlog you meant rather than a list of typos.
+   pictures. `allium-journey check specs/ journeys/ --text` until nothing is
+   `miswritten` and the `unspecified` list is the backlog you meant rather than
+   a list of typos.
    Nothing below is worth doing over journeys nobody has read.
 
 2. **Mark the tests that already cover a step.** This costs one comment and

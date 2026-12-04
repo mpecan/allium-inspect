@@ -94,11 +94,13 @@ allium-journey check specs/ journeys/ --text
 allium-journey walk  specs/ journeys/ --text
 ```
 
-Three things that are easy to get wrong and worth reading the guide for:
+Four things that are easy to get wrong and worth reading the guide for:
 
 - an `unspecified` step is **the output**, not an error. Never weaken a step to
   make it hold — a journey bent into the shape the spec already supports has
   stopped being a demand;
+- `miswritten` is the opposite: the journey file is wrong — a name nobody cast,
+  a `uses:` line refused — and is fixed there, never in the spec;
 - `refused` is different: the spec actively forbids this, which is a
   disagreement to raise rather than an assertion to delete;
 - never renumber a step. Numbers are citations, and code carries them.

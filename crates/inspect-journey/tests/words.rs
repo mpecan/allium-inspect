@@ -521,7 +521,7 @@ journey J {
 }";
     let notes = checked(source);
     let note = about(&notes, "ada");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     assert!(
         note.message.contains("is cast by this journey, and the file's world is laid out before"),
         "{}",

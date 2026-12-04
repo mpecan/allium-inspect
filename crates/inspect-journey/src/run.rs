@@ -25,7 +25,8 @@ use inspect_sim::{
 };
 
 pub use crate::shapes::{
-    CastMember, Ground, Handed, Inherited, Origin, Stipulation, Walk, Walked, notes_outside_steps,
+    CastMember, Ground, Handed, Inherited, Origin, Stipulation, Walk, Walked, beneath,
+    notes_outside_steps,
 };
 pub(crate) use crate::shapes::{Settled, worst};
 use crate::{
@@ -768,13 +769,18 @@ mod tests {
         // Both fail, and a reader can only act on one at a time. A refusal is
         // a disagreement about behaviour that is specified; the rest are gaps.
         // Ordering them puts the disagreement first.
+        //
+        // A journey written wrong outranks them all: every other line was
+        // answered against a journey that is not the one meant. And undecided
+        // sits below the three that fail a strict run, so it cannot hide one.
         let all = [
             Verdict::Specified,
             Verdict::Remark,
-            Verdict::Unexposed,
             Verdict::Undecided,
+            Verdict::Unexposed,
             Verdict::Unspecified,
             Verdict::Refused,
+            Verdict::Miswritten,
         ];
         for (at, worse) in all.iter().enumerate() {
             for better in &all[..at] {

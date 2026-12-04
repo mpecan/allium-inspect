@@ -19,13 +19,14 @@ use "./reading.allium" as reading
 use "./simulating.allium" as simulating
 
 ------------------------------------------------------------
--- Six answers
+-- Seven answers
 ------------------------------------------------------------
 
--- The three a simulator gives, and three a journey needs and a simulation does
--- not. Telling them apart is the whole point: three of the six are ways of not
--- passing, and a reader who reads them all as "failed" will go and change a
--- specification that is not wrong.
+-- The three a simulator gives, three a journey needs and a simulation does
+-- not, and one that is not about the spec at all. Telling them apart is the
+-- whole point: four of the seven are ways of not passing, and a reader who
+-- reads them all as "failed" will go and change a specification that is not
+-- wrong — or go looking in one for a typo in the journey.
 enum Verdict {
     specified      -- the spec declares everything this line names, and it held
     | refused      -- the spec does something else
@@ -33,6 +34,7 @@ enum Verdict {
     | unspecified  -- a requirement nobody has met yet
     | unexposed    -- it happens, and nobody is shown it
     | remark       -- worth a look, and not a reason to stop
+    | miswritten   -- the journey is written wrong: fixed in it, not in the spec
 }
 
 enum Origin { cast | given | caught }
@@ -52,9 +54,9 @@ entity Journey {
     step_count: steps.count
 
     -- Faults that belong to no step: a cast member whose type the spec does
-    -- not have, a `given` that wrote nothing. Counted in the verdict, because
-    -- the flagship case of this design is a requirement nobody has met, and a
-    -- cast of nobody is exactly that one line before the steps begin.
+    -- not have, a refused `uses:` line, a `given` that wrote nothing. Counted
+    -- in the verdict, because a journey whose setup cannot be built has steps
+    -- that are answered against nobody.
     notes: Note with journey = this
     note_count: notes.count
 }
@@ -143,6 +145,10 @@ config {
     -- Whether a step the spec cannot support fails the run. Report is the mode
     -- a journey is *written* in — the steps a spec does not support yet are the
     -- backlog rather than a failure. Strict is the mode it is defended in.
+    -- A journey that is miswritten fails in both: it is not backlog but a
+    -- journey nobody can read an answer from yet, like one that will not parse.
+    -- One that merely stands on a miswritten journey is undecided, and the
+    -- miswritten one fails the run under its own name.
     strict_by_default: Boolean = false
 }
 
@@ -163,15 +169,18 @@ rule CheckWhatTheJourneyNames {
 
 -- A cast member of a type nothing declares.
 --
--- The flagship case of the whole design — a requirement nobody has met — and
--- the one that is easiest to report as satisfied by accident, because it sits
--- one line above the steps and every consumer looks at steps.
+-- Miswritten rather than unspecified: a cast presumes a kind of thing the spec
+-- has, where a step demands what it does, so the journey cannot be set up as
+-- written. Declaring the type in the spec would also make the line hold; the
+-- verdict says where the presumption was made, not that only one file could
+-- change. And the fault easiest to report as satisfied by accident, because it
+-- sits one line above the steps and every consumer looks at steps.
 rule ReportACastNobodyDeclared {
     when: JourneyChecked(journey)
 
     requires: journey.note_count > 0
 
-    ensures: JourneyNamesSomethingMissing(journey: journey)
+    ensures: JourneyIsWrittenWrong(journey: journey)
 }
 
 ------------------------------------------------------------
@@ -282,6 +291,9 @@ surface JourneyCommand {
         -- `undecided` is not a failure here and is not one in the browser
         -- either. A real spec cannot decide a derived value, so a gate that
         -- failed on those would fail on every journey that touches one.
+        -- `miswritten` is a failure in report mode as well as strict, in
+        -- `check` as well as `walk`: a `uses:` naming no journey, or a circle,
+        -- is said by the checker, not left to the walk.
 
     @guarantee TheStipulationLedgerIsComplete
         -- Everything the journey was told rather than shown is printed, first

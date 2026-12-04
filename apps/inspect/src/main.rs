@@ -230,6 +230,12 @@ fn check_journeys(
     if inspect_journey::passes(&walks, strictness) {
         return Ok(());
     }
+    // Which of the two it was, because they send the reader to different
+    // files: a journey written wrong is fixed in the journey, and is the one
+    // `--check` without `--strict` still fails on.
+    if walks.iter().any(|walk| walk.verdict() == inspect_journey::Verdict::Miswritten) {
+        return Err("a journey is written wrong — fix it in its .journey file".to_owned());
+    }
     Err("a journey names something this specification does not have".to_owned())
 }
 

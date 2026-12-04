@@ -529,6 +529,138 @@ mod tests {
         assert!(message.contains("copy.status = available"), "{message}");
     }
 
+    /// A journey written wrong is a fault in the journey, as one that will not
+    /// parse is: an error, under its own code, and not excused by `--report`
+    /// — which excuses the spec's backlog, and this is not part of it.
+    #[test]
+    fn a_journey_written_wrong_is_an_error_that_report_mode_does_not_excuse() {
+        let dir =
+            std::env::temp_dir().join(format!("allium-journey-miswritten-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temp directory");
+        let file = dir.join("ghost.journey");
+        std::fs::write(
+            &file,
+            "journey Ghost {
+    cast:
+        ada:  Member
+        copy: catalogue/Copy
+    1. somebody borrows
+        bob does MemberBorrows(ada, copy) on MemberShelf
+}
+",
+        )
+        .expect("the journey is writable");
+
+        let (runner, specs) = recorded();
+        let found = Found { specs, journeys: vec![file] };
+        for command in [walk_command(), check_command()] {
+            for report in [false, true] {
+                let mut out = Vec::new();
+                let code = all(&runner, &command, &options(report, false), &found, &mut out)
+                    .expect("runs");
+                let document: serde_json::Value =
+                    serde_json::from_slice(&out).unwrap_or_else(|error| panic!("JSON: {error}"));
+                let at = format!("{} report={report}", command.as_str());
+                assert_eq!(code, REPORTED, "{at}: {document:#}");
+                let diagnostic = &document["diagnostics"][0];
+                assert_eq!(diagnostic["code"], "allium.journey.miswritten", "{at}: {document:#}");
+                assert_eq!(diagnostic["severity"], "error", "{at}");
+                assert_eq!(document["findings"][0]["verdict"], "miswritten", "{at}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The journey files in `files`, in a directory of their own, run under
+    /// `command`: each file's document and the exit code of the whole run.
+    fn run_files(
+        tag: &str,
+        files: &[(&str, &str)],
+        command: &Command,
+        report: bool,
+    ) -> (Vec<serde_json::Value>, u8) {
+        let dir = std::env::temp_dir()
+            .join(format!("allium-journey-{tag}-{}-{report}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temp directory");
+        let journeys: Vec<PathBuf> = files
+            .iter()
+            .map(|(name, text)| {
+                let file = dir.join(name);
+                std::fs::write(&file, text).expect("the journey is writable");
+                file
+            })
+            .collect();
+        let (runner, specs) = recorded();
+        let found = Found { specs, journeys };
+        let mut out = Vec::new();
+        let code = all(&runner, command, &options(report, false), &found, &mut out).expect("runs");
+        let _ = std::fs::remove_dir_all(&dir);
+        let documents = serde_json::Deserializer::from_slice(&out)
+            .into_iter::<serde_json::Value>()
+            .map(|document| document.unwrap_or_else(|error| panic!("JSON: {error}")))
+            .collect();
+        (documents, code)
+    }
+
+    /// `check` asks the checker only, and the checker used to leave a `uses:`
+    /// naming no journey to the walk: `check --report` printed nothing and
+    /// exited 0 on a line `walk --report` called an error.
+    #[test]
+    fn a_use_of_no_journey_fails_check_as_it_fails_walk() {
+        for command in [walk_command(), check_command()] {
+            for report in [false, true] {
+                let (documents, code) = run_files(
+                    "nowhere",
+                    &[("lost.journey", "journey Lost {\n    uses: Nowhere\n}\n")],
+                    &command,
+                    report,
+                );
+                let at = format!("{} report={report}", command.as_str());
+                let document = &documents[0];
+                assert_eq!(code, REPORTED, "{at}: {document:#}");
+                assert_eq!(
+                    document["diagnostics"][0]["code"], "allium.journey.miswritten",
+                    "{at}: {document:#}"
+                );
+                assert_eq!(document["findings"][0]["verdict"], "miswritten", "{at}");
+            }
+        }
+    }
+
+    /// A correct journey on a broken one, in another file: the broken file is
+    /// the error, and the correct one is told where its ground went wrong —
+    /// as info, not as an error of its own, and not as a reason `--report`
+    /// fails on *its* file.
+    #[test]
+    fn a_journey_on_one_written_wrong_is_not_an_error_of_its_own() {
+        let broken = "journey Broken {
+    cast:
+        ada:  Member
+        copy: catalogue/Copy
+    1. somebody borrows
+        bob does MemberBorrows(ada, copy) on MemberShelf
+}
+";
+        let on_top = "journey OnTop {\n    after: Broken\n}\n";
+        let (documents, code) = run_files(
+            "ontop",
+            &[("broken.journey", broken), ("ontop.journey", on_top)],
+            &walk_command(),
+            true,
+        );
+        assert_eq!(code, REPORTED, "the broken file still fails the run");
+        let document = &documents[1];
+        assert_eq!(document["findings"][0]["verdict"], "undecided", "{document:#}");
+        let diagnostics = document["diagnostics"].as_array().expect("a list");
+        assert!(!diagnostics.is_empty(), "the ground is still said: {document:#}");
+        for diagnostic in diagnostics {
+            assert_ne!(diagnostic["severity"], "error", "{document:#}");
+            assert_ne!(diagnostic["code"], "allium.journey.miswritten", "{document:#}");
+        }
+        let said = diagnostics[0]["message"].as_str().unwrap_or_default();
+        assert!(said.contains("written wrong"), "{said}");
+    }
+
     #[test]
     fn the_code_for_one_file_is_decided_by_what_it_reported() {
         let held = run_over(&walk_command(), "loss.journey", false, false).1;

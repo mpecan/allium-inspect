@@ -21,11 +21,12 @@ use serde_json::{Value, json};
 /// written before the thing it demands, so a gap is the ordinary state of one
 /// and calling it an error would make the ordinary state look broken. An
 /// undecided step is **info** — it is a limit of this tool rather than
-/// anything about the spec. Only a journey that could not be read is an error,
-/// because that is a fault in the journey itself.
+/// anything about the spec. Only a fault in the journey itself is an error: a
+/// journey that could not be read, and a line that is **miswritten**.
 #[must_use]
 pub fn severity_of(verdict: Verdict) -> &'static str {
     match verdict {
+        Verdict::Miswritten => "error",
         Verdict::Refused | Verdict::Unspecified | Verdict::Unexposed => "warning",
         Verdict::Undecided | Verdict::Remark => "info",
         Verdict::Specified => "info",
@@ -49,7 +50,7 @@ pub fn document(command: &str, file: &str, walks: &[Walk], error: Option<&str>) 
         // cast the spec cannot supply — first, because it sits above the
         // steps in the file. Without these a journey could read unspecified
         // with no diagnostic saying why.
-        diagnostics.extend(own_notes(walk).filter_map(|note| diagnostic(file, walk, note)));
+        diagnostics.extend(walk.own_notes().filter_map(|note| diagnostic(file, walk, note)));
         // A journey this one stands on that did not hold, on the line that
         // named it: what went wrong inside it is said where it was written,
         // in its own file's document, and here is only where this file met it.
@@ -84,28 +85,16 @@ pub fn document(command: &str, file: &str, walks: &[Walk], error: Option<&str>) 
     })
 }
 
-/// The notes this journey said on its own lines.
-///
-/// [`Walk::notes`] also holds what a journey it stands on said, on *that*
-/// journey's lines — another file's, maybe, where the same number is another
-/// line. Those are [`Walk::carried`], taken out one for one: a note said twice,
-/// once here and once below, is still said here once.
-fn own_notes(walk: &Walk) -> impl Iterator<Item = &inspect_journey::Outcome> {
-    let mut carried: Vec<&inspect_journey::Outcome> = walk.carried.iter().collect();
-    walk.notes.iter().filter(move |note| match carried.iter().position(|said| said == note) {
-        Some(at) => {
-            carried.swap_remove(at);
-            false
-        }
-        None => true,
-    })
-}
-
 /// A use or `after:` whose journey did not hold, as a diagnostic on its line.
+///
+/// Under the verdict it gives *this* journey ([`inspect_journey::beneath`]):
+/// a ground written wrong is an error in its own file's document, and here
+/// only the reason this one could not be decided.
 fn fell_through(file: &str, walk: &Walk, ground: &inspect_journey::Ground) -> Option<Value> {
     if ground.verdict.holds() {
         return None;
     }
+    let here = inspect_journey::beneath(ground.verdict);
     let line = if ground.kept {
         format!("after {}", ground.journey)
     } else if ground.asked.is_empty() {
@@ -116,18 +105,22 @@ fn fell_through(file: &str, walk: &Walk, ground: &inspect_journey::Ground) -> Op
         format!("uses {} with {}", ground.journey, asked.join(", "))
     };
     let steps = if ground.of == 1 { "step" } else { "steps" };
+    let how = if ground.verdict == Verdict::Miswritten {
+        format!(
+            "is written wrong, so this could not be decided — fix `{}`'s journey file first",
+            ground.journey
+        )
+    } else {
+        format!("came out {}", verdict_name(ground.verdict))
+    };
     Some(json!({
-        "code": code_of(ground.verdict),
+        "code": code_of(here),
         "location": { "file": file, "line": ground.line, "col": 1 },
         "message": format!(
-            "{}: `{line}` — `{}` came out {}, {} of {} {steps} held",
-            walk.name,
-            ground.journey,
-            verdict_name(ground.verdict),
-            ground.held,
-            ground.of,
+            "{}: `{line}` — `{}` {how}, {} of {} {steps} held",
+            walk.name, ground.journey, ground.held, ground.of,
         ),
-        "severity": severity_of(ground.verdict),
+        "severity": severity_of(here),
     }))
 }
 
@@ -229,6 +222,7 @@ fn code_of(verdict: Verdict) -> &'static str {
         Verdict::Undecided => "allium.journey.undecided",
         Verdict::Refused => "allium.journey.refused",
         Verdict::Unspecified => "allium.journey.unspecified",
+        Verdict::Miswritten => "allium.journey.miswritten",
         Verdict::Unexposed => "allium.journey.unexposed",
         Verdict::Remark => "allium.journey.remark",
     }
@@ -240,6 +234,7 @@ fn verdict_name(verdict: Verdict) -> &'static str {
         Verdict::Undecided => "undecided",
         Verdict::Refused => "refused",
         Verdict::Unspecified => "unspecified",
+        Verdict::Miswritten => "miswritten",
         Verdict::Unexposed => "unexposed",
         Verdict::Remark => "remark",
     }
@@ -362,6 +357,16 @@ mod tests {
         assert_eq!(severity_of(Verdict::Unspecified), "warning");
         assert_eq!(severity_of(Verdict::Refused), "warning");
         assert_eq!(severity_of(Verdict::Unexposed), "warning");
+    }
+
+    #[test]
+    fn a_journey_written_wrong_is_an_error_under_its_own_name() {
+        // A fault in the journey file, as an unreadable one is, and not the
+        // spec's backlog: a reader filtering for `unspecified` to see what the
+        // spec still owes must not find journey typos in it.
+        assert_eq!(severity_of(Verdict::Miswritten), "error");
+        assert_eq!(code_of(Verdict::Miswritten), "allium.journey.miswritten");
+        assert_eq!(verdict_name(Verdict::Miswritten), "miswritten");
     }
 
     #[test]

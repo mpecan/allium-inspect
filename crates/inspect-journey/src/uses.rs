@@ -146,29 +146,43 @@ impl Walker<'_> {
         let named = &used.journey;
         // On the line that named it, `after:` as much as `uses:`: a fault in
         // either is the author's to go to, and the line is where it was written.
+        // Miswritten, both: a journey nobody wrote and a circle are the
+        // journey files', and no spec could make either hold.
         let (about, circle) = match used.renames {
             None => (format!("after {named}"), "continue from each other"),
             Some(_) => (format!("uses {named}"), "stand on each other"),
         };
         let line = used.line;
+        // A line of the journey being walked is the checker's to say, and it
+        // does — `check` reads no walk — so saying it here as well would be
+        // one fault counted twice. Deeper down the line is another journey's,
+        // and said here so the journey standing on it is told why.
+        let own_line = chain.len() == 1;
         if chain.iter().any(|earlier| earlier == named) {
             chain.push(named.clone());
-            self.notes.push(crate::Outcome {
-                line,
-                verdict: check::Verdict::Unspecified,
-                about,
-                detail: Some(format!("these journeys {circle} in a circle: {}", chain.join(" → "))),
-            });
+            if !own_line {
+                self.notes.push(crate::Outcome {
+                    line,
+                    verdict: check::Verdict::Miswritten,
+                    about,
+                    detail: Some(format!(
+                        "these journeys {circle} in a circle: {}",
+                        chain.join(" → ")
+                    )),
+                });
+            }
             chain.pop();
             return;
         }
         let Some(earlier) = everything.iter().find(|candidate| candidate.name == *named) else {
-            self.notes.push(crate::Outcome {
-                line,
-                verdict: check::Verdict::Unspecified,
-                about,
-                detail: Some(format!("no journey called `{named}` was read")),
-            });
+            if !own_line {
+                self.notes.push(crate::Outcome {
+                    line,
+                    verdict: check::Verdict::Miswritten,
+                    about,
+                    detail: Some(format!("no journey called `{named}` was read")),
+                });
+            }
             return;
         };
 
@@ -253,13 +267,18 @@ impl Walker<'_> {
         // over a name its journey never binds. Walked alone it would say so;
         // standing under another, that is the only place it can.
         let off_the_steps = crate::run::notes_outside_steps(earlier, &checked);
+        // Its own lines as they are; what was said below it, and on lines of
+        // journeys below it, as seen from on top — a journey standing on one
+        // written wrong is not itself written wrong. The walk's own notes on
+        // its lines (a journey nobody wrote, a circle) are the checker's too,
+        // so they reach it through `off_the_steps` whatever is done to `notes`.
         let verdict = crate::run::worst(
             steps
                 .iter()
                 .map(Walked::verdict)
-                .chain(below.iter().map(|ground| ground.verdict))
+                .chain(below.iter().map(|ground| crate::run::beneath(ground.verdict)))
                 .chain(off_the_steps.iter().map(|note| note.verdict))
-                .chain(notes),
+                .chain(notes.into_iter().map(crate::run::beneath)),
         );
         self.ground.push(Ground {
             journey: named.clone(),

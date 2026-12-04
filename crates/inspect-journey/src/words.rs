@@ -231,17 +231,23 @@ pub(crate) fn check(
         }
         Term::Path(path) => {
             let Some(word) = unbound_word(path, &|name| knows.now(name)) else { return };
-            let message = if knows.later(word) {
-                Some(format!(
-                    "`{word}` is cast by this journey, and the file's world is laid out before \
+            // Named too early is the journey's own order, which no spec
+            // could change; a word no state spells may be one the spec has
+            // yet to declare.
+            let (verdict, message) = if knows.later(word) {
+                (
+                    Verdict::Miswritten,
+                    Some(format!(
+                        "`{word}` is cast by this journey, and the file's world is laid out before \
                      the journey's cast, so this line cannot name them — cast `{word}` in the \
                      world, or write this line in the journey's own `given`"
-                ))
+                    )),
+                )
             } else {
-                unknown(word, into, graph)
+                (Verdict::Unspecified, unknown(word, into, graph))
             };
             if let Some(message) = message {
-                notes.push(Note { line, verdict: Verdict::Unspecified, message });
+                notes.push(Note { line, verdict, message });
             }
         }
         Term::Literal(_) | Term::Clock { .. } => {}

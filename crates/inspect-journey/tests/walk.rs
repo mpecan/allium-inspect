@@ -745,7 +745,7 @@ journey BackAgain {
         .iter()
         .find(|note| note.detail.as_deref().is_some_and(|why| why.contains("in a circle")))
         .expect("the circle is reported");
-    assert_eq!(circle.verdict, Verdict::Unspecified);
+    assert_eq!(circle.verdict, Verdict::Miswritten);
     assert!(
         circle.detail.as_deref().is_some_and(|why| why.contains("RoundAndRound → BackAgain")),
         "{circle:?}"
@@ -1298,7 +1298,7 @@ fn naming_a_context_the_journey_never_bound_is_reported_as_missing() {
 }",
     );
     let seen = &result.steps[0].outcomes[0];
-    assert_eq!(seen.verdict, Verdict::Unspecified, "{seen:?}");
+    assert_eq!(seen.verdict, Verdict::Miswritten, "{seen:?}");
     assert!(
         seen.detail.as_deref().is_some_and(|why| why.contains("`elsewhere` is nothing")),
         "{seen:?}"
@@ -1661,7 +1661,7 @@ fn a_cast_naming_a_type_the_spec_does_not_have_is_not_satisfied() {
         "a journey whose cast the spec cannot supply is not satisfied: {walk:#?}"
     );
     let note = walk.notes.first().expect("the cast is reported");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     assert!(note.about.contains("ada"), "the note names the member: {note:?}");
     assert!(
         note.detail.as_deref().is_some_and(|detail| detail.contains("Archivist")),
@@ -1768,7 +1768,7 @@ fn a_given_instance_of_a_type_the_spec_does_not_have_is_reported() {
         .iter()
         .find(|note| note.about.contains("ghost"))
         .expect("the given instance is reported");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     assert!(note.about.contains("Phantom"), "names the type nobody declared: {note:?}");
     assert!(!note.about.contains("ada"), "and not the cast member above it: {note:?}");
 }

@@ -5,8 +5,14 @@
 //! *first*, the answer is usually the most useful output the tool has: these
 //! are the surfaces, operations and exposures the specification still owes.
 //!
-//! So a name the spec does not have is not an error. It is
-//! [`Verdict::Unspecified`], which is a requirement nobody has met yet.
+//! So a name a *step* demands and the spec does not have is not an error. It
+//! is [`Verdict::Unspecified`], which is a requirement nobody has met yet.
+//!
+//! What the journey file gets wrong is [`Verdict::Miswritten`]: an actor
+//! nobody cast, a `uses:` or `after:` naming no journey or going round in a
+//! circle, a refused hand-over — and a cast member or `given` instance of a
+//! type the spec does not declare, because a cast presumes a kind of thing
+//! where a step demands one, so as written the journey cannot be set up.
 //!
 //! Two things this deliberately does not do. It does not reject a cast type
 //! that differs from the surface's own actor — a surface facing a
@@ -44,7 +50,9 @@ pub struct Note {
 /// The three a simulator gives, and the two a journey needs and a simulation
 /// does not. `Unspecified` is a requirement nobody has met yet, which is the
 /// ordinary state of a journey written before the spec it demands; `Unexposed`
-/// is a system that does the right thing and tells nobody.
+/// is a system that does the right thing and tells nobody. And one about the
+/// journey rather than the spec: `Miswritten`, a fault in the journey file,
+/// which is not the spec's backlog and must not be counted as it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "../../../ui/src/lib/api/")]
@@ -62,6 +70,13 @@ pub enum Verdict {
     Refused,
     /// The spec does not have what this names. A requirement, not a mistake.
     Unspecified,
+    /// The journey file is written wrong: no change to the spec would make
+    /// this line hold, or the journey cannot be set up as written. A name
+    /// nobody in the journey is, a `uses:` line naming no journey or handing
+    /// over a name its journey never binds, a cast member of a kind the spec
+    /// has never declared. Fixed in the `.journey` file, so kept out of the
+    /// spec's backlog — which is what `Unspecified` counts.
+    Miswritten,
     /// The act exists; nothing lets this actor see the result.
     Unexposed,
     /// Worth a person's attention, and not a reason to stop.
@@ -83,8 +98,11 @@ pub fn check(
     let mut notes = crate::grounds::notes(journey, everything);
     let mut known = Names::new(journey, everything);
 
+    // A cast presumes a kind of thing the spec has, and a step demands what
+    // the spec does: a cast member of a kind it has never declared is a
+    // journey nobody can set up, so the fix is the cast line, not the spec.
     for member in &journey.cast {
-        if let Some(note) = missing_type(member, graph) {
+        if let Some(note) = missing_type(member, graph, Verdict::Miswritten) {
             notes.push(note);
         }
     }
@@ -95,7 +113,7 @@ pub fn check(
     for given in &journey.given {
         let Given::Instance { name, type_expr, line, .. } = given else { continue };
         let member = Cast { name: name.clone(), type_expr: type_expr.clone(), line: *line };
-        if let Some(note) = missing_type(&member, graph) {
+        if let Some(note) = missing_type(&member, graph, Verdict::Miswritten) {
             notes.push(note);
         }
     }
@@ -233,7 +251,9 @@ fn check_step(
                     notes,
                 );
                 for caught in creating {
-                    if let Some(note) = missing_type(&caught.cast, graph) {
+                    // An act said to make a kind the spec does not have is
+                    // the step demanding it: the spec's to supply.
+                    if let Some(note) = missing_type(&caught.cast, graph, Verdict::Unspecified) {
                         notes.push(note);
                     }
                     known.bind(&caught.cast);
@@ -247,7 +267,7 @@ fn check_step(
                 for context in contexts.iter().filter(|context| !known.knows(context)) {
                     notes.push(Note {
                         line: *line,
-                        verdict: Verdict::Unspecified,
+                        verdict: Verdict::Miswritten,
                         message: format!(
                             "`{context}` is nothing in this journey — name it in the cast, in \
                              `given`, or catch it with `creating`"
@@ -389,11 +409,15 @@ fn singular(name: &str) -> String {
     name.strip_suffix('s').filter(|stem| !stem.is_empty()).unwrap_or(name).to_owned()
 }
 
+/// Is the actor somebody this journey has?
+///
+/// Miswritten when not: a name the journey never bound is the journey's to
+/// fix, and no spec could make the line hold.
 fn check_actor(actor: &str, line: usize, known: &Names, notes: &mut Vec<Note>) {
     if !known.knows(actor) {
         notes.push(Note {
             line,
-            verdict: Verdict::Unspecified,
+            verdict: Verdict::Miswritten,
             message: known.kept.get(actor).cloned().unwrap_or_else(|| {
                 format!("`{actor}` is nobody in this journey — add them to the cast")
             }),
@@ -599,8 +623,10 @@ fn declares(graph: &SpecGraph, kind: NodeKind, name: &str) -> bool {
     graph.nodes_of(kind).any(|node| node.name == name)
 }
 
-/// The construct a cast member's type names, if the spec has one.
-fn missing_type(member: &Cast, graph: &SpecGraph) -> Option<Note> {
+/// The construct a cast member's type names, if the spec has one, and
+/// `verdict` when it does not — which depends on who named the type: a cast
+/// presumes it, an act that catches one demands it.
+fn missing_type(member: &Cast, graph: &SpecGraph, verdict: Verdict) -> Option<Note> {
     // Qualified names carry their module: `catalogue/Copy` is `Copy` over
     // there, and only there — `tally/Tag` names nothing when `tally` declares
     // no `Tag`, whoever else does.
@@ -619,7 +645,7 @@ fn missing_type(member: &Cast, graph: &SpecGraph) -> Option<Note> {
     }
     Some(Note {
         line: member.line,
-        verdict: Verdict::Unspecified,
+        verdict,
         message: format!("no entity or actor called `{}`", member.type_expr),
     })
 }

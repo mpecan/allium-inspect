@@ -46,6 +46,7 @@ function walk(
     inherited: [],
     ground: before === null ? [] : typeof before === "string" ? [after(before)] : before,
     notes: [],
+    carried: [],
   };
 }
 
@@ -69,6 +70,13 @@ describe("journeyMap", () => {
         { name: "file", type_expr: "shop", default_expr: null },
       ],
     });
+  });
+
+  it("says a journey written wrong is the journey's to fix, not missing from the spec", () => {
+    const { nodes } = journeyMap([placed(walk("Lost"), "miswritten")]);
+    const verdict = nodes[0]?.summary;
+    const row = verdict?.type === "config" ? verdict.parameters.find((p) => p.name === "verdict") : undefined;
+    expect(row?.type_expr).toBe("fix journey");
   });
 
   it("draws an arrow from the journey stood on to each one standing on it", () => {

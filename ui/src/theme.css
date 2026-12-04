@@ -153,6 +153,10 @@
    * undecided, which is this tool failing to reach an answer rather than the
    * specification not holding one. */
   --verdict-missing: #8e86c9;
+  /* Not a verdict about the specification at all: the journey file is written
+   * wrong — a `uses:` line refused, somebody nobody cast. Its own hue so it is
+   * never read as the spec's backlog (violet) or the spec saying no (red). */
+  --verdict-miswritten: #d58ab4;
   /* A decided answer that relied on a stated convention — a month taken at
    * thirty days. Not a verdict and never a fill: the answer stands, and this
    * only says what it stood on. Cool and quiet, so it cannot be mistaken for
@@ -261,6 +265,7 @@
     --verdict-unknown: #8a6200;
     --verdict-unknown-fill: #fbeec4;
     --verdict-missing: #5f57a0;
+    --verdict-miswritten: #9a3a6e;
     --assumed: #2f6577;
 
     --focus: 0 0 0 2px var(--ground-panel), 0 0 0 4px var(--behaviour);
@@ -320,6 +325,7 @@
   --verdict-unknown: #8a6200;
   --verdict-unknown-fill: #fbeec4;
   --verdict-missing: #5f57a0;
+  --verdict-miswritten: #9a3a6e;
   --assumed: #2f6577;
 
   --focus: 0 0 0 2px var(--ground-panel), 0 0 0 4px var(--behaviour);

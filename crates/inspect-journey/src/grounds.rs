@@ -6,8 +6,9 @@
 //! never binds and leaves the line to fail with no word about why.
 //!
 //! A journey that cannot be found, and journeys that stand on each other in a
-//! circle, are the walk's to report, as they were for `after:` before `uses:`
-//! existed: there is one chain check, and it sees both keys.
+//! circle, are said here too, on the line that named them: `allium-journey
+//! check` asks the checker and nothing else, and it used to approve a line the
+//! walk then refused. One chain check, and it sees both keys.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -146,6 +147,39 @@ pub(crate) fn kept(journey: &Journey, everything: &[Journey]) -> BTreeMap<String
     kept
 }
 
+/// The way from `from` back round to `home`, through what each journey stands
+/// on, when there is one: `[from, …, home]`.
+///
+/// Only a circle through `home` is `home`'s to be told about. One it merely
+/// stands on is said by the journeys in it, on their own lines.
+fn back_to(home: &str, from: &str, everything: &[Journey]) -> Option<Vec<String>> {
+    fn search(
+        at: &str,
+        home: &str,
+        everything: &[Journey],
+        visited: &mut BTreeSet<String>,
+        path: &mut Vec<String>,
+    ) -> bool {
+        path.push(at.to_owned());
+        if at == home {
+            return true;
+        }
+        if visited.insert(at.to_owned())
+            && let Some(journey) = find(everything, at)
+            && journey
+                .uses
+                .iter()
+                .any(|used| search(&used.journey, home, everything, visited, path))
+        {
+            return true;
+        }
+        path.pop();
+        false
+    }
+    let mut path = Vec::new();
+    search(from, home, everything, &mut BTreeSet::new(), &mut path).then_some(path)
+}
+
 fn find<'a>(everything: &'a [Journey], name: &str) -> Option<&'a Journey> {
     everything.iter().find(|candidate| candidate.name == name)
 }
@@ -164,9 +198,24 @@ pub(crate) fn notes(journey: &Journey, everything: &[Journey]) -> Vec<Note> {
     let mut seen = BTreeSet::from([journey.name.clone()]);
     for used in &journey.uses {
         let Some(earlier) = find(everything, &used.journey) else {
-            // Said by the walk, which is where `after:` has always said it.
+            notes
+                .push(refused(used.line, format!("no journey called `{}` was read", used.journey)));
             continue;
         };
+        if let Some(circle) = back_to(&journey.name, &used.journey, everything) {
+            let how = match used.renames {
+                None => "continue from each other",
+                Some(_) => "stand on each other",
+            };
+            let path: Vec<&str> = std::iter::once(journey.name.as_str())
+                .chain(circle.iter().map(String::as_str))
+                .collect();
+            notes.push(refused(
+                used.line,
+                format!("these journeys {how} in a circle: {}", path.join(" → ")),
+            ));
+            continue;
+        }
         let Some(renames) = &used.renames else {
             for (name, type_expr) in through(used, everything, &mut seen) {
                 named.insert(name, (used.line, false, type_expr));
@@ -261,8 +310,9 @@ pub(crate) fn same_type(one: &str, other: &str) -> bool {
     bare(one) == bare(other)
 }
 
+/// A `uses:` line refused: the journey file's to fix, whatever the spec says.
 fn refused(line: usize, message: String) -> Note {
-    Note { line, verdict: Verdict::Unspecified, message }
+    Note { line, verdict: Verdict::Miswritten, message }
 }
 
 fn listed<'a>(names: impl Iterator<Item = &'a String>) -> String {

@@ -444,7 +444,7 @@ allium-journey walk specs/ journeys/ --text     # for a person instead
 
 Exit codes follow allium's: `0` nothing to say, `1` something reported, `2`
 nothing to read. `--report` exits 0 anyway, which is the mode a journey is
-*written* in.
+*written* in — unless a journey is **miswritten**, which is not backlog.
 
 ### What a step can come back as
 
@@ -457,10 +457,13 @@ AReaderRenewsALoan  —  0 of 1 steps hold
           no rule called `RenewLoan`
 ```
 
-Six verdicts. Three are the simulator's own — **holds**, **refused**,
+Seven verdicts. Three are the simulator's own — **holds**, **refused**,
 **undecided** — and two are what a journey needs and a simulation does not:
 **unspecified**, which is the backlog, and **unexposed**, which is a system that
-does the right thing and tells nobody. The sixth is a **remark**.
+does the right thing and tells nobody. The sixth is a **remark**. The seventh,
+**miswritten**, is not about the spec at all: the journey file is written
+wrong — an actor nobody cast, a `uses:` line refused — and is fixed there. It
+is kept out of the backlog's count, and `--report` does not excuse it.
 
 Telling them apart is the whole point. "The spec forbids this", "the spec has
 never heard of this" and "this tool could not tell" are three different pieces

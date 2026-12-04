@@ -195,7 +195,7 @@ journey WhoActs {
         "WhoActs",
     );
     let refused = &act.steps[0].outcomes[0];
-    assert_eq!(refused.verdict, Verdict::Unspecified, "{refused:#?}");
+    assert_eq!(refused.verdict, Verdict::Miswritten, "{refused:#?}");
     assert!(
         refused.detail.as_deref().is_some_and(|why| why.contains("keeps to itself")),
         "{refused:#?}"
@@ -240,7 +240,7 @@ journey TwoAdas {
         "TwoAdas",
     );
     let note = walk.notes.iter().find(|note| note.line == at(4)).expect("the cast line");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     let used = format!("used on line {}", at(2));
     assert!(note.detail.as_deref().is_some_and(|why| why.contains(&used)), "{note:#?}");
 }
@@ -288,7 +288,7 @@ journey OneNameTwoLoans {
         "OneNameTwoLoans",
     );
     let note = walk.notes.iter().find(|note| note.line == at(3)).expect("the second use");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     let why = note.detail.clone().unwrap_or_default();
     assert!(why.contains(&format!("already named, on line {}", at(2))), "{why}");
     assert!(why.contains("`loan` of `SomeoneBorrowsACopy` is not in its own `cast`"), "{why}");
@@ -550,7 +550,7 @@ journey Egg {
             .iter()
             .find(|note| note.detail.as_deref().is_some_and(|why| why.contains("in a circle")))
             .unwrap_or_else(|| panic!("{} reports the circle: {:#?}", journey.name, walk.notes));
-        assert_eq!(circle.verdict, Verdict::Unspecified);
+        assert_eq!(circle.verdict, Verdict::Miswritten);
         assert_ne!(walk.verdict(), Verdict::Specified);
     }
 }
@@ -565,8 +565,10 @@ journey Orphan {
         "Orphan",
     );
     let note = walk.notes.iter().find(|note| note.line == at(2)).expect("on the use line");
-    assert_eq!(note.about, "uses NobodyWroteThis");
+    // Quoted as written, as every note on a `uses:` line is.
+    assert_eq!(note.about, "uses NobodyWroteThis with user as ada");
     assert_eq!(note.detail.as_deref(), Some("no journey called `NobodyWroteThis` was read"));
+    assert_eq!(walk.notes.len(), 1, "said once: {:#?}", walk.notes);
     assert!(walk.ground.is_empty());
 }
 
@@ -635,7 +637,7 @@ journey Top {
 }",
         "Top",
     );
-    assert_eq!(walk.ground[0].verdict, Verdict::Unspecified, "{:#?}", walk.ground);
+    assert_eq!(walk.ground[0].verdict, Verdict::Miswritten, "{:#?}", walk.ground);
     assert_ne!(walk.verdict(), Verdict::Specified);
 }
 
@@ -744,7 +746,7 @@ journey Twice {
         walk.notes.iter().filter(|note| note.about == "after NobodyWroteThis").collect();
     assert_eq!(missing.len(), 1, "{:#?}", walk.notes);
     // And the row of each use says it did not hold, not only the journey.
-    assert!(walk.ground.iter().all(|ground| ground.verdict == Verdict::Unspecified));
+    assert!(walk.ground.iter().all(|ground| ground.verdict == Verdict::Miswritten));
 }
 
 /// A use whose file has a world, walked from a journey whose file has none:

@@ -6,6 +6,8 @@
  * The three a simulator gives, and the two a journey needs and a simulation
  * does not. `Unspecified` is a requirement nobody has met yet, which is the
  * ordinary state of a journey written before the spec it demands; `Unexposed`
- * is a system that does the right thing and tells nobody.
+ * is a system that does the right thing and tells nobody. And one about the
+ * journey rather than the spec: `Miswritten`, a fault in the journey file,
+ * which is not the spec's backlog and must not be counted as it.
  */
-export type Verdict = "specified" | "undecided" | "refused" | "unspecified" | "unexposed" | "remark";
+export type Verdict = "specified" | "undecided" | "refused" | "unspecified" | "miswritten" | "unexposed" | "remark";

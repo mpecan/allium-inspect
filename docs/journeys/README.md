@@ -250,8 +250,9 @@ right vocabulary already, one level down; these are its spec-level counterparts:
 | **unspecified** | the step names a surface, operation or exposure the spec does not have |
 | **unexposed** | the act exists but nothing lets this actor see the result |
 | **remark** | worth a person's attention, and not a reason to stop |
+| **miswritten** | the journey file is written wrong — fix it there, not in the spec |
 
-The last two are the point of writing journeys first. **unspecified** is a
+**unspecified** and **unexposed** are the point of writing journeys first. **unspecified** is a
 requirement nobody has met. **unexposed** is a system that does the right thing
 and tells nobody — and `friend-mesh` has one: `OpenDeletions` exposes deletions
 `where status = applied`, so once an intent settles it vanishes from the only
@@ -268,8 +269,17 @@ journey DeletionBecomesFinal {
 }
 ```
 
+**miswritten** is not about the spec at all: an actor nobody cast, a `uses:`
+line naming no journey or handing over a name it never binds, a cast type the
+spec has never declared. It is kept out of the **unspecified** count, so the
+backlog a team reads is what the spec lacks and not a list of journey typos.
+
 A journey's own status is the worst of its steps, and a run reports the ledger:
 how many steps hold, and which spec constructs the rest are waiting on.
+**miswritten** ranks worst of all — every other line was answered against a
+journey that is not the one meant — then **refused**, **unspecified**,
+**unexposed**, **undecided**, **remark**. A journey that only stands on a
+miswritten one is **undecided**: the fix is in the other file, not in it.
 
 ## Strictness is the caller's choice
 
@@ -277,7 +287,7 @@ how many steps hold, and which spec constructs the rest are waiting on.
 > either, default to report.
 
 ```text
-allium-journey walk  --report   every step gets a status; exit 0
+allium-journey walk  --report   every step gets a status; exit 0 unless miswritten
 allium-journey walk             unspecified or refused is a failure; exit non-zero
 
 allium-inspect --journeys PATH --check            the same, without a browser
