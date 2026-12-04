@@ -25,6 +25,8 @@
   import JourneyMap from "./JourneyMap.svelte";
   import JourneyPath from "./JourneyPath.svelte";
   import { usedBy } from "./map";
+  import StandsBelow from "./StandsBelow.svelte";
+  import { asked, refuses, stepsHeld, useLabel, useVerdict } from "./below";
   import { MARK, MEANING, beneath, needsAttention, ownNotes, tally, worst } from "./verdicts";
   import {
     WORD,
@@ -101,12 +103,16 @@
   );
 
   function back() {
-    if (behind === null) {
+    // Read once, before the trail changes: `behind` is derived from it, so
+    // read again after the slice it is whatever was before this one — null,
+    // one link deep — and the journey shown fell back to the first listed.
+    const to = behind;
+    if (to === null) {
       return;
     }
-    trail = trail.slice(0, trail.lastIndexOf(behind));
+    trail = trail.slice(0, trail.lastIndexOf(to));
     pointed = null;
-    chosen = behind;
+    chosen = to;
     shape = "steps";
   }
 
@@ -265,53 +271,6 @@
   }
 
   type Standing = Walk["ground"][number];
-
-  /**
-   * How one use came out, with any refusal of its own line counted: a use
-   * whose journey held but whose line asked for a name it does not have did
-   * not give this journey what it asked for.
-   */
-  function useVerdict(walk: Walk, ground: Standing): VerdictKind {
-    return worst([
-      ground.verdict,
-      ...walk.notes.filter((note) => refuses(ground, note)).map((note) => note.verdict),
-    ]);
-  }
-
-  /**
-   * Whether a note is one of this use's refusals. By line *and* by what it
-   * says: a note a used journey made carries a line number from its own file,
-   * and the same number on a different line is not this use's business.
-   */
-  function refuses(ground: Standing, note: Walk["notes"][number]): boolean {
-    return note.line === ground.line && ground.refused.includes(note.detail ?? note.about);
-  }
-
-  /** `user as ines, loan as first`: what a use asked for, as written. */
-  function asked(ground: Standing): string {
-    return ground.asked.map((handed) => `${handed.from} as ${handed.to}`).join(", ");
-  }
-
-  function stepsHeld(ground: Standing): string {
-    return `${ground.held} of ${ground.of} ${ground.of === 1 ? "step" : "steps"} held`;
-  }
-
-  /**
-   * A use's link, read out whole: which journey, which names, how it went.
-   * Starting with what the link shows, so a reader saying "click SignsUp" to
-   * voice control reaches it; and saying "refused", which is otherwise only a
-   * line through the names.
-   */
-  function useLabel(ground: Standing): string {
-    const names = asked(ground);
-    const said =
-      names === ""
-        ? ""
-        : ground.refused.length > 0
-          ? `, asked for ${names}, refused`
-          : `, used with ${names}`;
-    return `${ground.journey}${said}, ${stepsHeld(ground)}`;
-  }
 
   /** Whether a name a use asked for was handed over. */
   function wasHanded(ground: Standing, name: Standing["asked"][number]): boolean {
@@ -677,6 +636,9 @@
                       </ul>
                     </details>
                   {/if}
+                  <!-- Where a failure further down happened, not only that the
+                       verdict carried up from it (#66). -->
+                  <StandsBelow {ground} onopen={(name) => open(name, walk.name)} />
                 </div>
               </li>
             {/each}

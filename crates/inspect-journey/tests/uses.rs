@@ -1518,3 +1518,92 @@ journey OnTop {
     assert!(on_top.inherited.iter().any(|line| line.said == "librarian: Member"), "{on_top:#?}");
     assert_eq!(from_the_file(&on_top, 0), [("shelf.status = available".to_owned(), None, true)]);
 }
+
+// --- what a use stood on, as it came out under this journey (#66) ---------
+
+/// A journey two uses down can fail in the world the uses before it left and
+/// hold walked alone. What the ground carries is how it came out *here*, so
+/// the row that did not hold is not shown a chain under it that did.
+#[test]
+fn what_a_use_stood_on_is_how_it_came_out_here_not_alone() {
+    let source = "\
+journey NoRoomAtAll {
+    given:
+        config.loan_limit = 0
+}
+
+journey HasRoom {
+    uses: SomeoneJoins with user as ada
+    1. ada can borrow
+        then ada.is_at_limit = false
+}
+
+journey Middle {
+    uses: HasRoom
+}
+
+journey Top {
+    uses: NoRoomAtAll
+    uses: Middle
+}";
+    // Alone, each holds.
+    held(&walked(source, "HasRoom"));
+    held(&walked(source, "Middle"));
+
+    let walk = walked(source, "Top");
+    let middle = &walk.ground[1];
+    assert_eq!(middle.journey, "Middle");
+    assert_ne!(middle.verdict, Verdict::Specified, "{middle:#?}");
+    let names: Vec<_> = middle.under.iter().map(|ground| ground.journey.as_str()).collect();
+    assert_eq!(names, ["HasRoom"], "{middle:#?}");
+    let has_room = &middle.under[0];
+    assert_eq!(has_room.verdict, Verdict::Refused, "{has_room:#?}");
+    assert_eq!((has_room.held, has_room.of), (0, 1));
+    // And under that, what it stood on, every level down.
+    let deeper: Vec<_> = has_room.under.iter().map(|ground| ground.journey.as_str()).collect();
+    assert_eq!(deeper, ["SomeoneJoins"]);
+    assert!(walk.ground[0].under.is_empty(), "{:#?}", walk.ground[0]);
+}
+
+/// A refused hand-over two levels down is said on the row it was written on,
+/// by the journey that wrote it — not left for a reader to guess from a mark.
+#[test]
+fn a_refused_hand_over_under_a_use_is_listed_on_its_row() {
+    let walk = walked(
+        "\
+journey WrongName {
+    uses: SomeoneJoins with member as ines
+}
+
+journey Top {
+    uses: WrongName
+}",
+        "Top",
+    );
+    let under = &walk.ground[0].under;
+    assert_eq!(under.len(), 1, "{:#?}", walk.ground);
+    assert_eq!(under[0].refused.len(), 1, "{:#?}", under[0]);
+    assert!(under[0].refused[0].contains("binds no `member`"), "{:#?}", under[0]);
+    // The top row's own line was not refused: its refusals are its own walk's.
+    assert!(walk.ground[0].refused.is_empty(), "{:#?}", walk.ground[0]);
+}
+
+/// The JSON says what a use stood on only when it stood on something.
+#[test]
+fn the_report_says_what_a_use_stood_on_only_when_it_stood_on_something() {
+    let walk = walked(
+        "\
+journey Middle {
+    uses: SomeoneJoins with user as ada
+}
+
+journey Top {
+    uses: Middle
+    uses: AWeek
+}",
+        "Top",
+    );
+    let json = serde_json::to_value(&walk.ground).expect("serialises");
+    assert_eq!(json[0]["under"][0]["journey"], "SomeoneJoins", "{json:#}");
+    assert!(json[1].get("under").is_none(), "{json:#}");
+}

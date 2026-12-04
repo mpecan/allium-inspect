@@ -377,6 +377,7 @@ mod tests {
             asked: Vec::new(),
             refused: Vec::new(),
             given: Vec::new(),
+            under: Vec::new(),
         }
     }
 

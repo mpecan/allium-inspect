@@ -218,7 +218,7 @@ impl Walker<'_> {
         for before in &earlier.uses {
             self.walk_use(before, everything, chain);
         }
-        let below = std::mem::replace(&mut self.ground, mine);
+        let mut below = std::mem::replace(&mut self.ground, mine);
         chain.pop();
 
         // `after:` names itself only once its own ground has run, as it always
@@ -273,6 +273,9 @@ impl Walker<'_> {
         // over a name its journey never binds. Walked alone it would say so;
         // standing under another, that is the only place it can.
         let off_the_steps = crate::run::notes_outside_steps(earlier, &checked);
+        // The journey that wrote the lines under it is this one: its notes are
+        // the only ones that can say why one of them was refused.
+        refused_on(&mut below, &off_the_steps);
         // Its own lines as they are; what was said below it, and on lines of
         // journeys below it, as seen from on top — a journey standing on one
         // written wrong is not itself written wrong. The walk's own notes on
@@ -305,6 +308,7 @@ impl Walker<'_> {
             // has that line's notes.
             refused: Vec::new(),
             given: started(&below, own),
+            under: below,
         });
     }
 

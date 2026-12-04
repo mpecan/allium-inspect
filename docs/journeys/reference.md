@@ -551,6 +551,29 @@ under each row of *Stands on*, opened on asking, and the sentence above the
 rows says the specification supports where this journey begins only from those
 values.
 
+A journey it stands on that stands on others carries a second fold under its
+row: *stands on N more*, how many of them do not hold, and how many are
+written wrong — apart, as the sentence above the rows keeps them apart. The
+verdict already carries up the chain, and this says where: opened, it lists
+what that journey stood on, and what those stood on, every level down, each
+indented under the one that named it with its own mark, name, steps held and
+any refusal of the line that named it.
+
+Each is how that journey came out **here**: walked in the world the uses
+before it left, on this journey's clock — `under` on each ground of the walk
+the browser reads (`allium-journey walk`'s JSON does not carry it). That is
+not always how it comes out walked alone. A journey that holds on its own can
+fail under another that set the loan limit to nothing first, and its own page
+will show it holding; the fold shows it failing, because that is what this
+journey stood on.
+
+A journey reached a second way and come out exactly the same is listed as
+*listed above* and not unfolded again; one that came out differently is
+unfolded, because the difference is the news. Each is counted once. A circle
+is refused rather than walked, so nothing is folded under it: the row is
+written wrong, and the note saying which journeys go round is in the journey's
+notes.
+
 And when it did not hold, the line says so and **the journey standing on it
 cannot come out better than it**:
 

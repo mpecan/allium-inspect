@@ -1189,6 +1189,97 @@ describe("Journeys · how they join, and where they go in the spec", () => {
     expect(screen.queryByText(/stands on another/)).toBeNull();
   });
 
+  // The verdict carries up a chain; where it went wrong has to be findable
+  // from the top too, or the reader opens one journey after another to find it.
+  it("shows what a journey it stands on stood on, every level down, on asking", async () => {
+    const step = [line("specified", "ada does Something")];
+    type Standing = Walk["ground"][number];
+    const under = (name: string, verdict: Verdict = "specified", held = 1, of = 1, ...below: Standing[]) => ({
+      ...ground(name),
+      verdict,
+      held,
+      of,
+      ...(below.length > 0 ? { under: below } : {}),
+    });
+    // Floor twice and the same both times: under Bottom, and named by Middle
+    // itself — a diamond.
+    const floor = () => under("Floor", "specified", 1, 1, under("Deep"));
+    const middle = under("Middle", "refused", 1, 2, under("Bottom", "refused", 0, 2, floor()), floor());
+    const top = { ...walk("Top", step), ground: [middle, under("Alone")] };
+    // Middle walked alone held: the fold says how it came out under Top.
+    const { container } = render(Journeys, {
+      report: report([top, walk("Middle", step), walk("Bottom", step), walk("Floor", step), walk("Alone", step)]),
+      failure: null,
+    });
+    const rows = [...container.querySelectorAll(".ground > ul > li")];
+    expect(rows).toHaveLength(2);
+    // A row that stands on nothing says nothing about it.
+    expect(rows[1]?.querySelector("details.below")).toBeNull();
+    const fold = rows[0]?.querySelector("details.below");
+    expect(fold?.hasAttribute("open")).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "stands on 3 more, 1 of which does not hold",
+    );
+    await fireEvent.click(fold!.querySelector("summary")!);
+    const listed = [...(fold?.querySelectorAll("li") ?? [])].map((li) =>
+      li.querySelector(":scope > .use")?.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(listed).toEqual([
+      "Bottom 0 of 2 steps held",
+      "Floor 1 of 1 step held",
+      "Deep 1 of 1 step held",
+      "Floor 1 of 1 step held listed above",
+    ]);
+    // Indented a level for each: Floor under Bottom, Deep under that.
+    expect(fold?.querySelectorAll(":scope > ul > li")).toHaveLength(2);
+    expect(fold?.querySelectorAll(":scope > ul > li > ul > li")).toHaveLength(1);
+    expect(fold?.querySelectorAll(":scope > ul > li > ul > li > ul > li")).toHaveLength(1);
+    // With the mark the journey's own row would have.
+    expect(fold?.querySelector("li .verdict")?.getAttribute("aria-label")).toBe(
+      "the spec does something else",
+    );
+    // And each name is a way there, with the way back.
+    await fireEvent.click(screen.getAllByTitle("Read Floor")[0]!);
+    expect(screen.getByRole("heading", { level: 2, name: "Floor" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /Back to/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Top" })).toBeTruthy();
+  });
+
+  // A refused hand-over further down is said where it was written, and said
+  // aloud: a line through the names is all a sighted reader gets otherwise.
+  it("says why a line further down was refused, and that it was", async () => {
+    const step = [line("specified", "ada does Something")];
+    const asked = [{ from: "member", to: "ines" }];
+    const refused = { ...ground("Base"), asked, refused: ["`Base` binds no `member` to hand over"] };
+    const top = {
+      ...walk("Top", step),
+      ground: [{ ...ground("Mid"), verdict: "undecided" as const, under: [refused] }],
+    };
+    const { container } = render(Journeys, { report: report([top]), failure: null });
+    const fold = container.querySelector(".ground details.below");
+    // Written wrong is the journey file's to fix, not the spec's to support.
+    expect(fold?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "stands on 1 more, 1 written wrong",
+    );
+    await fireEvent.click(fold!.querySelector("summary")!);
+    expect(fold?.querySelector("li .verdict")?.getAttribute("aria-label")).toBe(
+      "fix this in the journey, not the spec",
+    );
+    expect(fold?.querySelector("li .refusal")?.textContent).toBe("`Base` binds no `member` to hand over");
+    expect(fold?.querySelector("li .journey-link")?.getAttribute("aria-label")).toBe(
+      "Base, asked for member as ines, refused, 1 of 1 step held",
+    );
+  });
+
+  // Two journeys standing on each other: the walker refuses the circle rather
+  // than walking it, so there is nothing under the row to fold.
+  it("folds nothing under a row whose journey stood on nothing it could walk", () => {
+    const step = [line("specified", "ada does Something")];
+    const one = { ...walk("One", step), ground: [{ ...ground("Two"), verdict: "miswritten" as const }] };
+    const { container } = render(Journeys, { report: report([one, walk("Two", step)]), failure: null });
+    expect(container.querySelector(".ground details.below")).toBeNull();
+  });
+
   it("says how to join journeys when none are joined yet", async () => {
     render(Journeys, { report: report([signsUp]), failure: null });
     await fireEvent.click(screen.getByRole("button", { name: "Map" }));
@@ -1485,6 +1576,18 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     await fireEvent.click(screen.getByRole("button", { name: /Back to OnTop/ }));
     expect(screen.getByRole("heading", { level: 2, name: "OnTop" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull();
+  });
+
+  // Not the first in the list: going back to the first one says nothing about
+  // whether "back" went anywhere, because that is also where nothing lands.
+  it("goes back to a journey that is not the first in the list", async () => {
+    const onTop = { ...walk("OnTop", [line("specified", "then x = 1")]), ground: [use()] };
+    render(Journeys, { report: report([signsUp, onTop]), failure: null });
+    await fireEvent.click(screen.getByTitle("OnTop"));
+    await fireEvent.click(screen.getByTitle("Read Signs Up"));
+    expect(screen.getByRole("heading", { level: 2, name: "SignsUp" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /Back to OnTop/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "OnTop" })).toBeTruthy();
   });
 
   // Picked on the map is somewhere new, the same as picked from the list: a

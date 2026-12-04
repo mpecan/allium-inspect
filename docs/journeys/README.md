@@ -379,7 +379,13 @@ obligations a *spec* owes.
    journey's *Stands on* names each one below it as a link, with its own
    verdict, what it asked for and the line it was written on — and a refused
    hand-over struck through, with why, and what its `given:` started it from
-   folded under it — and *Used by* lists the ones above it
+   folded under it. A journey that itself stands on others says *stands on N
+   more* under its row, and how many of those do not hold or are written
+   wrong; opened, it lists every level down, indented, with the same mark,
+   name, count and refusal — each as it came out *under this journey*, which
+   is not always how it comes out walked alone — so a failure two journeys
+   below is found from the top, not by opening each in turn. *Used by* lists
+   the ones above it
    with how each came out, so whoever changes a sign-up journey sees what rests
    on it. Following either link offers the way back.
 3. **Evidence** — a picture of the software doing the step, under the step. A

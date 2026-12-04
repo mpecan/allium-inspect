@@ -108,6 +108,20 @@ pub struct Ground {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Started>>", optional)]
     pub given: Vec<Started>,
+    /// What the journey it stands on stood on, as it came out *here*: walked
+    /// in the world the lines before it left, under this walk's clock.
+    ///
+    /// Not the same as that journey's own walk. Walked alone it starts from
+    /// nothing; under another it may find the only copy already taken, or the
+    /// clock moved on, and fail where alone it held. Its verdict carries up
+    /// into [`Ground::verdict`]; this says where it went wrong, so a reader
+    /// is not shown a chain that held under a row that did not.
+    ///
+    /// Each one's `refused` is filled from the journey that wrote its line.
+    /// Left out of the JSON when there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Ground>>", optional)]
+    pub under: Vec<Ground>,
 }
 
 /// One `given:` line a journey this one stands on started from.
