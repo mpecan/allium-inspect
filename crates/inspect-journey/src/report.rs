@@ -271,6 +271,14 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                                 "from": handed.from,
                                 "to": handed.to,
                             })).collect::<Vec<_>>(),
+                            // What the line asked for, and why any of it was
+                            // refused, so a use refused into handing over
+                            // nothing does not read as one that held.
+                            "asked": standing.asked.iter().map(|asked| serde_json::json!({
+                                "from": asked.from,
+                                "to": asked.to,
+                            })).collect::<Vec<_>>(),
+                            "refused": standing.refused,
                             "verdict": standing.verdict.as_str(),
                             "held": standing.held,
                             "of": standing.of,
@@ -313,6 +321,7 @@ mod tests {
             inherited: Vec::new(),
             ground: Vec::new(),
             notes: Vec::new(),
+            carried: Vec::new(),
         }
     }
 
@@ -659,5 +668,27 @@ mod tests {
         let document = as_json(&[result]);
         assert_eq!(document[0]["steps"][0]["outcomes"].as_array().expect("an array").len(), 1);
         assert_eq!(document[0]["steps"][0]["outcomes"][0]["detail"], serde_json::Value::Null);
+    }
+
+    /// A use carries what its line asked for and why any of it was refused,
+    /// beside what it handed over — so a use that handed over nothing because
+    /// it was refused does not read, in the JSON, as a use that held.
+    #[test]
+    fn a_use_in_the_json_says_what_it_asked_for_and_why_it_was_refused() {
+        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut refused = ground(Verdict::Specified, 1, 1);
+        refused.kept = false;
+        refused.asked =
+            vec![crate::run::Handed { from: "member".to_owned(), to: "ines".to_owned() }];
+        refused.refused = vec!["`SignsUp` binds no `member` to hand over".to_owned()];
+        result.ground = vec![refused];
+        let document = as_json(&[result]);
+        let used = &document[0]["uses"][0];
+        assert_eq!(used["handed"], serde_json::json!([]), "{document:#}");
+        assert_eq!(used["asked"], serde_json::json!([{ "from": "member", "to": "ines" }]));
+        assert_eq!(
+            used["refused"],
+            serde_json::json!(["`SignsUp` binds no `member` to hand over"])
+        );
     }
 }

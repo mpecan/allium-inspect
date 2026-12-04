@@ -45,18 +45,20 @@ pub fn document(command: &str, file: &str, walks: &[Walk], error: Option<&str>) 
         }));
     }
     for walk in walks {
+        // What the walk said outside every step — a refused `uses:` line, a
+        // cast the spec cannot supply — first, because it sits above the
+        // steps in the file. Without these a journey could read unspecified
+        // with no diagnostic saying why.
+        diagnostics.extend(own_notes(walk).filter_map(|note| diagnostic(file, walk, note)));
+        // A journey this one stands on that did not hold, on the line that
+        // named it: what went wrong inside it is said where it was written,
+        // in its own file's document, and here is only where this file met it.
+        diagnostics
+            .extend(walk.ground.iter().filter_map(|ground| fell_through(file, walk, ground)));
         for step in &walk.steps {
-            for outcome in step.outcomes.iter().chain(&step.asides) {
-                if outcome.verdict == Verdict::Specified {
-                    continue;
-                }
-                diagnostics.push(json!({
-                    "code": code_of(outcome.verdict),
-                    "location": { "file": file, "line": outcome.line, "col": 1 },
-                    "message": message_of(&walk.name, outcome),
-                    "severity": severity_of(outcome.verdict),
-                }));
-            }
+            diagnostics.extend(
+                step.outcomes.iter().chain(&step.asides).filter_map(|o| diagnostic(file, walk, o)),
+            );
             // A decided answer that relied on a convention: no reason the
             // step fails, and never left unsaid.
             for assumed in &step.assumed {
@@ -80,6 +82,72 @@ pub fn document(command: &str, file: &str, walks: &[Walk], error: Option<&str>) 
         "diagnostics": diagnostics,
         "findings": walks.iter().map(finding).collect::<Vec<_>>(),
     })
+}
+
+/// The notes this journey said on its own lines.
+///
+/// [`Walk::notes`] also holds what a journey it stands on said, on *that*
+/// journey's lines — another file's, maybe, where the same number is another
+/// line. Those are [`Walk::carried`], taken out one for one: a note said twice,
+/// once here and once below, is still said here once.
+fn own_notes(walk: &Walk) -> impl Iterator<Item = &inspect_journey::Outcome> {
+    let mut carried: Vec<&inspect_journey::Outcome> = walk.carried.iter().collect();
+    walk.notes.iter().filter(move |note| match carried.iter().position(|said| said == note) {
+        Some(at) => {
+            carried.swap_remove(at);
+            false
+        }
+        None => true,
+    })
+}
+
+/// A use or `after:` whose journey did not hold, as a diagnostic on its line.
+fn fell_through(file: &str, walk: &Walk, ground: &inspect_journey::Ground) -> Option<Value> {
+    if ground.verdict.holds() {
+        return None;
+    }
+    let line = if ground.kept {
+        format!("after {}", ground.journey)
+    } else if ground.asked.is_empty() {
+        format!("uses {}", ground.journey)
+    } else {
+        let asked: Vec<String> =
+            ground.asked.iter().map(|handed| format!("{} as {}", handed.from, handed.to)).collect();
+        format!("uses {} with {}", ground.journey, asked.join(", "))
+    };
+    let steps = if ground.of == 1 { "step" } else { "steps" };
+    Some(json!({
+        "code": code_of(ground.verdict),
+        "location": { "file": file, "line": ground.line, "col": 1 },
+        "message": format!(
+            "{}: `{line}` — `{}` came out {}, {} of {} {steps} held",
+            walk.name,
+            ground.journey,
+            verdict_name(ground.verdict),
+            ground.held,
+            ground.of,
+        ),
+        "severity": severity_of(ground.verdict),
+    }))
+}
+
+/// One line of a walk as a diagnostic, or nothing for a line that held.
+///
+/// The one conversion for step outcomes, asides and the notes outside the
+/// steps, so the three cannot come to disagree on what a verdict is called or
+/// how loud it is. A note on no line points at the journey's own header, so a
+/// diagnostic always has somewhere to point.
+fn diagnostic(file: &str, walk: &Walk, outcome: &inspect_journey::Outcome) -> Option<Value> {
+    if outcome.verdict == Verdict::Specified {
+        return None;
+    }
+    let line = if outcome.line == 0 { walk.line } else { outcome.line };
+    Some(json!({
+        "code": code_of(outcome.verdict),
+        "location": { "file": file, "line": line, "col": 1 },
+        "message": message_of(&walk.name, outcome),
+        "severity": severity_of(outcome.verdict),
+    }))
 }
 
 /// One journey, as a finding.
@@ -135,6 +203,11 @@ fn finding(walk: &Walk) -> Value {
                 "journey": ground.journey,
                 "line": ground.line,
                 "handed": ground.handed,
+                // What the line asked for, and why any of it was refused: a
+                // use that handed over nothing because it was refused must
+                // not read as a use that held.
+                "asked": ground.asked,
+                "refused": ground.refused,
                 "verdict": verdict_name(ground.verdict),
                 "held": ground.held,
                 "of": ground.of,
@@ -209,6 +282,7 @@ mod tests {
             inherited: Vec::new(),
             ground: Vec::new(),
             notes: Vec::new(),
+            carried: Vec::new(),
             steps: vec![inspect_journey::Walked {
                 number: 1,
                 title: "she does it".to_owned(),
@@ -386,6 +460,167 @@ mod tests {
         assert_eq!(
             document["findings"][0]["steps"][0]["assumed"][0]["expression"],
             "Plan.term < 365.days"
+        );
+    }
+
+    fn note(line: usize, about: &str, detail: &str) -> inspect_journey::Outcome {
+        inspect_journey::Outcome {
+            line,
+            verdict: Verdict::Unspecified,
+            about: about.to_owned(),
+            detail: Some(detail.to_owned()),
+        }
+    }
+
+    /// A fault outside every step — a refused `uses:` line, a cast member the
+    /// spec cannot supply — is a diagnostic at its own line, saying why.
+    /// Without it a CI job reading the document saw an unspecified journey and
+    /// no reason for it.
+    #[test]
+    fn a_note_outside_the_steps_is_a_diagnostic_at_its_line() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        walk.notes = vec![
+            note(2, "uses SignsUp", "`SignsUp` binds no `member` to hand over"),
+            note(3, "cast ada: Ghost", "the spec has no entity `Ghost`"),
+        ];
+        let document = document("walk", "j.journey", &[walk], None);
+        let diagnostics = document["diagnostics"].as_array().expect("an array");
+        assert_eq!(diagnostics.len(), 2, "{document:#}");
+        assert_eq!(diagnostics[0]["code"], "allium.journey.unspecified");
+        assert_eq!(diagnostics[0]["severity"], "warning");
+        assert_eq!(diagnostics[0]["location"]["line"], 2);
+        assert_eq!(diagnostics[0]["location"]["file"], "j.journey");
+        assert_eq!(
+            diagnostics[0]["message"],
+            "J: `uses SignsUp` — `SignsUp` binds no `member` to hand over"
+        );
+        assert_eq!(diagnostics[1]["location"]["line"], 3);
+        assert_eq!(
+            diagnostics[1]["message"],
+            "J: `cast ada: Ghost` — the spec has no entity `Ghost`"
+        );
+    }
+
+    /// A note on no line still has to point somewhere, and the journey's own
+    /// header is the line it belongs to.
+    #[test]
+    fn a_note_on_no_line_points_at_its_journey() {
+        let mut walk = walk_of("J", Vec::new());
+        walk.notes = vec![note(0, "after Nope", "no journey called `Nope` was read")];
+        let document = document("walk", "j.journey", &[walk], None);
+        assert_eq!(document["diagnostics"][0]["location"]["line"], 4, "{document:#}");
+    }
+
+    /// The diagnostics are already sorted by where in the file they are, so a
+    /// note above the steps comes before them, as it does in the file.
+    #[test]
+    fn notes_come_before_the_steps_they_sit_above() {
+        let mut walk = walk_of("J", vec![(Verdict::Unspecified, "ada does Nope on Desk")]);
+        walk.notes = vec![note(2, "uses SignsUp", "refused")];
+        let document = document("walk", "j.journey", &[walk], None);
+        let lines: Vec<&Value> = document["diagnostics"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .map(|d| &d["location"]["line"])
+            .collect();
+        assert_eq!(lines, [&json!(2), &json!(9)]);
+    }
+
+    /// The CLI's `uses` rows carry what the line asked for and why it was
+    /// refused, as the library's report does.
+    #[test]
+    fn a_use_says_what_it_asked_for_and_why_it_was_refused() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        let mut refused = ground(false);
+        refused.handed = Vec::new();
+        refused.asked =
+            vec![inspect_journey::Handed { from: "member".to_owned(), to: "ines".to_owned() }];
+        refused.refused = vec!["`SignsUp` binds no `member` to hand over".to_owned()];
+        walk.ground = vec![refused];
+        let found = finding(&walk);
+        let used = &found["uses"][0];
+        assert_eq!(used["handed"], json!([]), "{found:#}");
+        assert_eq!(used["asked"], json!([{ "from": "member", "to": "ines" }]));
+        assert_eq!(used["refused"], json!(["`SignsUp` binds no `member` to hand over"]));
+    }
+
+    /// What a journey this one stands on said is on that journey's lines, and
+    /// maybe in another file: none of it is a diagnostic in this one. Line 18
+    /// here is past the end of the file it would have been pinned to.
+    #[test]
+    fn a_used_journeys_notes_are_not_pinned_to_this_file() {
+        let mut walk = walk_of("Consumer", vec![(Verdict::Specified, "then x = 1")]);
+        let carried = note(18, "uses Missing", "no journey called `Missing` was read");
+        walk.notes =
+            vec![note(3, "cast ada: Ghost", "the spec has no entity `Ghost`"), carried.clone()];
+        walk.carried = vec![carried];
+        let document = document("walk", "a.journey", &[walk], None);
+        let lines: Vec<&Value> = document["diagnostics"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .map(|d| &d["location"]["line"])
+            .collect();
+        assert_eq!(lines, [&json!(3)], "{document:#}");
+    }
+
+    /// A note said here and the same note carried up from below are two notes:
+    /// taking the carried one out leaves this journey's.
+    #[test]
+    fn a_note_said_here_and_below_is_still_said_here() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        let said = note(2, "uses Gone", "no journey called `Gone` was read");
+        walk.notes = vec![said.clone(), said.clone()];
+        walk.carried = vec![said];
+        let document = document("walk", "j.journey", &[walk], None);
+        assert_eq!(document["diagnostics"].as_array().map(Vec::len), Some(1), "{document:#}");
+    }
+
+    /// A use that did not hold is said on the line that named it, in this
+    /// file, with how it came out — the one place this file met it.
+    #[test]
+    fn a_use_that_did_not_hold_is_a_diagnostic_on_its_line() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        let mut fell = ground(false);
+        fell.verdict = Verdict::Unspecified;
+        fell.held = 1;
+        fell.of = 2;
+        fell.asked =
+            vec![inspect_journey::Handed { from: "user".to_owned(), to: "ines".to_owned() }];
+        let mut after = ground(true);
+        after.line = 1;
+        after.verdict = Verdict::Undecided;
+        walk.ground = vec![after, fell, ground(false)];
+        let document = document("walk", "j.journey", &[walk], None);
+        let diagnostics = document["diagnostics"].as_array().expect("an array");
+        assert_eq!(diagnostics.len(), 2, "only the two that did not hold: {document:#}");
+        assert_eq!(diagnostics[0]["location"]["line"], 1);
+        assert_eq!(diagnostics[0]["severity"], "info");
+        assert_eq!(diagnostics[0]["code"], "allium.journey.undecided");
+        assert_eq!(
+            diagnostics[0]["message"],
+            "J: `after SignsUp` — `SignsUp` came out undecided, 1 of 1 step held"
+        );
+        assert_eq!(diagnostics[1]["location"]["line"], 2);
+        assert_eq!(diagnostics[1]["severity"], "warning");
+        assert_eq!(
+            diagnostics[1]["message"],
+            "J: `uses SignsUp with user as ines` — `SignsUp` came out unspecified, 1 of 2 steps held"
+        );
+    }
+
+    /// A use that handed nothing over is named as written: `uses X`.
+    #[test]
+    fn a_bare_use_that_did_not_hold_is_named_as_written() {
+        let mut walk = walk_of("J", vec![(Verdict::Specified, "then x = 1")]);
+        let mut fell = ground(false);
+        fell.verdict = Verdict::Unspecified;
+        walk.ground = vec![fell];
+        let document = document("walk", "j.journey", &[walk], None);
+        assert_eq!(
+            document["diagnostics"][0]["message"],
+            "J: `uses SignsUp` — `SignsUp` came out unspecified, 1 of 1 step held"
         );
     }
 }

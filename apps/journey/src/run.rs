@@ -195,6 +195,7 @@ fn statically(
         // cast the spec cannot supply as specified, with no diagnostics and
         // exit 0 — the one answer this tool must never give.
         notes: inspect_journey::notes_outside_steps(journey, &notes),
+        carried: Vec::new(),
     }
 }
 

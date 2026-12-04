@@ -144,12 +144,13 @@ impl Walker<'_> {
     /// an `after:` and a `uses:` is still a circle.
     pub(crate) fn walk_use(&mut self, used: &Use, everything: &[Journey], chain: &mut Vec<String>) {
         let named = &used.journey;
-        // `after X` where `after:` has always said it, on no line, so a report
-        // that has never used `uses:` reads as it always did.
-        let (about, line, circle) = match used.renames {
-            None => (format!("after {named}"), 0, "continue from each other"),
-            Some(_) => (format!("uses {named}"), used.line, "stand on each other"),
+        // On the line that named it, `after:` as much as `uses:`: a fault in
+        // either is the author's to go to, and the line is where it was written.
+        let (about, circle) = match used.renames {
+            None => (format!("after {named}"), "continue from each other"),
+            Some(_) => (format!("uses {named}"), "stand on each other"),
         };
+        let line = used.line;
         if chain.iter().any(|earlier| earlier == named) {
             chain.push(named.clone());
             self.notes.push(crate::Outcome {
@@ -234,8 +235,14 @@ impl Walker<'_> {
         // says nothing more — and cannot be keyed by what it says.
         let said: Vec<crate::Outcome> = self.notes.split_off(mark);
         let notes: Vec<check::Verdict> = said.iter().map(|note| note.verdict).collect();
+        // Only the journey being walked is at the bottom of the chain: what
+        // reaches it from here was said on another journey's lines.
+        let carried = chain.len() == 1;
         for note in said {
             if used.renames.is_none() || !self.notes.contains(&note) {
+                if carried {
+                    self.carried.push(note.clone());
+                }
                 self.notes.push(note);
             }
         }

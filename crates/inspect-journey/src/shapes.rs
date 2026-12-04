@@ -273,6 +273,19 @@ pub struct Walk {
     /// is a requirement nobody has met — and a cast naming a type the spec
     /// does not have is exactly that, one line before the steps begin.
     pub notes: Vec<Outcome>,
+    /// Which of [`Walk::notes`] came up from a journey this one stands on.
+    ///
+    /// Their lines are that journey's lines, and it may be in another file, so
+    /// whatever points a reader at a line of *this* journey's file leaves
+    /// these out: the journey that said them is walked too, and says them
+    /// where they were written. They stay in `notes` because they count —
+    /// a use whose cast is nobody did not hold, and neither did this.
+    ///
+    /// Not sent to the browser: the panel reads `notes`, and this is how the
+    /// command-line document tells one file's lines from another's.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub carried: Vec<Outcome>,
 }
 
 impl Walk {
@@ -319,12 +332,28 @@ pub fn notes_outside_steps(journey: &Journey, notes: &[check::Note]) -> Vec<Outc
 /// What a journey line outside the steps is about, for reporting.
 ///
 /// The check reports a line and a message; a reader needs to know which part
-/// of the journey the line *was*. Cast and `given` — the journey's own or its
-/// file's world — are the only places a note can land outside a step, so those
-/// are the ones it names.
+/// of the journey the line *was*. A `uses:` line, cast and `given` — the
+/// journey's own or its file's world — are the places a note can land outside
+/// a step, so those are the ones it names.
 fn describes(journey: &Journey, line: usize) -> String {
     if let Some(member) = journey.cast.iter().find(|member| member.line == line) {
         return format!("cast {}: {}", member.name, member.type_expr);
+    }
+    // As the text report names a use, so a refused hand-over is quoted the
+    // same way wherever it is read.
+    if let Some((used, renames)) = journey
+        .uses
+        .iter()
+        .find(|used| used.line == line)
+        .and_then(|used| used.renames.as_ref().map(|renames| (used, renames)))
+    {
+        let handed: Vec<String> =
+            renames.iter().map(|rename| format!("{} as {}", rename.from, rename.to)).collect();
+        return if handed.is_empty() {
+            format!("uses {}", used.journey)
+        } else {
+            format!("uses {} with {}", used.journey, handed.join(", "))
+        };
     }
     // The file's world too: the checker reads a word the world writes, and a
     // note about one is a note about a `given` line like any other.

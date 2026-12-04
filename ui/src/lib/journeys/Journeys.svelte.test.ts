@@ -1164,7 +1164,7 @@ describe("Journeys · what a use says when it did not go to plan", () => {
   const wrongName = {
     ...walk("WrongName", [line("specified", "then x = 1")]),
     ground: [use({ handed: [], asked: [{ from: "member", to: "ines" }], refused: [refusal] })],
-    notes: [{ line: 3, verdict: "unspecified" as const, about: "line 3", detail: refusal }],
+    notes: [{ line: 3, verdict: "unspecified" as const, about: "uses SignsUp with member as ines", detail: refusal }],
   };
 
   // The Rust side has always counted it; the list, the heading and the map

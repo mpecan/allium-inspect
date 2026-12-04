@@ -605,7 +605,10 @@ The rules, each chosen so that nothing a use does is invisible:
   first, and so is a call answered again in a `given`: the later is what holds.
 - **Every use is ground.** It is reported as `after:` is, with what it handed
   over, and a use that did not hold caps this journey's verdict. So does a use
-  two levels down.
+  two levels down. In the JSON each entry under `uses` carries `handed`,
+  `asked` — the names as the line wrote them — and `refused`, why any of it
+  was refused, so a use refused into handing over nothing does not read as
+  one that held.
 - **Stipulations travel with their source**, marked `through SomeoneJoins (as
   ines)` — or `through Wrap → SomeoneJoins (as ines)` when a use's journey used it.
   A journey used twice tells the ledger the same thing once.
@@ -1967,3 +1970,17 @@ allium-inspect --journeys journeys/ specs/    # in the browser
 Exit `0` nothing to say, `1` something reported, `2` nothing to read. `--report`
 exits 0 anyway, which is the mode a journey is *written* in: the steps the spec
 cannot support are the backlog, not an error.
+
+In `walk`'s JSON, every line of a journey that did not hold is a diagnostic at
+that line, with why: a step's clauses, and what sits above the steps — a
+`uses:` or `after:` line naming no journey, or refused what it hands over, a
+cast member the spec cannot supply, a `given` the walk could not write. A
+journey it stands on that did not hold is a diagnostic on the `uses:` or
+`after:` line that named it, saying how it came out; why is in that journey's
+own diagnostics, at its own lines and in its own file's document, never
+repeated at a line of this one.
+
+`check` gives the same diagnostics for a journey's own steps and cast, and
+refuses a `uses:` line handing over a name its journey never binds. It walks no
+journey, so a `uses:` or `after:` naming no journey, and a used journey that
+did not hold, are `walk`'s to report.

@@ -310,6 +310,27 @@ journey Misnamed {
     assert!(why.contains("`SomeoneJoins` binds no `member`"), "{why}");
     assert!(why.contains("`user`"), "{why}");
     assert_eq!(walk.ground[0].handed, [], "nothing handed over");
+    // Named as written, as the report names a use, rather than `line 2`: the
+    // note is what a diagnostic quotes, and a number says nothing about which
+    // line of the journey it was.
+    assert_eq!(note.about, "uses SomeoneJoins with member as ada");
+}
+
+/// A note on a `uses:` line that hands nothing over names the use alone, as
+/// the report does — never a bare `line 3`, and never a `with` that was not
+/// written.
+#[test]
+fn a_note_on_a_bare_use_names_the_journey_it_uses() {
+    let journeys = parse("journey Bare {\n    uses: SomeoneJoins\n}\n").expect("parses");
+    let notes = inspect_journey::notes_outside_steps(
+        &journeys[0],
+        &[inspect_journey::Note {
+            line: 2,
+            verdict: Verdict::Unspecified,
+            message: "refused".to_owned(),
+        }],
+    );
+    assert_eq!(notes[0].about, "uses SomeoneJoins");
 }
 
 // --- rule 5: the file's world is laid out once ----------------------------
@@ -995,4 +1016,68 @@ journey AfterOpening {
     let walk = walk(&journeys[1], &journeys, &graph, &program, &sources);
     held(&walk);
     assert_eq!(instances(&walk, "Member"), 1, "laid out once");
+}
+
+/// What a used journey says outside its steps is its own lines, which may be
+/// in another file: it is carried up for the verdict, and said to be carried,
+/// so a document of this journey's file does not point at a line of another.
+#[test]
+fn what_a_used_journey_says_is_marked_as_carried() {
+    let walk = walked(
+        "\
+journey Setup {
+    uses: Missing
+}
+
+journey Consumer {
+    uses: Setup
+    1. look
+        then 1 = 1
+}",
+        "Consumer",
+    );
+    let missing: Vec<_> = walk.notes.iter().filter(|note| note.about == "uses Missing").collect();
+    assert_eq!(missing.len(), 1, "still counted: {:#?}", walk.notes);
+    assert_eq!(walk.carried, [missing[0].clone()], "and said to be Setup's");
+}
+
+/// The journey's own notes are not carried, even beside a use that is.
+#[test]
+fn a_journeys_own_notes_are_not_carried() {
+    let walk = walked(
+        "\
+journey Mid {
+    after: Nope
+}
+
+journey Outer {
+    after: Mid
+    uses: AlsoNowhere
+}",
+        "Outer",
+    );
+    let carried: Vec<&str> = walk.carried.iter().map(|note| note.about.as_str()).collect();
+    assert_eq!(carried, ["after Nope"], "{:#?}", walk.notes);
+    assert!(walk.notes.iter().any(|note| note.about == "uses AlsoNowhere"), "{:#?}", walk.notes);
+}
+
+/// `after:` naming no journey is said on the `after:` line, as a `uses:` line
+/// naming none is said on its own.
+#[test]
+fn an_after_naming_no_journey_is_said_on_its_line() {
+    let walk = walked(
+        "\
+journey Lost {
+    after: NobodyWroteThis
+    1. look
+        then 1 = 1
+}",
+        "Lost",
+    );
+    let note = walk
+        .notes
+        .iter()
+        .find(|note| note.about == "after NobodyWroteThis")
+        .expect("the after line is reported");
+    assert_eq!(note.line, at(2), "{note:#?}");
 }

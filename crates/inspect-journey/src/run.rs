@@ -96,6 +96,7 @@ pub fn walk(
         firings: 0,
         moved: false,
         notes: Vec::new(),
+        carried: Vec::new(),
         unwritten: Vec::new(),
         assumed: inspect_sim::Notes::default(),
     };
@@ -139,6 +140,7 @@ pub fn walk(
         inherited: walker.inherited,
         ground,
         notes,
+        carried: walker.carried,
     }
 }
 
@@ -251,6 +253,8 @@ pub(crate) struct Walker<'a> {
     /// consumer filtered notes by *clause* line and neither of these sits on
     /// one — so a journey whose cast is nobody reported as satisfied.
     pub(crate) notes: Vec<Outcome>,
+    /// Which of `notes` a journey this one stands on said: see `Walk::carried`.
+    pub(crate) carried: Vec<Outcome>,
     /// `given` lines the walk did not write, and why: see `Walker::unwritten`.
     pub(crate) unwritten: Vec<Outcome>,
     /// What the step being walked relied on a convention for: see
