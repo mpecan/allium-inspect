@@ -43,7 +43,22 @@
    * changes a verdict or adds a use between two journeys already drawn;
    * without this the boxes would keep saying what they said before.
    */
-  const said = $derived(JSON.stringify([drawn.nodes.map((node) => node.summary), drawn.edges]));
+  const said = $derived(
+    JSON.stringify([drawn.nodes.map((node) => node.summary), drawn.edges, [...drawn.dashed]]),
+  );
+  /**
+   * What each stroke means, for the kinds of arrow drawn. A dashed line is a
+   * convention nobody guesses, and the labels that also say it are the first
+   * thing to go unreadable on a map zoomed out to fit.
+   */
+  const key = $derived([
+    ...(drawn.edges.length > drawn.dashed.size
+      ? [{ said: "after:", dash: null, title: "continues where that journey ended" }]
+      : []),
+    ...(drawn.dashed.size > 0
+      ? [{ said: "uses:", dash: "5 4", title: "walks that journey first, as setup" }]
+      : []),
+  ]);
   // A verdict is not a diagnostic, and a journey that is not supported yet is
   // a backlog item rather than an error: the boxes carry no severity badge.
   const NONE = new Map<string, Severity>();
@@ -68,32 +83,47 @@
         }
       }}
       bare={drawn.nodes.length < 12}
+      dashed={drawn.dashed}
     />
     {/key}
   </div>
-  <p class="prose caveat">
-    {walks.length} journey{walks.length === 1 ? "" : "s"}
-    {#if linked === 0}
-      — none stands on another yet. A journey that starts where another
-      ended says so with <code>after: TheOtherJourney</code>, one that walks
-      another as setup with <code>uses: TheOtherJourney with name as other</code>,
-      and either is drawn here with an arrow from it.
-    {:else}
-      · {linked} stand{linked === 1 ? "s" : ""} on another · pick one to read its
-      steps
-      {#if alone > 0}
-        ·
-        {#if narrowed}
-          {alone} in no chain {alone === 1 ? "is" : "are"} not drawn
-          <button type="button" class="more" onclick={() => (everything = true)}>Draw them too</button>
-        {:else}
-          <button type="button" class="more" onclick={() => (everything = false)}>
-            Only the {chained.size} in a chain
-          </button>
+  <div class="foot">
+    <p class="prose caveat">
+      {walks.length} journey{walks.length === 1 ? "" : "s"}
+      {#if linked === 0}
+        — none stands on another yet. A journey that starts where another
+        ended says so with <code>after: TheOtherJourney</code>, one that walks
+        another as setup with <code>uses: TheOtherJourney with name as other</code>,
+        and either is drawn here with an arrow from it.
+      {:else}
+        · {linked} stand{linked === 1 ? "s" : ""} on another · pick one to read its
+        steps
+        {#if alone > 0}
+          ·
+          {#if narrowed}
+            {alone} in no chain {alone === 1 ? "is" : "are"} not drawn
+            <button type="button" class="more" onclick={() => (everything = true)}>Draw them too</button>
+          {:else}
+            <button type="button" class="more" onclick={() => (everything = false)}>
+              Only the {chained.size} in a chain
+            </button>
+          {/if}
         {/if}
       {/if}
+    </p>
+    {#if key.length > 0}
+      <ul class="key" aria-label="What the arrows mean">
+        {#each key as kind (kind.said)}
+          <li title={kind.title}>
+            <svg width="26" height="8" aria-hidden="true">
+              <line x1="1" y1="4" x2="25" y2="4" stroke-dasharray={kind.dash} />
+            </svg>
+            <code>{kind.said}</code>
+          </li>
+        {/each}
+      </ul>
     {/if}
-  </p>
+  </div>
 </div>
 
 <style>
@@ -107,6 +137,34 @@
     min-height: 0;
     position: relative;
   }
+  /* Beside the caption rather than over the canvas: a map fitted to its
+   * frame can put a box in any corner, and a key over a box hides it. */
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-3);
+    border-top: 1px solid var(--line);
+  }
+  .key {
+    display: flex;
+    flex-shrink: 0;
+    gap: var(--gap-3);
+    margin: 0;
+    padding: 0 var(--gap-3) 0 0;
+    list-style: none;
+    font-size: var(--t-micro);
+    color: var(--ink-dim);
+  }
+  .key li {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-1);
+  }
+  .key line {
+    stroke: var(--edge);
+    stroke-width: 1.5;
+  }
   .more {
     padding: 0 var(--gap-1);
     font-size: inherit;
@@ -118,6 +176,5 @@
     padding: var(--gap-2) var(--gap-3);
     font-size: var(--t-micro);
     color: var(--ink-dim);
-    border-top: 1px solid var(--line);
   }
 </style>

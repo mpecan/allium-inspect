@@ -374,9 +374,16 @@ obligations a *spec* owes.
    **How the journeys join.** *Map* draws every journey that stands on another
    — `after:`, or `uses:` with the names a use hands over — as a box, with one
    arrow from each journey it stands on, saying how many uses it carries and
-   who they made (`×2 · as ines, omar`); the journey being read has its arrows
-   lit. The caption counts the ones in no chain and draws them on request. A
-   journey's *Stands on* names each one below it as a link, with its own
+   which of the used journey's names became which (`×2 · user→ines,
+   user→omar`). An `after:` arrow is solid and reads `then`; one standing only
+   for `uses:` lines is dashed, so the two are told apart when the map is
+   zoomed out past reading its labels, and a key beside the caption below the
+   map says which is which. A name handed over as itself is spelled the same
+   way, `copy→copy`, so every name on an arrow reads as a hand-over. The
+   journey being read has its arrows lit, by colour rather than by the moving
+   dash the spec views use, which here would read as `uses:`. The caption
+   counts the ones in no chain and draws them on request. A journey's
+   *Stands on* names each one below it as a link, with its own
    verdict, what it asked for and the line it was written on — and a refused
    hand-over struck through, with why, and what its `given:` started it from
    folded under it. A journey that itself stands on others says *stands on N

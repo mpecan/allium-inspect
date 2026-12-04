@@ -1280,6 +1280,29 @@ describe("Journeys · how they join, and where they go in the spec", () => {
     expect(container.querySelector(".ground details.below")).toBeNull();
   });
 
+  // A dash is a convention nobody guesses; the caption says what each line
+  // means, and only for the kinds the map has.
+  it("says which line is after: and which is uses:, for the kinds the map draws", async () => {
+    const lends = {
+      ...walk("Lends", [line("specified", "ines does Lend")]),
+      ground: [{ ...ground("SignsUp"), kept: false, asked: [{ from: "user", to: "ines" }] }],
+    };
+    const { container, unmount } = render(Journeys, { report: report([signsUp, buys]), failure: null });
+    await fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    const said = () =>
+      [...container.querySelectorAll(".key li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(said()).toEqual(["after:"]);
+    unmount();
+    const both = render(Journeys, { report: report([signsUp, buys, lends]), failure: null });
+    await fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(
+      [...both.container.querySelectorAll(".key li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim()),
+    ).toEqual(["after:", "uses:"]);
+    // Each line drawn as the arrows are: the dashed one dashed.
+    const lines = [...both.container.querySelectorAll(".key li line")];
+    expect(lines.map((l) => l.getAttribute("stroke-dasharray"))).toEqual([null, "5 4"]);
+  });
+
   it("says how to join journeys when none are joined yet", async () => {
     render(Journeys, { report: report([signsUp]), failure: null });
     await fireEvent.click(screen.getByRole("button", { name: "Map" }));

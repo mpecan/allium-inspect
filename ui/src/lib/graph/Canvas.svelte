@@ -15,7 +15,6 @@
     MiniMap,
     SvelteFlow,
     type Edge as FlowEdge,
-    MarkerType,
     type Node as FlowNode,
   } from "@xyflow/svelte";
   import { untrack } from "svelte";
@@ -33,7 +32,7 @@
   import { layout } from "./layout";
   import type { Point } from "./route";
   import { minimapColour } from "./minimap";
-  import { paint } from "./paint";
+  import { paint, paintEdges } from "./paint";
   import type { Trace } from "./trace";
 
   interface Props {
@@ -66,6 +65,11 @@
      * for the simulator — and each remount would start a worker of its own.
      */
     engine: Engine;
+    /**
+     * The edges drawn with a broken line, by `edgeKey` — for a picture whose
+     * arrows are of two kinds. Left out, every arrow is drawn alike.
+     */
+    dashed?: ReadonlySet<string> | null;
   }
 
   const {
@@ -81,6 +85,7 @@
     onopen,
     bare = false,
     engine,
+    dashed = null,
   }: Props = $props();
 
   /**
@@ -205,58 +210,9 @@
     flowNodes = paint(placed, untrack(() => flowNodes), selected, trace);
   });
 
-  const paintedEdges = $derived.by(() => {
-    const onPath = new Set(
-      trace ? [...trace.edges].map((edge) => `${edge.from}->${edge.to}`) : [],
-    );
-    return edges.map((edge, index) => {
-      const key = `${edge.from}->${edge.to}`;
-      const traced = trace !== null && onPath.has(key);
-      const lit = trace === null || traced;
-      return {
-        id: `e${index}:${key}`,
-        type: "routed",
-        data: { points: routes.get(index), labelAt: labels.get(index) },
-        source: edge.from,
-        target: edge.to,
-        // Labelled only on a traced path. A real spec set has hundreds of
-        // edges, and a label on every one covers the graph it is describing —
-        // the reader is following one chain, and that is the one worth naming.
-        //
-        // The modules view is the exception, because there the label *is* the
-        // content: an edge weighted 16 and an edge weighted 1 are different
-        // relationships, and hiding that leaves five boxes joined by arrows
-        // that all look alike. It can afford it — one node per file means ten
-        // edges where the others have hundreds.
-        label: traced || view === "modules" ? edge.label : undefined,
-        animated: traced,
-        // Opacity mixed into the stroke rather than set as a property: the
-        // property applies to the arrowhead too, and an edge that recedes
-        // correctly leaves a head too faint to read a direction from. The line
-        // stays background; the head does not.
-        style: `stroke: ${
-          traced
-            ? "var(--edge-active)"
-            : `color-mix(in srgb, var(--edge) ${lit ? 70 : 14}%, var(--ground-canvas))`
-        }; stroke-width: ${traced ? 1.8 : 1}; opacity: ${traced ? 0.9 : 1};`,
-        // The label is an HTML element, so the emphasis is `color`.
-        labelStyle: traced || view === "modules" ? "color: var(--ink);" : undefined,
-        // Every edge in this model is directed, and in one view the direction
-        // is the whole content: a Copy goes `available -> on_loan` *and*
-        // `on_loan -> available`, and without a head those are one line drawn
-        // twice. Sized down from the library default, which is built for a
-        // canvas of a dozen edges rather than a spec set with hundreds.
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          width: 14,
-          height: 14,
-          color: traced
-            ? "var(--edge-active)"
-            : `color-mix(in srgb, var(--edge) ${lit ? 100 : 16}%, var(--ground-canvas))`,
-        },
-      } satisfies FlowEdge;
-    });
-  });
+  const paintedEdges = $derived(
+    paintEdges(edges, view, trace, { routes, labels }, dashed),
+  );
 
   $effect(() => {
     flowEdges = paintedEdges;

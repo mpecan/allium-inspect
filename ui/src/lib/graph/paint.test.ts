@@ -1,7 +1,8 @@
 import type { Node as FlowNode } from "@xyflow/svelte";
 import { describe, expect, it } from "vitest";
 
-import { paint } from "./paint";
+import type { Edge } from "../api/Edge";
+import { paint, paintEdges } from "./paint";
 import type { Trace } from "./trace";
 
 function placed(id: string): FlowNode {
@@ -88,5 +89,44 @@ describe("paint", () => {
   it("dims nothing when no trace is running", () => {
     const painted = paint([placed("a"), placed("b")], [], null, null);
     expect(painted.every((node) => node.data.dimmed === false)).toBe(true);
+  });
+});
+
+function edge(from: string, to: string): Edge {
+  return { from, to, kind: "triggers", label: `${from} to ${to}`, span: null };
+}
+
+const NOWHERE = { routes: new Map(), labels: new Map() };
+
+describe("paintEdges", () => {
+  it("animates and labels the traced edges, and only those, outside the modules view", () => {
+    const edges = [edge("a", "b"), edge("b", "c")];
+    const traced: Trace = { nodes: new Set(["a", "b"]), edges: new Set([edges[0]!]), depth: 1 };
+    const painted = paintEdges(edges, "flow", traced, NOWHERE, null);
+    expect(painted.map((flow) => [flow.animated, flow.label])).toEqual([
+      [true, "a to b"],
+      [false, undefined],
+    ]);
+    expect(painted.every((flow) => !String(flow.style).includes("dasharray"))).toBe(true);
+  });
+
+  it("dashes the edges it is told to, and leaves the rest solid", () => {
+    const edges = [edge("a", "b"), edge("b", "c")];
+    const painted = paintEdges(edges, "modules", null, NOWHERE, new Set(["b->c"]));
+    expect(painted.map((flow) => String(flow.style).includes("stroke-dasharray: 5 4"))).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  // Svelte Flow draws an animated edge dashed. Where a dash already means
+  // something, a lit solid arrow would read as the other kind.
+  it("does not animate a traced edge where the stroke carries a meaning", () => {
+    const edges = [edge("a", "b"), edge("b", "c")];
+    const traced: Trace = { nodes: new Set(["a", "b", "c"]), edges: new Set(edges), depth: 1 };
+    const painted = paintEdges(edges, "modules", traced, NOWHERE, new Set(["b->c"]));
+    expect(painted.map((flow) => flow.animated)).toEqual([false, false]);
+    // Still lit, by colour and weight.
+    expect(painted.every((flow) => String(flow.style).includes("var(--edge-active)"))).toBe(true);
   });
 });
