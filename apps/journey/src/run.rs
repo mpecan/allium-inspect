@@ -501,14 +501,14 @@ mod tests {
         let file = dir.join("refused.journey");
         std::fs::write(
             &file,
-            "journey SheBorrowsOneNobodyCanFind {
+            "journey SomeoneBorrowsOneNobodyCanFind {
     cast:
         ada:  Member
         copy: catalogue/Copy
     given:
         ada.is_at_limit = false
         copy.status = lost
-    1. she tries to borrow it
+    1. they try to borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
 }
 ",

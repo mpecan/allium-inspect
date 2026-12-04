@@ -117,7 +117,7 @@ mod tests {
 journey First {
     goal: something
 
-    1. she points at it
+    1. they point at it
         ada does Look(ada) on Shelf
         then Looked fires
 
@@ -143,7 +143,7 @@ journey Second {
     fn a_step_stops_where_the_next_one_starts() {
         assert_eq!(
             texts().get(&StepId::new("First", 1)).map(String::as_str),
-            Some("1. she points at it\nada does Look(ada) on Shelf\nthen Looked fires")
+            Some("1. they point at it\nada does Look(ada) on Shelf\nthen Looked fires")
         );
     }
 
@@ -188,7 +188,7 @@ journey Second {
     /// And the point of comparing at all: a rewording is.
     #[test]
     fn rewording_a_step_changes_what_it_says() {
-        let reworded = SOURCE.replace("she points at it", "she points at the directory");
+        let reworded = SOURCE.replace("they point at it", "they point at the directory");
         let journeys = parse(&reworded).expect("the reworded fixture parses");
         let after = step_texts(&reworded, &journeys);
         assert_ne!(after.get(&StepId::new("First", 1)), texts().get(&StepId::new("First", 1)));
@@ -203,7 +203,7 @@ journey Second {
 journey Wrapped {
     goal: something
 
-    1. she borrows one
+    1. they borrow one
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
 }
@@ -225,7 +225,7 @@ journey Wrapped {
 journey Wrapped {
     goal: something
 
-    1. she borrows one
+    1. they borrow one
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
         then loan.status = open

@@ -47,7 +47,7 @@ fn a_collection_of_an_entity_the_spec_does_not_have_is_not_a_refusal() {
         "journey J {
     cast:
         ada: Member
-    1. she joins a species
+    1. they join a species
         then ada in Dragons
 }",
     );
@@ -63,7 +63,7 @@ fn a_collection_of_an_entity_the_spec_does_not_have_is_not_a_refusal() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she is one of them
+    1. they are one of them
         then ada in Members
         then copy in Copies
         then copy in Copy
@@ -81,7 +81,7 @@ fn a_collection_of_an_entity_the_spec_does_not_have_is_not_a_refusal() {
     cast:
         Ada:  Member
         copy: catalogue/Copy
-    1. she is not a collection
+    1. they are not a collection
         then copy in Ada
 }",
     );
@@ -100,7 +100,7 @@ fn an_act_given_the_wrong_number_of_arguments_says_so() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she borrows it with a flourish
+    1. they borrow it with a flourish
         ada does MemberBorrows(ada, copy, ada) on MemberShelf
 }",
     );
@@ -117,7 +117,7 @@ fn an_act_given_the_wrong_number_of_arguments_says_so() {
         "journey J {
     cast:
         ada: Member
-    1. she borrows nothing in particular
+    1. they borrow nothing in particular
         ada does MemberBorrows(ada) on MemberShelf
 }",
     );
@@ -131,7 +131,7 @@ fn an_act_given_the_wrong_number_of_arguments_says_so() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -147,7 +147,7 @@ fn a_surface_the_spec_does_not_have_is_a_requirement() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she looks at a screen nobody built
+    1. they look at a screen nobody built
         ada does MemberBorrows(ada, copy) on ReadingRoom
 }",
     );
@@ -164,7 +164,7 @@ fn an_act_offered_by_another_surface_says_which() {
         "journey J {
     cast:
         ada: Member
-    1. she borrows at the wrong counter
+    1. they borrow at the wrong counter
         ada does MemberBorrows(ada) on CatalogueDesk
 }",
     );
@@ -183,8 +183,8 @@ fn an_act_offered_by_another_surface_says_which() {
 
 /// The distinction the whole tool turns on, one line lower down.
 ///
-/// `then his.ended_by = ada` against an entity that declares no `ended_by`
-/// used to come back "his.ended_by is unknown" — which reads as *this tool
+/// `then bobs.ended_by = ada` against an entity that declares no `ended_by`
+/// used to come back "bobs.ended_by is unknown" — which reads as *this tool
 /// could not work it out* — when the answer is that the specification does
 /// not have it. That is a requirement, and a journey written first is mostly
 /// made of them.
@@ -194,7 +194,7 @@ fn asserting_a_field_the_entity_does_not_declare_is_a_requirement() {
         "journey J {
     cast:
         ada: Member
-    1. she has something the spec never gave her
+    1. they have something the spec never gave them
         then ada.favourite_shelf = 3
 }",
     );
@@ -214,7 +214,7 @@ fn a_computed_field_is_one_the_entity_declares() {
         "journey J {
     cast:
         ada: Member
-    1. she is within her limit
+    1. they are within their limit
         then ada.open_loan_count = 0
         then ada.is_at_limit = false
 }",
@@ -231,7 +231,7 @@ fn a_longer_walk_is_left_alone_rather_than_reported_wrongly() {
         "journey J {
     cast:
         ada: Member
-    1. she counts what she has out
+    1. they count what they have out
         then ada.open_loans.count = 0
 }",
     );
@@ -249,7 +249,7 @@ fn saying_which_one_of_an_unscoped_surface_is_reported() {
     cast:
         ada: Member
         bob: Member
-    1. she looks at a shelf that is not scoped to anybody
+    1. they look at a shelf that is not scoped to anybody
         ada sees ada.name on MemberShelf in bob
 }",
     );
@@ -268,7 +268,7 @@ fn saying_which_one_of_a_scoped_surface_is_ordinary() {
     cast:
         ada: Member
         bob: Member
-    1. she looks at bob's shelf
+    1. they look at bob's shelf
         ada sees bob.name on MyLoans in bob
 }",
     );
@@ -281,7 +281,7 @@ fn an_act_nobody_offers_says_that_instead() {
         "journey J {
     cast:
         ada: Member
-    1. she does something nobody specified
+    1. they do something nobody specified
         ada does MemberDonatesABook(ada) on MemberShelf
 }",
     );
@@ -301,7 +301,7 @@ fn a_value_no_surface_exposes_is_unexposed_rather_than_unspecified() {
     cast:
         ada:  Member
         loan: Loan
-    1. she looks for something the boundary does not carry
+    1. they look for something the boundary does not carry
         ada sees loan.window on MemberShelf
 }",
     );
@@ -317,7 +317,7 @@ fn a_value_the_surface_does_expose_passes_quietly() {
     cast:
         ada:  Member
         loan: Loan
-    1. she reads her own loan
+    1. they read their own loan
         ada sees loan.status on MemberShelf
         ada sees loan.is_late on MemberShelf
         ada sees ada.open_loan_count on MemberShelf
@@ -405,9 +405,9 @@ fn a_step_that_catches_something_binds_it_for_later_steps() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
-    2. she reads it back
+    2. they read it back
         ada sees loan.status on MemberShelf
 }",
     );
@@ -455,16 +455,16 @@ fn an_instance_a_step_catches_can_act_in_the_next_one() {
     // protagonist is nobody, and the author would go add a cast line for
     // something the journey creates.
     let reported = notes(
-        "journey SheRegistersAndThenBorrows {
+        "journey SomeoneRegistersAndThenBorrows {
     cast:
         staff: Staff
         copy:  catalogue/Copy
 
-    1. the desk enrols her
+    1. the desk enrols them
         staff does LibrarianAddsBook(staff, title, medium) on CatalogueDesk
             creating ada: Member
 
-    2. she borrows a copy
+    2. they borrow a copy
         ada does MemberBorrows(ada, copy) on MemberShelf
 }",
     );

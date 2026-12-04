@@ -9,7 +9,8 @@
 //! runs what the world has made true; `fire` runs what the rules have emitted.
 //! The simulator does neither: its step is one step, and it hands both back to
 //! the reader because in the browser a person picks which to follow. A journey
-//! has already picked, twice over — it said time passed, and it said he acted.
+//! has already picked, twice over — it said time passed, and it said they
+//! acted.
 //!
 //! Both are bounded and both remember what they have already run, because a
 //! spec whose rules feed each other is ordinary rather than exceptional.
@@ -32,9 +33,9 @@ impl Walker<'_> {
     ///
     /// The simulator's step is one step: it collects what the rules emitted and
     /// offers those triggers to the reader, because in the browser a person
-    /// picks which to follow. A journey has already picked. `he writes into the
-    /// room` is not a claim about one rule — it is a claim about what the
-    /// specification says happens when he does, and in a real spec set most of
+    /// picks which to follow. A journey has already picked. `they write into
+    /// the room` is not a claim about one rule — it is a claim about what the
+    /// specification says happens when they do, and in a real spec set most of
     /// that is one hop further on. `SendMessage` creates the message and emits
     /// `MessageSent`; `QueueOnSend` waits on that and files the outbox entry,
     /// with no preconditions at all. Stopping at the first rule reported the

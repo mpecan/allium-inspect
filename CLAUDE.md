@@ -375,8 +375,13 @@ the tests would notice the code changing. Only `just mutants` says that.
 Journeys, fixtures, specs, docs and comments use gender-neutral language: a
 role or a plain noun in names (`SomeoneJoins`, not `SheJoins`), and singular
 *they* with the plural verb in sentences (`they borrow it`). The details are in
-`docs/journeys/reference.md`, under *Words that fit anybody*. Older text that
-predates this is being converted; don't add more of it.
+`docs/journeys/reference.md`, under *Words that fit anybody*.
+`crates/inspect-journey/tests/anybody.rs` holds every file in the repository to
+it, except what `.gitignore` keeps out and the generated and quoted ones in its
+`NOT_OURS` list (`CHANGELOG.md` is written from commit messages) — a gendered
+pronoun as a word, or as a piece of a `snake_case` or `CamelCase` name, fails
+the suite. Quoting somebody else's words is the one reason to need one:
+paraphrase, or name the file and the word in its `ALLOWED` list.
 
 ## Commit conventions
 

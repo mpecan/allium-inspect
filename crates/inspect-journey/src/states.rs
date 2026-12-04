@@ -18,7 +18,7 @@
 //!   likely the state meant, and a trigger's parameters carry no types to say
 //!   otherwise.
 //! - *The rule compares that parameter against states.* `PersonCreatesGroup(
-//!   she, "Bruno", genesis, …)` hands an unbound word to a rule that only
+//!   ines, "Bruno", genesis, …)` hands an unbound word to a rule that only
 //!   stores it, and nothing in that rule is ever asked to match it. Reporting
 //!   it as unspecified would stop a step the spec supports.
 //!

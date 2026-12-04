@@ -279,7 +279,7 @@ mod tests {
             name: name.to_owned(),
             title: inspect_journey::title::readable(name),
             cast: Vec::new(),
-            goal: vec!["she does the thing".to_owned()],
+            goal: vec!["they do the thing".to_owned()],
             ends: vec!["it is done".to_owned()],
             line: 4,
             stipulated: Vec::new(),
@@ -289,7 +289,7 @@ mod tests {
             carried: Vec::new(),
             steps: vec![inspect_journey::Walked {
                 number: 1,
-                title: "she does it".to_owned(),
+                title: "they do it".to_owned(),
                 line: 8,
                 touched: Vec::new(),
                 world: inspect_sim::World::new(),
@@ -466,7 +466,7 @@ mod tests {
         // against anything.
         let walks = [walk_of("J", vec![(Verdict::Specified, "then x = 1")])];
         let finding = &document("walk", "j.journey", &walks, None)["findings"][0];
-        assert_eq!(finding["goal"], "she does the thing");
+        assert_eq!(finding["goal"], "they do the thing");
         assert_eq!(finding["ends"], "it is done");
         assert_eq!(finding["line"], 4);
     }

@@ -1,7 +1,7 @@
 //! Which entity fields a rule's postconditions assign.
 //!
 //! Priya's question — "before I change how this field is written, which rules
-//! write it?" — had no answer anywhere in the tool, and her fallback was reading
+//! write it?" — had no answer anywhere in the tool, and their fallback was reading
 //! a hundred and twelve rules or grepping. The CLI does not say; the graph
 //! carried `creates` and `reads` at entity granularity and nothing at all at
 //! field granularity.

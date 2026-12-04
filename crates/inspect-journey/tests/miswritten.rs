@@ -189,7 +189,7 @@ journey Demands {
     cast:
         ada: Member
         copy: catalogue/Copy
-    1. she renews
+    1. they renew
         ada does MemberRenews(ada) on MemberShelf
             creating renewal: Renewal
         then RenewLoan fires
@@ -217,7 +217,7 @@ journey Busy {
     cast:
         ada: Member
         copy: catalogue/Copy
-    1. she pokes a surface the spec does not have
+    1. they poke a surface the spec does not have
         ada does MemberBorrows(ada, copy) on Nowhere
 }",
     );
@@ -239,7 +239,7 @@ fn report_mode_does_not_excuse_a_journey_written_wrong() {
 journey Gap {
     cast:
         ada: Member
-    1. she renews
+    1. they renew
         ada does MemberRenews(ada) on MemberShelf
 }",
     );

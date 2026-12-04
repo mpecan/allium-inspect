@@ -416,7 +416,7 @@ no identity yet cannot start from a world where they have one, and belongs in th
 file with the others about them.
 
 ```
-journey SheHasNoCopyYet {
+journey AMemberHasNoCopyYet {
     world: none
 
     cast:
@@ -731,6 +731,9 @@ gender:
   `they borrows`. Or repeat the name: `ines borrows it`.
 - **A cast member's name is a person's**, and any name will do; the sentences
   around it still say *they*.
+
+The repository's own journeys, fixtures and docs are held to this by a test,
+`crates/inspect-journey/tests/anybody.rs`; a journey set of your own is not.
 
 Under each step come its clauses, in the order they happen.
 

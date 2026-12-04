@@ -260,7 +260,7 @@ describe("evidence", () => {
    * An unencoded space or slash would be a different path, or a broken one.
    */
   it("encodes a name a harness was free to choose", () => {
-    expect(pictureUrl(frame("her empty list.png"))).toBe("/api/evidence/her%20empty%20list.png");
+    expect(pictureUrl(frame("their empty list.png"))).toBe("/api/evidence/their%20empty%20list.png");
     expect(pictureUrl(frame("a/b.png"))).toBe("/api/evidence/a%2Fb.png");
   });
 });

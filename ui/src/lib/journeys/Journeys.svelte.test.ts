@@ -59,13 +59,13 @@ function walk(
         line: 4,
       },
     ],
-    goal: ["she borrows a copy and brings it back"],
+    goal: ["they borrow a copy and bring it back"],
     ends: ["the copy is back on the shelf"],
     line: 6,
     steps: [
       {
         number: 1,
-        title: "she borrows it",
+        title: "they borrow it",
         line: 8,
         outcomes,
         asides,
@@ -94,7 +94,7 @@ function report(
         path: "specs/journeys/lending.journey",
         name: "lending.journey",
         error,
-        text: "journey ACopyGoesOut {\n    cast:\n        ada: Member\n\n    1. she borrows it\n}\n",
+        text: "journey ACopyGoesOut {\n    cast:\n        ada: Member\n\n    1. they borrow it\n}\n",
         walks,
       },
     ],
@@ -152,7 +152,7 @@ describe("Journeys", () => {
       failure: null,
     });
     expect(
-      screen.getByText(/she borrows a copy and brings it back/),
+      screen.getByText(/they borrow a copy and bring it back/),
     ).toBeTruthy();
     expect(screen.getByText(/the copy is back on the shelf/)).toBeTruthy();
   });
@@ -272,25 +272,25 @@ describe("Journeys", () => {
     expect(heads).toEqual(["Set by TightLimit", "Set by LooseLimit"]);
   });
 
-  // A column of `SheReadsWhatArrivedAndHeIsToldSheDid` is work nobody should
-  // be doing. The identifier is what an evidence marker spells and what
-  // everything keys on, so it stays one hover away rather than going.
+  // A column of `TheReaderReadsWhatArrivedAndTheSenderIsToldTheyDid` is work
+  // nobody should be doing. The identifier is what an evidence marker spells
+  // and what everything keys on, so it stays one hover away rather than going.
   it("heads a journey with its words apart, and keeps the name to hand", () => {
     const one = walk("A", [line("specified", "then x = 1")]);
     render(Journeys, {
       report: report([
         {
           ...one,
-          name: "SheReadsWhatArrived",
-          title: "She Reads What Arrived",
+          name: "TheReaderReadsWhatArrived",
+          title: "The Reader Reads What Arrived",
         },
       ]),
       failure: null,
     });
     const heading = screen.getByRole("heading", {
-      name: "She Reads What Arrived",
+      name: "The Reader Reads What Arrived",
     });
-    expect(heading.getAttribute("title")).toBe("SheReadsWhatArrived");
+    expect(heading.getAttribute("title")).toBe("TheReaderReadsWhatArrived");
   });
 
   // A list of lines cannot be given for the end state of another journey — it
@@ -713,12 +713,12 @@ describe("Journeys cast panel", () => {
 
     const picture = {
       step: "ACopyGoesOut.1",
-      image: "01-she-borrows-it.png",
-      caption: "the copy in her hands",
+      image: "01-they-borrow-it.png",
+      caption: "the copy in their hands",
       passed: true,
       taken_at: "2026-08-24T09:00:00Z",
       source: null,
-      said: "1. she borrows it",
+      said: "1. they borrow it",
       tags: {},
     };
 
@@ -732,9 +732,9 @@ describe("Journeys cast panel", () => {
         failure: null,
       });
 
-      const shot = screen.getByRole("img", { name: "the copy in her hands" });
+      const shot = screen.getByRole("img", { name: "the copy in their hands" });
       expect(shot.getAttribute("src")).toBe(
-        "/api/evidence/01-she-borrows-it.png",
+        "/api/evidence/01-they-borrow-it.png",
       );
     });
 
@@ -763,15 +763,15 @@ describe("Journeys cast panel", () => {
           [walk("ACopyGoesOut", [line("specified", "ada does Borrow")])],
           null,
           standing("stale", {
-            frames: [{ ...picture, said: "1. she takes one off the shelf" }],
-            says_now: "1. she borrows it",
+            frames: [{ ...picture, said: "1. they take one off the shelf" }],
+            says_now: "1. they borrow it",
           }),
         ),
         failure: null,
       });
 
-      expect(screen.getByText("1. she takes one off the shelf")).toBeTruthy();
-      expect(screen.getByText("1. she borrows it")).toBeTruthy();
+      expect(screen.getByText("1. they take one off the shelf")).toBeTruthy();
+      expect(screen.getByText("1. they borrow it")).toBeTruthy();
       expect(screen.getByText(/reworded after this was taken/)).toBeTruthy();
     });
 
@@ -813,7 +813,7 @@ describe("Journeys cast panel", () => {
       });
 
       const button = screen.getByRole("button", {
-        name: "the copy in her hands",
+        name: "the copy in their hands",
       });
       expect(button.getAttribute("aria-pressed")).toBe("false");
 
@@ -847,7 +847,7 @@ describe("Journeys cast panel", () => {
       it("shows every picture of a step until the reader narrows", () => {
         render(Journeys, { report: tagged(), failure: null });
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(2);
       });
 
@@ -883,7 +883,7 @@ describe("Journeys cast panel", () => {
         );
 
         const shown = screen.getAllByRole("img", {
-          name: "the copy in her hands",
+          name: "the copy in their hands",
         });
         expect(shown).toHaveLength(1);
         expect(shown[0]?.getAttribute("src")).toBe(
@@ -897,12 +897,12 @@ describe("Journeys cast panel", () => {
 
         await fireEvent.change(control, { target: { value: "dark" } });
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(1);
 
         await fireEvent.change(control, { target: { value: "" } });
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(2);
       });
 
@@ -1097,7 +1097,7 @@ describe("Journeys cast panel", () => {
         });
 
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(1);
 
         await fireEvent.change(
@@ -1108,7 +1108,7 @@ describe("Journeys cast panel", () => {
         );
 
         expect(
-          screen.queryByRole("img", { name: "the copy in her hands" }),
+          screen.queryByRole("img", { name: "the copy in their hands" }),
         ).toBeNull();
         expect(
           screen.getByText(/not the way you have asked to see it/),

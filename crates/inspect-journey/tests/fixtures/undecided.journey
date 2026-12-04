@@ -9,7 +9,7 @@
 -- to be `available`, and this journey deliberately never says what it is.
 
 journey NobodySaidWhetherTheCopyIsOnTheShelf {
-    goal: Whether she may borrow it turns on the copy's status, and nothing
+    goal: Whether they may borrow it turns on the copy's status, and nothing
           here has said what that is. The honest answer is that nobody knows.
 
     cast:
@@ -19,7 +19,7 @@ journey NobodySaidWhetherTheCopyIsOnTheShelf {
     given:
         ada.open_loan_count = 0
 
-    1. she tries to borrow it
+    1. they try to borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
         then BorrowCopy fires
         then ReturnCopy fires

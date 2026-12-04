@@ -36,7 +36,7 @@ fn line(walk: &Walk, about: &str) -> (Verdict, String) {
         .unwrap_or_else(|| panic!("no line `{about}` in {walk:#?}"))
 }
 
-/// Ada, two groups, her membership of `room`, and a note and a second message
+/// Ada, two groups, their membership of `room`, and a note and a second message
 /// whose groups `given` decides.
 fn journey(given: &str, clauses: &str) -> String {
     format!(
@@ -63,7 +63,7 @@ const MEMBER_OF_ROOM: &str = "        mine.group = room";
 
 // --- the tie settles it ------------------------------------------------------
 
-/// The case as found: a member reading a note in her own group reads it.
+/// The case as found: a member reading a note in their own group reads it.
 #[test]
 fn a_read_whose_guard_ties_the_group_to_the_message_is_at_the_messages_group() {
     let result = walked(&journey(
@@ -212,7 +212,7 @@ fn an_inequality_is_not_a_tie() {
 }
 
 /// Two ties that land on different groups: which one is not the walk's to
-/// pick, whichever she is a member of.
+/// pick, whichever they are a member of.
 #[test]
 fn two_ties_to_different_groups_are_undecided_and_say_so() {
     let clause = "ada does MemberMoves(note, other, ada) on Conversation";

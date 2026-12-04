@@ -5,7 +5,7 @@ import type { Value } from "./Value";
  * What somebody said a call comes back as.
  *
  * Matched on argument *values* rather than on the text: a rule writes
- * `may_invite(group, issuer)` where a journey writes `may_invite(chat, she)`,
+ * `may_invite(group, issuer)` where a journey writes `may_invite(chat, ines)`,
  * and those are the same call about the same two things.
  */
 export type Answer = { call: string, arguments: Array<Value>, value: Value, };

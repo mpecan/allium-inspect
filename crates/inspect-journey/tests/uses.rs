@@ -248,7 +248,7 @@ journey TwoAdas {
 // --- rule 4: handing in somebody who already exists ----------------------
 
 /// Ada joins, then borrows twice. Each borrowing's `user` *is* Ada: handed in,
-/// not made again, so both loans are hers and there is one member.
+/// not made again, so both loans are theirs and there is one member.
 #[test]
 fn a_person_handed_in_is_the_same_person() {
     let walk = walked(
@@ -257,7 +257,7 @@ journey AdaBorrowsTwice {
     uses: SomeoneJoins with user as ada
     uses: SomeoneBorrowsACopy with user as ada, loan as first
     uses: SomeoneBorrowsACopy with user as ada, loan as second
-    1. both are hers
+    1. both are theirs
         then first.member = ada
         then second.member = ada
         then ada.open_loan_count = 2
@@ -347,13 +347,13 @@ world {
         librarian.name = \"Lin\"
 }
 
-journey SheOpensUp {
+journey SomeoneOpensUp {
     1. they are there
         then librarian.name = \"Lin\"
 }
 
 journey AfterOpening {
-    uses: SheOpensUp
+    uses: SomeoneOpensUp
     1. still them
         then librarian.name = \"Lin\"
 }
@@ -1002,13 +1002,13 @@ world {
         desk: Member { name: \"Desk\" }
 }
 
-journey SheOpensUp {
+journey SomeoneOpensUp {
     1. it is there
         then desk.name = \"Desk\"
 }
 
 journey AfterOpening {
-    uses: SheOpensUp
+    uses: SomeoneOpensUp
     1. still there
         then desk.name = \"Desk\"
 }

@@ -79,8 +79,8 @@ before anything is built.
 | answers | did we build it | is it even specified |
 
 They are not the same tool and this does not propose merging them. But a step is
-a sentence in a person's terms in both — *"Ada's phone goes off, and Bruno writes
-to her anyway"* — and the sentences should be able to be the same ones, so that a
+a sentence in a person's terms in both — Ada's phone goes off, and Bruno writes
+to Ada anyway — and the sentences should be able to be the same ones, so that a
 journey rehearsed against the spec becomes the walk that proves it later.
 
 ## The insight the design rests on
@@ -126,41 +126,41 @@ half and not what any of this is for.
 -- are gone from the screen the moment the intent is raised: the window buys the
 -- author a change of mind, not a delay before anything happens.
 journey DeletionCanBeTakenBack {
-    goal: Ada deletes a message everywhere, changes her mind two hours later,
+    goal: Ada deletes a message everywhere, changes their mind two hours later,
           and takes it back before the day is out — and Bruno, who was reading
           it, is told once rather than twice.
 
     cast:
-        ada:        identity/Identity   -- deletes, then thinks better of it
-        her_phone:  identity/Device
-        bruno:      identity/Identity   -- was reading, and is only a bystander
-        his_phone:  identity/Device
+        ada:         identity/Identity   -- deletes, then thinks better of it
+        ada_phone:   identity/Device
+        bruno:       identity/Identity   -- was reading, and is only a bystander
+        bruno_phone: identity/Device
 
     given:
         ada.status = active
-        her_phone.identity = ada
-        her_phone.status = active
+        ada_phone.identity = ada
+        ada_phone.status = active
 
         bruno.status = active
-        his_phone.identity = bruno
-        his_phone.status = active
+        bruno_phone.identity = bruno
+        bruno_phone.status = active
 
         chat: membership/Group {}
         note: messaging/Message { author: ada, group: chat, body: "forget I said that" }
 
     1. ada deletes it everywhere
-        ada does PersonDeletesEverywhere(ada, her_phone, {note}) on Conversation
+        ada does PersonDeletesEverywhere(ada, ada_phone, {note}) on Conversation
         then note.status = tombstoned
         then DeleteIntent#1.status = applied
         then DeleteAcrossMyDevices fires
         ada sees DeleteIntent#1.targets.count on OpenDeletions
 
-    2. bruno's copy goes too, and his screen says so
+    2. bruno's copy goes too, and bruno's screen says so
         bruno cannot see note.body on Conversation
 
-    3. two hours later she takes it back
+    3. two hours later they take it back
         after 2.hours
-        ada does PersonCancelsDeletion(DeleteIntent#1, her_phone) on OpenDeletions
+        ada does PersonCancelsDeletion(DeleteIntent#1, ada_phone) on OpenDeletions
         then DeleteIntent#1.status = cancelled
         then VetoAnnouncement#1 exists
 
@@ -169,10 +169,10 @@ journey DeletionCanBeTakenBack {
 ```
 
 Step 2 is where a journey earns its keep, and it is the shape `just journeys`
-already taught: *"a step asking whether that word was anywhere on screen would be
-answered by the wrong message and pass."* `bruno cannot see note.body` names one
-message. Not "nothing on his screen says that" — *this* message, on *his*
-surface, given *his* membership.
+already taught: *"a step asking whether that word was anywhere on screen would
+be answered by the wrong message and pass."* `bruno cannot see note.body` names
+one message. Not "nothing on Bruno's screen says that" — *this* message, on
+*Bruno's* surface, given *Bruno's* membership.
 
 ## Two people, two states, one world
 
@@ -180,15 +180,15 @@ surface, given *his* membership.
 > different preconditions.
 
 So `cast` is instances, not roles, and each gets its own lines in `given`. Ada
-and Bruno are both `identity/Identity`; her phone is active and his may not be.
-That is the whole of the `just journeys` step 10 — *"Ada's phone goes off, and
-Bruno writes to her anyway"* — and it is a precondition on one instance, not a
+and Bruno are both `identity/Identity`; Ada's phone is active and Bruno's may
+not be. That is the whole of the `just journeys` step 10 — Ada's phone goes off,
+and Bruno writes to Ada anyway — and it is a precondition on one instance, not a
 second world.
 
 One world, many instances, is also what the simulator already does, so nothing
 new is needed to run it. Where two devices genuinely diverge, the spec already
 models it: `OutboxEntry.awaiting` is the set of devices that do not have it yet.
-A journey asserting `his_phone in OutboxEntry#1.awaiting` is asking a question
+A journey asserting `bruno_phone in OutboxEntry#1.awaiting` is asking a question
 the spec can already answer.
 
 ## `given` is precise, and that costs lines
@@ -252,11 +252,12 @@ right vocabulary already, one level down; these are its spec-level counterparts:
 | **remark** | worth a person's attention, and not a reason to stop |
 | **miswritten** | the journey file is written wrong — fix it there, not in the spec |
 
-**unspecified** and **unexposed** are the point of writing journeys first. **unspecified** is a
-requirement nobody has met. **unexposed** is a system that does the right thing
-and tells nobody — and `friend-mesh` has one: `OpenDeletions` exposes deletions
-`where status = applied`, so once an intent settles it vanishes from the only
-screen that ever mentioned it. A second journey states it in one line:
+**unspecified** and **unexposed** are the point of writing journeys first.
+**unspecified** is a requirement nobody has met. **unexposed** is a system that
+does the right thing and tells nobody — and `friend-mesh` has one:
+`OpenDeletions` exposes deletions `where status = applied`, so once an intent
+settles it vanishes from the only screen that ever mentioned it. A second
+journey states it in one line:
 
 ```no-check
 journey DeletionBecomesFinal {
@@ -316,8 +317,8 @@ somebody simply has to state. A journey over a real spec will hit both.
 stipulate ada.active_devices.count = 2
 ```
 
-*Take this as true; I am not asking you to work it out.* The rule is that **every
-stipulation appears at the top of the report**, always:
+*Take this as true; I am not asking you to work it out.* The rule is that
+**every stipulation appears at the top of the report**, always:
 
 ```text
 DeletionCanBeTakenBack — holds, given 2 things it was told rather than shown
@@ -418,18 +419,19 @@ them cheap and because a reader should be told which parts they cannot use yet.
 - **Not branching.** No `if`, no loops.
 - **Not a wireframe.** `sees` says a person can observe a value, never how it
   looks or where.
-- **Not new semantics.** A journey may not assert anything the spec cannot check.
-  A step that needs a new fact is a step asking for that fact to be *specified* —
-  which is the whole point — rather than a place to write it down instead.
+- **Not new semantics.** A journey may not assert anything the spec cannot
+  check. A step that needs a new fact is a step asking for that fact to be
+  *specified* — which is the whole point — rather than a place to write it down
+  instead.
 - **Not a replacement for `just journeys`.** That walks a built app on real
   devices and proves things no simulator can.
 - **Not performance, availability, or error copy.**
 
 ## The thing the example gets wrong, on purpose
 
-`Conversation` faces `membership/Member`. `PersonDeletesEverywhere(owner, device,
-targets)` takes an `identity/Identity`. The journey casts Ada as an Identity and
-has her act on a surface facing a Member.
+`Conversation` faces `membership/Member`. `PersonDeletesEverywhere(owner,
+device, targets)` takes an `identity/Identity`. The journey casts Ada as an
+Identity and has Ada act on a surface facing a Member.
 
 That is either a small inconsistency in the spec or entirely correct — the
 surface faces the member, the act names the identity behind them, a person is

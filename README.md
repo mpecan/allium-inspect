@@ -393,7 +393,7 @@ journey ACopyGoesOutAndComesBack {
         ada.is_at_limit = false
         copy.status = available
 
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
         then loan.status = open
@@ -402,7 +402,7 @@ journey ACopyGoesOutAndComesBack {
     2. a fortnight passes
         after 14.days
 
-    3. she brings it back
+    3. they bring it back
         ada does MemberReturns(loan) on MemberShelf
         then copy.status = available
 
@@ -450,7 +450,7 @@ nothing to read. `--report` exits 0 anyway, which is the mode a journey is
 
 ```
 AReaderRenewsALoan  —  0 of 1 steps hold
-   1. she asks for another three weeks                 unspecified
+   1. they ask for another three weeks                 unspecified
         ada does MemberRenews(ada) on MemberShelf
           no surface offers `MemberRenews`
         then RenewLoan fires

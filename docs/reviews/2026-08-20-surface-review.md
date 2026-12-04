@@ -35,7 +35,7 @@ only faults gives no sense of where the bar already is.
 
 ## F1 — Live reload never reaches the browser
 
-**Ines Okonjo.** Her first check, and the one she said would make her stop.
+**Ines Okonjo.** Their first check, and the one they said would make them stop.
 
 The server watches the spec set and re-ingests on change. The browser never
 finds out. `App.svelte` fetches `/api/spec` once, in a mount effect, and nothing
@@ -55,8 +55,8 @@ api/spec/source/
 all — the SSE endpoint the plan called for was not built.
 
 So Ines saves `delivery.allium`, the server logs `reloaded 353 constructs, 526
-edges`, and her browser goes on showing the graph from whenever she last
-hard-refreshed. She has no way to tell the two apart.
+edges`, and their browser goes on showing the graph from whenever they last
+hard-refreshed. They have no way to tell the two apart.
 
 It is worse when the spec breaks. Appending a malformed rule and saving:
 
@@ -122,7 +122,7 @@ That is a broken lifecycle, stated plainly, thrown away by a `===`.
 
 ## F3 — Nine of the fourteen diagnostics are the tool's own artefact
 
-**Tomas Berg.** He would have put these in a review, and he would have been
+**Tomas Berg.** They would have put these in a review, and they would have been
 wrong, and it would have been the tool's fault.
 
 Ingestion runs the CLI once per file. A file's `use ./identity.allium` therefore
@@ -146,8 +146,8 @@ defects in it.
 
 ## F4 — Analysis findings are a count, not a place
 
-**Tomas Berg.** His first and highest-value question, and the answer is a
-sentence he cannot click.
+**Tomas Berg.** Their first and highest-value question, and the answer is a
+sentence they cannot click.
 
 ```html
 <p class="address">5 analysis findings</p>
@@ -198,10 +198,10 @@ The same interface got this right once and wrong once, eighty pixels apart.
 
 ## F7 — No path from a field to the rules that write it
 
-**Priya Raman.** Before she changes how `OutboxEntry.status` is written she
-needs the rules that write it and the invariants that constrain it. The pop-up's
-**Leads here** gets her the rules that create the entity; nothing narrows to a
-field. Her fallback is reading 112 rules or grepping, and grepping wins.
+**Priya Raman.** Before they change how `OutboxEntry.status` is written they
+need the rules that write it and the invariants that constrain it. The pop-up's
+**Leads here** gets them the rules that create the entity; nothing narrows to a
+field. Their fallback is reading 112 rules or grepping, and grepping wins.
 
 The data is there — a rule's `ensures` names the field — so this is a missing
 projection rather than a missing fact.
@@ -216,8 +216,8 @@ explain themselves; this one, the one you must use first, does not.
 ## F9 — A cross-module type in the inspector is inert text
 
 **Priya Raman.** `OutboxEntry.message` has type `messaging/Message`. The
-inspector renders it as text. She has the name, so search is two gestures — but
-the tool has the resolved edge and could have taken her there in one.
+inspector renders it as text. They have the name, so search is two gestures —
+but the tool has the resolved edge and could have taken them there in one.
 
 ## F10 — A missing space in an unresolved note
 
@@ -238,7 +238,7 @@ entire job is being believed.
 | Search by kind with no names known | Aoife | `surface` → all 30 surfaces, `12 of 30 — keep typing to narrow it` |
 | Name to fields to source | Priya | two gestures; `delivery.allium:78` |
 | Types shown in full | Priya | `Set<identity/Device>`, `messaging/Message` — not truncated |
-| Obligations attached to the construct | Priya | `Owes 5 tests`, each a sentence she can act on |
+| Obligations attached to the construct | Priya | `Owes 5 tests`, each a sentence they can act on |
 | View labels answer a question | Aoife, Dan | every one; the best thing in the interface |
 | `--print-graph` reproduces every number | Tomas | 353 / 526 / 55 cross-module / 712 / 5 |
 | Undecided distinguishable from false | Dan | `COULD NOT BE DECIDED` on the card, per-clause reasons beneath |
@@ -328,17 +328,17 @@ there is no connection to lose, reconnect or leave half-open behind a laptop lid
 
 Ines's test, run against a copy of `friend-mesh`:
 
-| She does | It says |
+| They do | It says |
 |---|---|
 | appends a rule that does not parse | amber banner: *The spec has 8 errors. This is what allium could still read of it.* |
 | reverts the file | banner clears |
 | appends a rule that does parse | `PersonaProbeRule` is in search within seconds, no reload |
 
-The two failures are told apart because her next move differs. A **failed read**
-means the graph is from before the edit and is not to be trusted — red, and it
-says so. A spec that **carries errors** means the graph is current, because
-Allium still describes a file it could not fully parse — amber, and it says that
-too. A server that has gone away says so and keeps asking.
+The two failures are told apart because their next move differs. A **failed
+read** means the graph is from before the edit and is not to be trusted — red,
+and it says so. A spec that **carries errors** means the graph is current,
+because Allium still describes a file it could not fully parse — amber, and it
+says that too. A server that has gone away says so and keeps asking.
 
 Warnings get no banner. They are the normal state of a spec under development,
 and one that was up permanently would stop meaning anything.
@@ -391,10 +391,10 @@ ensures: entry.message.status = tombstoned        skipped: the field is on
 ```
 
 Working the third out means resolving a field's type, and a wrong answer would
-tell Priya a rule writes a field it does not touch — worse for her than the grep
-she was going to do. So the panel says what it is showing: *"Written by" lists
-rules whose postconditions name the field. A rule that writes one through a name
-this tool could not resolve to an entity is not listed.*
+tell Priya a rule writes a field it does not touch — worse for them than the
+grep they were going to do. So the panel says what it is showing: *"Written by"
+lists rules whose postconditions name the field. A rule that writes one through
+a name this tool could not resolve to an entity is not listed.*
 
 Selecting `OutboxEntry`, `status` reads **written by OutboxEntrySettles,
 QueueOnSend**, and clicking either switches to a view that draws rules, selects

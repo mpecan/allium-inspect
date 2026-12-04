@@ -89,7 +89,7 @@ const STANDING_CAST: &str = "\
 
 /// A step that puts a `loan` in scope, for the clauses that assert about one.
 const A_LOAN: &str = "\
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
 ";

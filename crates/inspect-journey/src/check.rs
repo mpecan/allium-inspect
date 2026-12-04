@@ -323,8 +323,8 @@ fn check_step(
 /// Does the construct this path starts from declare the field it ends on?
 ///
 /// The distinction the whole tool turns on, applied one line lower down.
-/// `then his.ended_by = ada` against a `Membership` that declares no
-/// `ended_by` came back **undecided** — "his.ended_by is unknown", which reads
+/// `then bobs.ended_by = ada` against a `Membership` that declares no
+/// `ended_by` came back **undecided** — "bobs.ended_by is unknown", which reads
 /// as *this tool could not work it out* — when the answer is that the
 /// specification does not have it. That is `Unspecified`: a requirement
 /// nobody has met, which for a journey written first is the ordinary state and

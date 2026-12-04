@@ -348,7 +348,7 @@ mod tests {
         Walk {
             name: name.to_owned(),
             cast: Vec::new(),
-            goal: vec!["she does the thing".to_owned()],
+            goal: vec!["they do the thing".to_owned()],
             ends: vec!["the thing is done".to_owned()],
             line: 1,
             steps,
@@ -387,7 +387,7 @@ mod tests {
     /// skim past.
     #[test]
     fn ground_that_held_is_reported_without_alarm() {
-        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         result.ground = vec![ground(Verdict::Specified, 3, 3)];
         let out = render(&[result]);
         assert!(out.contains("after  SomeoneBorrowsACopy  —  3 of 3 steps held"), "{out}");
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn ground_that_did_not_hold_says_what_that_means_for_this_journey() {
-        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         result.ground = vec![ground(Verdict::Undecided, 1, 3)];
         let out = render(&[result]);
         assert!(out.contains("after  SomeoneBorrowsACopy  —  1 of 3 steps held"), "{out}");
@@ -408,11 +408,11 @@ mod tests {
     /// as well as for one.
     #[test]
     fn a_stipulation_from_an_earlier_journey_says_whose_it_was() {
-        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         result.stipulated = vec![
             crate::run::Stipulation {
                 said: "ada.is_at_limit = false".to_owned(),
-                through: Some("SheIsWithinHerLimit".to_owned()),
+                through: Some("AMemberIsWithinTheirLimit".to_owned()),
                 over: None,
             },
             crate::run::Stipulation {
@@ -422,7 +422,10 @@ mod tests {
             },
         ];
         let out = render(&[result]);
-        assert!(out.contains("stipulated  through SheIsWithinHerLimit  ada.is_at_limit"), "{out}");
+        assert!(
+            out.contains("stipulated  through AMemberIsWithinTheirLimit  ada.is_at_limit"),
+            "{out}"
+        );
         assert!(out.contains("stipulated  copy.status = lost"), "{out}");
     }
 
@@ -442,7 +445,7 @@ mod tests {
     fn borrowing(verdict: Verdict) -> Walk {
         walk(
             "ACopyGoesOut",
-            vec![step(1, "she borrows it", vec![outcome(verdict, "ada does X on S", Some("why"))])],
+            vec![step(1, "they borrow it", vec![outcome(verdict, "ada does X on S", Some("why"))])],
             Vec::new(),
         )
     }
@@ -500,11 +503,11 @@ mod tests {
         assert!(Verdict::Specified.holds());
         assert!(!not.into_iter().any(Verdict::holds));
 
-        let mut aside = step(1, "she acts", vec![outcome(Verdict::Specified, "she acts", None)]);
+        let mut aside = step(1, "they act", vec![outcome(Verdict::Specified, "they act", None)]);
         aside.asides = vec![outcome(Verdict::Remark, "ada does Tag(o, urgnet)", Some("a typo?"))];
         let steps = vec![
             aside,
-            step(2, "she pokes", vec![outcome(Verdict::Remark, "she pokes", Some("no rule"))]),
+            step(2, "they poke", vec![outcome(Verdict::Remark, "they poke", Some("no rule"))]),
         ];
         let out = render(&[walk("J", steps, Vec::new())]);
         assert!(out.contains("J  —  1 of 2 steps hold"), "{out}");
@@ -545,11 +548,11 @@ mod tests {
     /// whose worst step is a remark did not hold end to end, and says so.
     #[test]
     fn the_ground_line_is_judged_by_the_same_test_as_the_count() {
-        let mut on_remark = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut on_remark = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         on_remark.ground = vec![ground(Verdict::Remark, 0, 1)];
         let out = render(&[on_remark]);
         assert!(out.contains("0 of 1 steps held, so this begins somewhere"), "{out}");
-        let mut on_firm = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut on_firm = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         on_firm.ground = vec![ground(Verdict::Specified, 1, 1)];
         let out = render(&[on_firm]);
         assert!(out.contains("1 of 1 steps held\n"), "{out}");
@@ -647,7 +650,7 @@ mod tests {
 
     #[test]
     fn a_long_step_title_is_shortened_rather_than_wrapped() {
-        let long = "she does a thing and then another thing and then a third thing entirely";
+        let long = "they do a thing and then another thing and then a third thing entirely";
         let result = walk(
             "J",
             vec![step(1, long, vec![outcome(Verdict::Specified, "a", None)])],
@@ -664,11 +667,11 @@ mod tests {
     fn a_title_that_fits_is_left_exactly_as_written() {
         let result = walk(
             "J",
-            vec![step(1, "she borrows it", vec![outcome(Verdict::Specified, "a", None)])],
+            vec![step(1, "they borrow it", vec![outcome(Verdict::Specified, "a", None)])],
             Vec::new(),
         );
         let text = render(&[result]);
-        assert!(text.contains("she borrows it"), "{text}");
+        assert!(text.contains("they borrow it"), "{text}");
         assert!(!text.contains('…'), "{text}");
     }
 
@@ -680,7 +683,7 @@ mod tests {
             "J",
             vec![step(
                 3,
-                "she waits",
+                "they wait",
                 vec![outcome(Verdict::Unspecified, "ada does X on S", Some("no surface"))],
             )],
             vec!["ada.x = 1".to_owned()],
@@ -718,7 +721,7 @@ mod tests {
     /// it was refused does not read, in the JSON, as a use that held.
     #[test]
     fn a_use_in_the_json_says_what_it_asked_for_and_why_it_was_refused() {
-        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         let mut refused = ground(Verdict::Specified, 1, 1);
         refused.kept = false;
         refused.asked =

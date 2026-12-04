@@ -21,11 +21,11 @@ journey TwoReadersWaitingOnOneBook {
 
     1. two readers reserve the same book
         ada does MemberReserves(ada, book) on MemberShelf
-            creating hers: Reservation
+            creating adas: Reservation
         bob does MemberReserves(bob, book) on MemberShelf
-            creating his: Reservation
-        then hers.status = waiting
-        then his.status = waiting
+            creating bobs: Reservation
+        then adas.status = waiting
+        then bobs.status = waiting
 
     2. the library withdraws it
         staff does LibrarianWithdrawsBook(staff, book) on CatalogueDesk
@@ -33,8 +33,8 @@ journey TwoReadersWaitingOnOneBook {
 
     3. both reservations are called off
         after 1.hour
-        then hers.status = cancelled
-        then his.status = cancelled
+        then adas.status = cancelled
+        then bobs.status = cancelled
 
     ends: Neither reader is left waiting on a book that is gone.
 }

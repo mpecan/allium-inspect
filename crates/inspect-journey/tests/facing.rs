@@ -65,7 +65,7 @@ fn the_issue_as_filed_is_refused_by_the_actor_the_surface_faces() {
     assert_eq!(verdict, Verdict::Specified, "{why}");
     // Which actor, and which condition: the sentence the block is made of.
     assert_eq!(why, "`AdminPanel` faces `SiteAdmin`, and `bob` is not one: not `is_admin = true`");
-    // And nothing fired: the world is the one he walked up to.
+    // And nothing fired: the world is the one they walked up to.
     assert_eq!(line(&result, "then bob.flag = false").0, Verdict::Specified);
     assert_eq!(result.verdict(), Verdict::Specified, "{result:#?}");
 }
@@ -187,7 +187,7 @@ fn a_rule_behind_a_closed_surface_is_refused_by_the_surface() {
     assert_eq!(line(&result, "then Flip does not fire").0, Verdict::Specified);
 }
 
-/// Unsettled facing *and* a rule that refuses him anyway: the act does not go
+/// Unsettled facing *and* a rule that refuses them anyway: the act does not go
 /// through whichever way the first question goes, so that is the answer —
 /// `cannot do` holds and `does` is refused, each saying both halves.
 #[test]
@@ -204,7 +204,7 @@ fn a_rule_that_refuses_decides_an_act_the_surface_could_not() {
     }
 }
 
-/// And a rule that would let him through leaves it undecided, with the world
+/// And a rule that would let them through leaves it undecided, with the world
 /// put back: what the act would have written is not what happened.
 #[test]
 fn a_rule_that_would_go_through_leaves_an_unsettled_act_undecided() {
@@ -487,9 +487,9 @@ fn a_look_that_named_its_context_says_what_else_was_missing() {
 
 /// `identified_by: User where is_admin = true or flag = true`, with only
 /// `is_admin` given. The `or` is settled by its left side, and a note about
-/// the right side it never needed does not make her any less a steward.
+/// the right side it never needed does not make them any less a steward.
 #[test]
-fn a_condition_settled_by_one_side_of_an_or_faces_her() {
+fn a_condition_settled_by_one_side_of_an_or_faces_them() {
     let result = walked(&journey(
         "        alice: User",
         "        alice.is_admin = true",

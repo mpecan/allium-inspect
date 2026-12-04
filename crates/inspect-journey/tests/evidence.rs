@@ -46,7 +46,7 @@ fn a_step_holds_its_own_clauses_and_none_of_the_next_step_s() {
     let step =
         texts.get(&StepId::new("SomebodyMeetsASpecTheyDidNotWrite", 1)).expect("step 1 was sliced");
 
-    assert!(step.starts_with("1. she points at the directory"), "{step}");
+    assert!(step.starts_with("1. they point at the directory"), "{step}");
     assert!(step.contains("SomebodyPointsAtASpecSet"), "{step}");
     assert!(step.contains("then set.status = reading"), "{step}");
     assert!(!step.contains("stipulate"), "step 1 ran on into step 2: {step}");

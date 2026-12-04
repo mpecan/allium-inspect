@@ -48,7 +48,7 @@ const PLACED: &str = "
     cast:
         ada: lending/Member
         bea: lending/Member
-    1. she places a hold
+    1. they place a hold
         ada does MemberPlacesHold(ada) on HoldReview creating hold: Hold";
 
 fn journey(steps: &str) -> String {
@@ -165,7 +165,7 @@ fn a_context_with_a_filter_is_bound_and_its_filter_admits_it() {
 #[test]
 fn a_context_its_filter_refuses_shows_nothing() {
     let result = walked(&journey(
-        "    2. she withdraws it
+        "    2. they withdraw it
         ada does MemberWithdrawsHold(hold, changed_mind) on HoldReview
         ada cannot see hold.placed_at on PendingHold in hold",
     ));
@@ -218,7 +218,7 @@ fn a_context_nobody_named_is_asked_for_where_it_is_read() {
 /// A name `in` gives that fits no context is said to, rather than dropped.
 ///
 /// `PendingHold` is at a hold and nothing else, so `ada` there names a room
-/// the surface is not in — and answering as if she had not been named would
+/// the surface is not in — and answering as if they had not been named would
 /// be answering a different question.
 #[test]
 fn in_naming_something_no_context_takes_is_undecided() {
@@ -268,7 +268,7 @@ fn a_qualified_collection_is_the_entity_it_is_the_plural_of() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows, and places a hold
+    1. they borrow, and place a hold
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: lending/Loan
         ada does MemberPlacesHold(ada) on HoldReview creating hold: Hold
         ada sees loan.status on HoldDesk in hold
@@ -312,7 +312,7 @@ fn a_set_of_states_beside_a_state_is_read_as_states() {
 #[test]
 fn a_state_passed_to_an_act_is_found_in_a_set_of_states() {
     let result = walked(&journey(
-        "    2. she withdraws it
+        "    2. they withdraw it
         ada does MemberWithdrawsHold(hold, changed_mind) on HoldReview
         then hold.status = withdrawn
         then hold.withdrawn_because = changed_mind",
@@ -324,7 +324,7 @@ fn a_state_passed_to_an_act_is_found_in_a_set_of_states() {
 #[test]
 fn a_state_the_set_does_not_hold_is_refused() {
     let result = walked(&journey(
-        "    2. she withdraws it
+        "    2. they withdraw it
         ada does MemberWithdrawsHold(hold, moved_away) on HoldReview",
     ));
     assert_eq!(result.steps[1].outcomes[0].verdict, Verdict::Refused, "{:#?}", result.steps[1]);
@@ -338,7 +338,7 @@ fn a_state_the_set_does_not_hold_is_refused() {
 #[test]
 fn a_state_no_enumeration_declares_is_reported_by_the_checker() {
     let source = journey(
-        "    2. she withdraws it
+        "    2. they withdraw it
         ada does MemberWithdrawsHold(hold, chnaged_mind) on HoldReview",
     );
     let journeys = parse(&source).expect("parses");
@@ -355,7 +355,7 @@ fn a_state_no_enumeration_declares_is_reported_by_the_checker() {
 
 /// A word no enumeration declares, handed to a rule that only *stores* it, is
 /// not a reason to stop: nothing is ever asked to match it.
-/// `PersonCreatesGroup(she, "Bruno", genesis, …)` is this shape, and reporting
+/// `PersonCreatesGroup(ines, "Bruno", genesis, …)` is this shape, and reporting
 /// it as unspecified stopped a step the spec supports — and every step after
 /// it that needed the group. It is still a word nobody cast and nothing
 /// declares, so it is a remark: worth a look, and walked.
@@ -402,7 +402,7 @@ fn a_collection_handed_to_an_act_is_not_remarked_on() {
 #[test]
 fn a_cast_name_where_a_rule_compares_states_is_not_reported() {
     let source = journey(
-        "    2. she withdraws it, oddly
+        "    2. they withdraw it, oddly
         ada does MemberWithdrawsHold(hold, bea) on HoldReview",
     );
     let journeys = parse(&source).expect("parses");
@@ -434,7 +434,7 @@ fn a_rule_on_another_trigger_does_not_make_a_word_a_state() {
 #[test]
 fn a_declared_state_and_a_cast_name_are_not_reported() {
     let source = journey(
-        "    2. she withdraws it
+        "    2. they withdraw it
         ada does MemberWithdrawsHold(hold, changed_mind) on HoldReview",
     );
     let journeys = parse(&source).expect("parses");
@@ -450,7 +450,7 @@ fn a_declared_state_and_a_cast_name_are_not_reported() {
 #[test]
 fn a_rule_that_ensures_something_does_not_exist_removes_it() {
     let result = walked(&journey(
-        "    2. she withdraws it, and throws it away
+        "    2. they withdraw it, and throw it away
         ada does MemberWithdrawsHold(hold, changed_mind) on HoldReview
         ada does MemberDiscardsHold(hold) on HoldReview
         then DiscardHold fires
@@ -463,7 +463,7 @@ fn a_rule_that_ensures_something_does_not_exist_removes_it() {
 #[test]
 fn a_removal_its_rule_refused_leaves_the_instance_where_it_was() {
     let result = walked(&journey(
-        "    2. she tries to throw away one still waiting
+        "    2. they try to throw away one still waiting
         ada does MemberDiscardsHold(hold) on HoldReview
         then hold exists",
     ));

@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn holding_counts_journeys_rather_than_files() {
-        let two = format!("{ONE}\njourney SheLeaves {{\n    cast:\n        ada: Member\n}}\n");
+        let two = format!("{ONE}\njourney SomeoneLeaves {{\n    cast:\n        ada: Member\n}}\n");
         let (_dir, path) = written("two.journey", &two);
         let report = build(&[path]);
         assert_eq!(report.files.len(), 1);
