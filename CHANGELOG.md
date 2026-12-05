@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.8...allium-inspect-v0.1.9) (2026-12-05)
+
+
+### Features
+
+* **journey:** follow-ups to uses: — miswritten verdict, deeper Stands on, given values, map arrow kinds, CLI diagnostics, words that fit anybody ([#70](https://github.com/mpecan/allium-inspect/issues/70)) ([0d72bab](https://github.com/mpecan/allium-inspect/commit/0d72bab0c9096ecd00a5ac51cf8507922f042831))
+
 ## [0.1.8](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.7...allium-inspect-v0.1.8) (2026-12-03)
 
 
