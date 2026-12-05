@@ -20,18 +20,18 @@ They are also a scope boundary. Allium has agents for distilling a spec out of
 code, generating tests from it, and finding where code and spec have diverged.
 This tool does none of that, and the personas are drawn so that the boundary is
 visible: Priya runs `allium propagate` in a terminal and comes here for the
-obligations it will hold her to; she does not expect this tool to write her
+obligations it will hold them to; they do not expect this tool to write their
 tests.
 
 ## The five
 
 | | Comes for | Would leave because |
 |---|---|---|
-| [Ines Okonjo](ines-okonjo.md), spec author | did my edit land, and what did it break | it lied about the state of her file |
-| [Dan Reyes](dan-reyes.md), domain lead | does this match how the business works | it spoke to him in a language he does not write |
-| [Priya Raman](priya-raman.md), implementer | what exactly am I on the hook for | she could not get from a name to its source |
+| [Ines Okonjo](ines-okonjo.md), spec author | did my edit land, and what did it break | it lied about the state of their file |
+| [Dan Reyes](dan-reyes.md), domain lead | does this match how the business works | it spoke to them in a language they do not write |
+| [Priya Raman](priya-raman.md), implementer | what exactly am I on the hook for | they could not get from a name to its source |
 | [Tomas Berg](tomas-berg.md), reviewer | where is this spec set wrong | it hid what the analyser found |
-| [Aoife Nwosu](aoife-nwosu.md), new joiner | what is all this | it assumed she knew the vocabulary |
+| [Aoife Nwosu](aoife-nwosu.md), new joiner | what is all this | it assumed they knew the vocabulary |
 
 ## Using them
 

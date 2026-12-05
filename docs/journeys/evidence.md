@@ -49,7 +49,7 @@ Every comment syntax works — `//`, `///`, `#`, `--`, `/* */`, `*`, `;`, `%` �
 and a note may follow the id:
 
 ```text
-# journey: ACopyGoesOutAndComesBack.3 — her empty shelf
+# journey: ACopyGoesOutAndComesBack.3 — their empty shelf
 ```
 
 The run-up must be comment punctuation, so a string literal or a stretch of
@@ -66,7 +66,7 @@ The harness appends to `frames.jsonl` in the evidence directory — one JSON
 object a line, written as it goes:
 
 ```json
-{"step":"ACopyGoesOutAndComesBack.3","image":"03-shelf.png","caption":"the copy in her hands","passed":true,"taken_at":"2026-08-24T09:00:00Z","source":"e2e/borrow.ts:42","tags":{"theme":"dark"}}
+{"step":"ACopyGoesOutAndComesBack.3","image":"03-shelf.png","caption":"the copy in their hands","passed":true,"taken_at":"2026-08-24T09:00:00Z","source":"e2e/borrow.ts:42","tags":{"theme":"dark"}}
 ```
 
 | field | |
@@ -125,7 +125,7 @@ allium-journey evidence check target/evidence/ --journeys specs/journeys/ --code
                03-shelf.png — 2026-08-24T09:00:00Z  [theme=dark]
   stale      ACopyGoesOutAndComesBack.4
                04-returned.png — 2026-08-19T11:02:00Z
-               it now says: 4. she brings it back the next morning
+               it now says: 4. they bring it back the next morning
 ```
 
 Exit 1 when something is wrong, 0 with `--report`. `--evidence` and `--code` are
@@ -206,8 +206,9 @@ axis is opting in to being told about the rest.
 ## For an agent adding this to a repository
 
 1. **Write the journeys first**, against the spec, without thinking about
-   pictures. `allium-journey check specs/ journeys/ --text` until the
-   `unspecified` list is the backlog you meant rather than a list of typos.
+   pictures. `allium-journey check specs/ journeys/ --text` until nothing is
+   `miswritten` and the `unspecified` list is the backlog you meant rather than
+   a list of typos.
    Nothing below is worth doing over journeys nobody has read.
 
 2. **Mark the tests that already cover a step.** This costs one comment and

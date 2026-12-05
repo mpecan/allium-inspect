@@ -23,7 +23,7 @@ use crate::{
     Outcome,
     config::{self, Unwritten},
     journey::{Cast, Given, Journey, Path, Shared, Term},
-    run::{CastMember, Origin, Stipulation, Walker},
+    run::{CastMember, Origin, Started, Stipulation, Walker},
     words,
 };
 
@@ -32,6 +32,8 @@ use crate::{
 pub(crate) struct Laid {
     shared: Shared,
     named: Vec<(Cast, EntityId, Origin)>,
+    /// The fields and instances it wrote, by line, as `place` says them.
+    started: Vec<(usize, String)>,
 }
 
 /// Every name a file's world binds, cast first, as `place` binds them.
@@ -62,7 +64,11 @@ impl Walker<'_> {
     /// changed it — a second `r` was cast over the first, and a switch it turned
     /// on was turned back off underneath a ledger still saying it was on. Its
     /// lines are still listed, because this journey still stands on them.
-    pub(crate) fn lay_out(&mut self, journey: &Journey) {
+    ///
+    /// Returns the `given` lines that wrote something and are not listed as
+    /// stipulations — what a journey standing on this one is told it started
+    /// from: its file's world's that it did not write over, then its own.
+    pub(crate) fn lay_out(&mut self, journey: &Journey) -> Vec<Started> {
         if let Some(shared) = &journey.inherits {
             self.inherited = ledger(shared, journey, self.spec);
             match self.worlds.iter().find(|laid| laid.shared == *shared) {
@@ -79,28 +85,44 @@ impl Walker<'_> {
                     }
                 }
                 None => {
-                    self.place(&shared.cast, &shared.given, Told::FromTheFile);
+                    let started = self.place(&shared.cast, &shared.given, Told::FromTheFile);
                     let named = world_names(shared)
                         .filter_map(|(who, origin)| {
                             let id = self.bound.get(&who.name)?.clone();
                             Some((who, id, origin))
                         })
                         .collect();
-                    self.worlds.push(Laid { shared: shared.clone(), named });
+                    self.worlds.push(Laid { shared: shared.clone(), named, started });
                 }
             }
         }
-        self.place(&journey.cast, &journey.given, Told::Here);
+        let own = self.place(&journey.cast, &journey.given, Told::Here);
         // Whatever was handed in and not cast is not this journey's to keep.
         self.handing.clear();
         // A world line refused as it was laid out put nothing in force, and
         // a ledger line for it would be a receipt for nothing.
         let refused = &self.refused_in_the_world;
         self.inherited.retain(|line| !refused.contains(&line.line));
+        let laid = journey
+            .inherits
+            .as_ref()
+            .and_then(|shared| self.worlds.iter().find(|laid| laid.shared == *shared));
+        let ledger = &self.inherited;
+        let written_over = |at: usize| ledger.iter().any(|line| line.line == at && line.overridden);
+        let file =
+            laid.into_iter().flat_map(|laid| &laid.started).filter(|(at, _)| !written_over(*at));
+        file.map(|(_, said)| Started { said: said.clone(), through: None, from_the_file: true })
+            .chain(own.into_iter().map(|(_, said)| Started {
+                said,
+                through: None,
+                from_the_file: false,
+            }))
+            .collect()
     }
 
-    /// Lay out one set of names and one set of facts, in that order.
-    fn place(&mut self, cast: &[Cast], given: &[Given], told: Told) {
+    /// Lay out one set of names and one set of facts, in that order, and
+    /// say which fields and instances it wrote, as written.
+    fn place(&mut self, cast: &[Cast], given: &[Given], told: Told) -> Vec<(usize, String)> {
         // Cast first, so `given` can assign to any of them. A cast member is an
         // instance of its type: two people of one kind is the ordinary case.
         for member in cast {
@@ -128,10 +150,14 @@ impl Walker<'_> {
                 Some(id)
             })
             .collect();
+        let mut started = Vec::new();
         for (given, made) in given.iter().zip(made) {
             match given {
                 Given::Instance { name, type_expr, fields, line } => {
                     let Some(id) = made else { continue };
+                    // Listed with what was written into it: a field refused
+                    // here is not a value it started with.
+                    let mut written = Vec::new();
                     for (field, value) in fields {
                         let declared =
                             words::field_at(self.spec, type_expr, std::slice::from_ref(field));
@@ -139,9 +165,18 @@ impl Walker<'_> {
                             self.unwritten(*line, format!("given {name}: {type_expr}"), why);
                             continue;
                         }
+                        written.push(format!("{field}: {}", value.as_written()));
                         let value = self.value_of(value);
                         self.world.set_field(&id, field, value);
                     }
+                    started.push((
+                        *line,
+                        if written.is_empty() {
+                            format!("{name}: {type_expr}")
+                        } else {
+                            format!("{name}: {type_expr} {{ {} }}", written.join(", "))
+                        },
+                    ));
                 }
                 Given::Assign { path, value: term, line } => {
                     if !config::is_config(path) {
@@ -182,7 +217,8 @@ impl Walker<'_> {
                             let over = self.said_before(&path.as_written());
                             self.tell(said, over);
                         }
-                        Ok(()) => {}
+                        Ok(()) if config::is_config(path) => {}
+                        Ok(()) => started.push((*line, said)),
                     }
                 }
                 // Answered once every field is written, below.
@@ -197,6 +233,7 @@ impl Walker<'_> {
                 self.answer_from_the_start(answer, *line, told == Told::Here);
             }
         }
+        started
     }
 
     /// List something the journey was told, in the name of whoever told it.

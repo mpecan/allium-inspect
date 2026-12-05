@@ -29,6 +29,7 @@ impl Verdict {
             Verdict::Undecided => "undecided",
             Verdict::Refused => "refused",
             Verdict::Unspecified => "unspecified",
+            Verdict::Miswritten => "miswritten",
             Verdict::Unexposed => "unexposed",
             Verdict::Remark => "remark",
         }
@@ -41,7 +42,10 @@ impl Verdict {
     /// journey ever written.
     #[must_use]
     pub fn is_failure(self) -> bool {
-        matches!(self, Verdict::Refused | Verdict::Unspecified | Verdict::Unexposed)
+        matches!(
+            self,
+            Verdict::Refused | Verdict::Unspecified | Verdict::Unexposed | Verdict::Miswritten
+        )
     }
 
     /// Whether a step or a journey with this verdict is counted as holding.
@@ -62,10 +66,15 @@ impl Verdict {
 }
 
 /// Whether a set of walks passes at this strictness.
+///
+/// `Report` excuses the backlog and nothing else. A journey written wrong is
+/// not backlog: like one that will not parse, it is a journey nobody can read
+/// an answer from yet, and a run that exited 0 on it would let a typo stand
+/// in for a requirement indefinitely.
 #[must_use]
 pub fn passes(walks: &[Walk], strictness: Strictness) -> bool {
     match strictness {
-        Strictness::Report => true,
+        Strictness::Report => !walks.iter().any(|walk| walk.verdict() == Verdict::Miswritten),
         Strictness::Strict => !walks.iter().any(|walk| walk.verdict().is_failure()),
     }
 }
@@ -88,10 +97,20 @@ pub fn render(walks: &[Walk]) -> String {
         // given instead is the thing that decides whether any of this means
         // anything: whether the ground itself held.
         for standing in &walk.ground {
-            let how = if standing.verdict.holds() {
-                String::new()
-            } else {
-                ", so this begins somewhere the spec does not fully support".to_owned()
+            // A ground written wrong says nothing about the spec yet: the fix
+            // is in a journey file, and saying otherwise sends the reader to
+            // the `.allium` files for a typo.
+            let how = match standing.verdict {
+                verdict if verdict.holds() => String::new(),
+                Verdict::Miswritten => {
+                    ", and it is written wrong — fix its journey file first".to_owned()
+                }
+                // Undecided only because of a typo further down is the same
+                // fault one floor removed, and the same file to go to.
+                Verdict::Undecided if standing.written_wrong_below() => {
+                    ", and a journey below it is written wrong — fix that one first".to_owned()
+                }
+                _ => ", so this begins somewhere the spec does not fully support".to_owned(),
             };
             // `after` names the journey; a use names what it handed over too,
             // because the same journey used twice is two different grounds.
@@ -114,6 +133,17 @@ pub fn render(walks: &[Walk]) -> String {
                 "    {key}  {named}  —  {} of {} steps held{how}\n",
                 standing.held, standing.of
             ));
+            // What it started from, under it: a ground that holds because it
+            // was handed its position reads like one the spec supports unless
+            // the position is said beside it.
+            for line in &standing.given {
+                let whose = line
+                    .through
+                    .as_ref()
+                    .map_or_else(String::new, |journey| format!("through {journey}  "));
+                let file = if line.from_the_file { "from the file  " } else { "" };
+                out.push_str(&format!("          given  {whose}{file}{}\n", line.said));
+            }
         }
 
         // What it was told rather than shown, first and always. An agent can
@@ -144,7 +174,11 @@ pub fn render(walks: &[Walk]) -> String {
         // What is wrong with the journey outside its steps, before the steps.
         // A cast the spec cannot supply makes every step below it meaningless,
         // so a reader who stops at the first line has still been told.
-        for note in &walk.notes {
+        //
+        // Only its own: what came up from a journey below was said on that
+        // journey's lines, which it prints under its own header, and the
+        // ground row above already says this one stands on it.
+        for note in walk.own_notes() {
             out.push_str(&format!("    {}  {}\n", note.verdict.as_str(), note.about));
             if let Some(detail) = &note.detail {
                 out.push_str(&format!("          {detail}\n"));
@@ -206,6 +240,41 @@ fn stipulation(told: &crate::run::Stipulation) -> serde_json::Value {
     said
 }
 
+/// A ground, with what it started from only when it started from something,
+/// so a report from a set whose grounds give nothing reads as it always did.
+fn given(standing: &crate::run::Ground, mut said: serde_json::Value) -> serde_json::Value {
+    if !standing.given.is_empty()
+        && let Some(fields) = said.as_object_mut()
+    {
+        fields.insert("given".to_owned(), serde_json::json!(standing.given));
+    }
+    said
+}
+
+/// A walk's notes: its own as they are, then what came up from a journey it
+/// stands on, marked `carried`, as seen from on top ([`crate::run::beneath`])
+/// and with no `line` — the line is that journey's, maybe in another file, and
+/// a reader handed it would go to the wrong one.
+fn notes(walk: &Walk) -> Vec<serde_json::Value> {
+    let own = walk.own_notes().map(|note| {
+        serde_json::json!({
+            "line": note.line,
+            "verdict": note.verdict.as_str(),
+            "about": note.about,
+            "detail": note.detail,
+        })
+    });
+    let carried = walk.carried.iter().map(|note| {
+        serde_json::json!({
+            "verdict": crate::run::beneath(note.verdict).as_str(),
+            "about": note.about,
+            "detail": note.detail,
+            "carried": true,
+        })
+    });
+    own.chain(carried).collect()
+}
+
 /// The walks, for whatever wrote them.
 #[must_use]
 pub fn as_json(walks: &[Walk]) -> serde_json::Value {
@@ -218,23 +287,18 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                     "title": walk.title,
                     "verdict": walk.verdict().as_str(),
                     "stipulated": walk.stipulated.iter().map(stipulation).collect::<Vec<_>>(),
-                    "after": walk.after().map(|standing| serde_json::json!({
+                    "after": walk.after().map(|standing| given(standing, serde_json::json!({
                         "journey": standing.journey,
                         "verdict": standing.verdict.as_str(),
                         "held": standing.held,
                         "of": standing.of,
-                    })),
+                    }))),
                     "inherited": walk.inherited.iter().map(|line| serde_json::json!({
                         "said": line.said,
                         "line": line.line,
                         "overridden": line.overridden,
                     })).collect::<Vec<_>>(),
-                    "notes": walk.notes.iter().map(|note| serde_json::json!({
-                        "line": note.line,
-                        "verdict": note.verdict.as_str(),
-                        "about": note.about,
-                        "detail": note.detail,
-                    })).collect::<Vec<_>>(),
+                    "notes": notes(walk),
                     "steps": walk.steps.iter().map(|step| serde_json::json!({
                         "number": step.number,
                         "title": step.title,
@@ -264,17 +328,28 @@ pub fn as_json(walks: &[Walk]) -> serde_json::Value {
                     .iter()
                     .filter(|standing| !standing.kept)
                     .map(|standing| {
-                        serde_json::json!({
-                            "journey": standing.journey,
-                            "line": standing.line,
-                            "handed": standing.handed.iter().map(|handed| serde_json::json!({
-                                "from": handed.from,
-                                "to": handed.to,
-                            })).collect::<Vec<_>>(),
-                            "verdict": standing.verdict.as_str(),
-                            "held": standing.held,
-                            "of": standing.of,
-                        })
+                        given(
+                            standing,
+                            serde_json::json!({
+                                "journey": standing.journey,
+                                "line": standing.line,
+                                "handed": standing.handed.iter().map(|handed| serde_json::json!({
+                                    "from": handed.from,
+                                    "to": handed.to,
+                                })).collect::<Vec<_>>(),
+                                // What the line asked for, and why any of it was
+                                // refused, so a use refused into handing over
+                                // nothing does not read as one that held.
+                                "asked": standing.asked.iter().map(|asked| serde_json::json!({
+                                    "from": asked.from,
+                                    "to": asked.to,
+                                })).collect::<Vec<_>>(),
+                                "refused": standing.refused,
+                                "verdict": standing.verdict.as_str(),
+                                "held": standing.held,
+                                "of": standing.of,
+                            }),
+                        )
                     })
                     .collect();
                 if !uses.is_empty()
@@ -301,7 +376,7 @@ mod tests {
         Walk {
             name: name.to_owned(),
             cast: Vec::new(),
-            goal: vec!["she does the thing".to_owned()],
+            goal: vec!["they do the thing".to_owned()],
             ends: vec!["the thing is done".to_owned()],
             line: 1,
             steps,
@@ -313,6 +388,7 @@ mod tests {
             inherited: Vec::new(),
             ground: Vec::new(),
             notes: Vec::new(),
+            carried: Vec::new(),
         }
     }
 
@@ -328,6 +404,8 @@ mod tests {
             handed: Vec::new(),
             asked: Vec::new(),
             refused: Vec::new(),
+            given: Vec::new(),
+            under: Vec::new(),
         }
     }
 
@@ -337,7 +415,7 @@ mod tests {
     /// skim past.
     #[test]
     fn ground_that_held_is_reported_without_alarm() {
-        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         result.ground = vec![ground(Verdict::Specified, 3, 3)];
         let out = render(&[result]);
         assert!(out.contains("after  SomeoneBorrowsACopy  —  3 of 3 steps held"), "{out}");
@@ -346,7 +424,7 @@ mod tests {
 
     #[test]
     fn ground_that_did_not_hold_says_what_that_means_for_this_journey() {
-        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         result.ground = vec![ground(Verdict::Undecided, 1, 3)];
         let out = render(&[result]);
         assert!(out.contains("after  SomeoneBorrowsACopy  —  1 of 3 steps held"), "{out}");
@@ -358,11 +436,11 @@ mod tests {
     /// as well as for one.
     #[test]
     fn a_stipulation_from_an_earlier_journey_says_whose_it_was() {
-        let mut result = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         result.stipulated = vec![
             crate::run::Stipulation {
                 said: "ada.is_at_limit = false".to_owned(),
-                through: Some("SheIsWithinHerLimit".to_owned()),
+                through: Some("AMemberIsWithinTheirLimit".to_owned()),
                 over: None,
             },
             crate::run::Stipulation {
@@ -372,7 +450,10 @@ mod tests {
             },
         ];
         let out = render(&[result]);
-        assert!(out.contains("stipulated  through SheIsWithinHerLimit  ada.is_at_limit"), "{out}");
+        assert!(
+            out.contains("stipulated  through AMemberIsWithinTheirLimit  ada.is_at_limit"),
+            "{out}"
+        );
         assert!(out.contains("stipulated  copy.status = lost"), "{out}");
     }
 
@@ -392,7 +473,7 @@ mod tests {
     fn borrowing(verdict: Verdict) -> Walk {
         walk(
             "ACopyGoesOut",
-            vec![step(1, "she borrows it", vec![outcome(verdict, "ada does X on S", Some("why"))])],
+            vec![step(1, "they borrow it", vec![outcome(verdict, "ada does X on S", Some("why"))])],
             Vec::new(),
         )
     }
@@ -409,6 +490,7 @@ mod tests {
             Verdict::Unspecified,
             Verdict::Unexposed,
             Verdict::Remark,
+            Verdict::Miswritten,
         ]
         .into_iter()
         .map(Verdict::as_str)
@@ -444,15 +526,16 @@ mod tests {
             Verdict::Refused,
             Verdict::Unspecified,
             Verdict::Unexposed,
+            Verdict::Miswritten,
         ];
         assert!(Verdict::Specified.holds());
         assert!(!not.into_iter().any(Verdict::holds));
 
-        let mut aside = step(1, "she acts", vec![outcome(Verdict::Specified, "she acts", None)]);
+        let mut aside = step(1, "they act", vec![outcome(Verdict::Specified, "they act", None)]);
         aside.asides = vec![outcome(Verdict::Remark, "ada does Tag(o, urgnet)", Some("a typo?"))];
         let steps = vec![
             aside,
-            step(2, "she pokes", vec![outcome(Verdict::Remark, "she pokes", Some("no rule"))]),
+            step(2, "they poke", vec![outcome(Verdict::Remark, "they poke", Some("no rule"))]),
         ];
         let out = render(&[walk("J", steps, Vec::new())]);
         assert!(out.contains("J  —  1 of 2 steps hold"), "{out}");
@@ -493,11 +576,11 @@ mod tests {
     /// whose worst step is a remark did not hold end to end, and says so.
     #[test]
     fn the_ground_line_is_judged_by_the_same_test_as_the_count() {
-        let mut on_remark = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut on_remark = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         on_remark.ground = vec![ground(Verdict::Remark, 0, 1)];
         let out = render(&[on_remark]);
         assert!(out.contains("0 of 1 steps held, so this begins somewhere"), "{out}");
-        let mut on_firm = walk("J", vec![step(1, "she acts", vec![])], Vec::new());
+        let mut on_firm = walk("J", vec![step(1, "they act", vec![])], Vec::new());
         on_firm.ground = vec![ground(Verdict::Specified, 1, 1)];
         let out = render(&[on_firm]);
         assert!(out.contains("1 of 1 steps held\n"), "{out}");
@@ -595,7 +678,7 @@ mod tests {
 
     #[test]
     fn a_long_step_title_is_shortened_rather_than_wrapped() {
-        let long = "she does a thing and then another thing and then a third thing entirely";
+        let long = "they do a thing and then another thing and then a third thing entirely";
         let result = walk(
             "J",
             vec![step(1, long, vec![outcome(Verdict::Specified, "a", None)])],
@@ -612,11 +695,11 @@ mod tests {
     fn a_title_that_fits_is_left_exactly_as_written() {
         let result = walk(
             "J",
-            vec![step(1, "she borrows it", vec![outcome(Verdict::Specified, "a", None)])],
+            vec![step(1, "they borrow it", vec![outcome(Verdict::Specified, "a", None)])],
             Vec::new(),
         );
         let text = render(&[result]);
-        assert!(text.contains("she borrows it"), "{text}");
+        assert!(text.contains("they borrow it"), "{text}");
         assert!(!text.contains('…'), "{text}");
     }
 
@@ -628,7 +711,7 @@ mod tests {
             "J",
             vec![step(
                 3,
-                "she waits",
+                "they wait",
                 vec![outcome(Verdict::Unspecified, "ada does X on S", Some("no surface"))],
             )],
             vec!["ada.x = 1".to_owned()],
@@ -659,5 +742,27 @@ mod tests {
         let document = as_json(&[result]);
         assert_eq!(document[0]["steps"][0]["outcomes"].as_array().expect("an array").len(), 1);
         assert_eq!(document[0]["steps"][0]["outcomes"][0]["detail"], serde_json::Value::Null);
+    }
+
+    /// A use carries what its line asked for and why any of it was refused,
+    /// beside what it handed over — so a use that handed over nothing because
+    /// it was refused does not read, in the JSON, as a use that held.
+    #[test]
+    fn a_use_in_the_json_says_what_it_asked_for_and_why_it_was_refused() {
+        let mut result = walk("J", vec![step(1, "they act", vec![])], Vec::new());
+        let mut refused = ground(Verdict::Specified, 1, 1);
+        refused.kept = false;
+        refused.asked =
+            vec![crate::run::Handed { from: "member".to_owned(), to: "ines".to_owned() }];
+        refused.refused = vec!["`SignsUp` binds no `member` to hand over".to_owned()];
+        result.ground = vec![refused];
+        let document = as_json(&[result]);
+        let used = &document[0]["uses"][0];
+        assert_eq!(used["handed"], serde_json::json!([]), "{document:#}");
+        assert_eq!(used["asked"], serde_json::json!([{ "from": "member", "to": "ines" }]));
+        assert_eq!(
+            used["refused"],
+            serde_json::json!(["`SignsUp` binds no `member` to hand over"])
+        );
     }
 }

@@ -14,7 +14,7 @@ journey ACopyGoesOutAndComesBack {
         ada.is_at_limit = false
         copy.status = available
 
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
         then BorrowCopy fires
@@ -27,7 +27,7 @@ journey ACopyGoesOutAndComesBack {
         then LoanFallsOverdue does not fire
         then loan.status = open
 
-    3. she brings it back
+    3. they bring it back
         ada does MemberReturns(loan) on MemberShelf
         then loan.status = returned
         then copy.status = available
@@ -47,7 +47,7 @@ journey ACopyNobodyBringsBack {
         ada.is_at_limit = false
         copy.status = available
 
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
         then loan.status = open

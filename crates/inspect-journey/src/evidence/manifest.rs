@@ -189,7 +189,7 @@ mod tests {
 
     fn steps() -> BTreeMap<StepId, String> {
         BTreeMap::from([
-            (StepId::new("First", 1), "1. she points at it".to_owned()),
+            (StepId::new("First", 1), "1. they point at it".to_owned()),
             (StepId::new("First", 2), "2. and it answers".to_owned()),
         ])
     }
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(manifest.walk.as_deref(), Some("reading"));
         assert_eq!(
             manifest.frames.first().map(|frame| frame.said.as_str()),
-            Some("1. she points at it")
+            Some("1. they point at it")
         );
     }
 
@@ -341,7 +341,7 @@ mod tests {
         let shot: Shot = serde_json::from_str(line).expect("the older shape reads");
         assert!(shot.tags.is_empty());
 
-        let sealed = r#"{"version":1,"sealed_at":"now","walk":null,"frames":[{"step":"First.1","image":"01.png","caption":null,"passed":true,"taken_at":"t","source":null,"said":"1. she points at it"}]}"#;
+        let sealed = r#"{"version":1,"sealed_at":"now","walk":null,"frames":[{"step":"First.1","image":"01.png","caption":null,"passed":true,"taken_at":"t","source":null,"said":"1. they point at it"}]}"#;
         let manifest: Manifest = serde_json::from_str(sealed).expect("the older manifest reads");
         assert!(manifest.frames.first().is_some_and(|frame| frame.tags.is_empty()));
     }

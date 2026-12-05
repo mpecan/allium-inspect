@@ -50,6 +50,7 @@ function walk(worlds: World[]): Walk {
     ground: [],
     inherited: [],
     notes: [],
+    carried: [],
     steps: worlds.map((each, at) => ({
       number: at + 1,
       title: `step ${at + 1}`,

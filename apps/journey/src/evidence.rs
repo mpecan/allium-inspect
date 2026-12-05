@@ -343,7 +343,7 @@ mod tests {
 journey Reading {
     goal: somebody reads a spec
 
-    1. she points at it
+    1. they point at it
         then set.status = reading
 
     2. it answers
@@ -395,7 +395,7 @@ journey Reading {
 
         let manifest = std::fs::read_to_string(root.join(MANIFEST)).expect("a manifest");
         assert!(manifest.contains("\"Reading.1\""), "{manifest}");
-        assert!(manifest.contains("1. she points at it"), "{manifest}");
+        assert!(manifest.contains("1. they point at it"), "{manifest}");
     }
 
     #[test]
@@ -604,7 +604,7 @@ journey Reading {
         // The same journey with that step reworded under it.
         std::fs::write(
             root.join("reading.journey"),
-            journey_text().replace("she points at it", "she points at the directory"),
+            journey_text().replace("they point at it", "they point at the directory"),
         )
         .expect("a reworded journey");
 
@@ -619,7 +619,7 @@ journey Reading {
         assert_eq!(check(&options, &mut out), Ok(REPORTED));
         let said = String::from_utf8(out).expect("text");
 
-        assert!(said.contains("it now says: 1. she points at the directory"), "{said}");
+        assert!(said.contains("it now says: 1. they point at the directory"), "{said}");
         assert!(
             !said.contains("then set.status = reading"),
             "the whole step was printed where one line was wanted: {said}"
@@ -633,7 +633,7 @@ journey Reading {
         let root = scratch("declared");
         std::fs::write(
             root.join("reading.journey"),
-            "journey Reading {\n    goal: somebody reads a spec\n\n    shows:\n        theme: dark, light\n\n    1. she points at it\n        then set.status = reading\n}\n",
+            "journey Reading {\n    goal: somebody reads a spec\n\n    shows:\n        theme: dark, light\n\n    1. they point at it\n        then set.status = reading\n}\n",
         )
         .expect("a journey that declares");
         std::fs::write(
@@ -664,7 +664,7 @@ journey Reading {
         let root = scratch("undeclared");
         std::fs::write(
             root.join("reading.journey"),
-            "journey Reading {\n    goal: somebody reads a spec\n\n    shows:\n        theme: dark, light\n\n    1. she points at it\n        then set.status = reading\n}\n",
+            "journey Reading {\n    goal: somebody reads a spec\n\n    shows:\n        theme: dark, light\n\n    1. they point at it\n        then set.status = reading\n}\n",
         )
         .expect("a journey that declares");
         std::fs::write(

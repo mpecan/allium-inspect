@@ -75,4 +75,20 @@ inherited: Array<Inherited>,
  * is a requirement nobody has met — and a cast naming a type the spec
  * does not have is exactly that, one line before the steps begin.
  */
-notes: Array<Outcome>, };
+notes: Array<Outcome>, 
+/**
+ * Which of [`Walk::notes`] came up from a journey this one stands on.
+ *
+ * Their lines are that journey's lines, and it may be in another file, so
+ * whatever points a reader at a line of *this* journey's file leaves
+ * these out: the journey that said them is walked too, and says them
+ * where they were written. They stay in `notes` because they count —
+ * a use whose cast is nobody did not hold, and neither did this — but
+ * as seen from on top ([`beneath`]): written wrong down there is not
+ * written wrong here.
+ *
+ * Sent to the browser for that reason: the panel works out a journey's
+ * verdict itself, and without this it took a line of the journey below
+ * for one of this journey's own and told its author to fix it.
+ */
+carried: Array<Outcome>, };

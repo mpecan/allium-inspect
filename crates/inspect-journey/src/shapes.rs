@@ -95,6 +95,52 @@ pub struct Ground {
     /// it. Kept on the use it is about, so a row that handed over nothing
     /// because it was refused does not read as a use that held.
     pub refused: Vec<String>,
+    /// What its `given:` block set, and what the `given:` blocks of the
+    /// journeys under it set — the position it started from.
+    ///
+    /// A ground that holds only because it was handed its starting state
+    /// would otherwise read exactly like one the spec supports. Only what
+    /// [`Walk::stipulated`] does not already list — a field set, an instance
+    /// described — and only a line that wrote something.
+    ///
+    /// Left out of the JSON when there is none, so a report from a set whose
+    /// grounds give nothing reads as it always did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Started>>", optional)]
+    pub given: Vec<Started>,
+    /// What the journey it stands on stood on, as it came out *here*: walked
+    /// in the world the lines before it left, under this walk's clock.
+    ///
+    /// Not the same as that journey's own walk. Walked alone it starts from
+    /// nothing; under another it may find the only copy already taken, or the
+    /// clock moved on, and fail where alone it held. Its verdict carries up
+    /// into [`Ground::verdict`]; this says where it went wrong, so a reader
+    /// is not shown a chain that held under a row that did not.
+    ///
+    /// Each one's `refused` is filled from the journey that wrote its line.
+    /// Left out of the JSON when there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Ground>>", optional)]
+    pub under: Vec<Ground>,
+}
+
+/// One `given:` line a journey this one stands on started from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../ui/src/lib/api/")]
+pub struct Started {
+    /// The line as written: `user.name = "someone"`.
+    pub said: String,
+    /// The journey under the ground that wrote it, when it was not the ground
+    /// itself, the way a stipulation names it: `Inner (as u)`.
+    pub through: Option<String>,
+    /// Written in the `world` of that journey's file rather than in its own
+    /// `given:`, by a world the journey being walked does not take — so its
+    /// own ledger of the file's lines cannot say it.
+    ///
+    /// Left out of the JSON when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub from_the_file: bool,
 }
 
 /// `user as ines`: one name a use handed over, and what it is called here.
@@ -115,6 +161,19 @@ impl Ground {
         } else {
             format!("{} (as {})", self.journey, named.join(", "))
         }
+    }
+
+    /// Whether a journey somewhere under this one is written wrong.
+    ///
+    /// [`beneath`] makes that undecided one floor up, which is right for the
+    /// verdict and wrong for the words: a ground undecided because of a typo
+    /// two files away is not somewhere the spec does not support, and saying
+    /// so sends its reader to the `.allium` files. This is what says which.
+    #[must_use]
+    pub fn written_wrong_below(&self) -> bool {
+        self.under
+            .iter()
+            .any(|under| under.verdict == Verdict::Miswritten || under.written_wrong_below())
     }
 }
 
@@ -273,6 +332,21 @@ pub struct Walk {
     /// is a requirement nobody has met — and a cast naming a type the spec
     /// does not have is exactly that, one line before the steps begin.
     pub notes: Vec<Outcome>,
+    /// Which of [`Walk::notes`] came up from a journey this one stands on.
+    ///
+    /// Their lines are that journey's lines, and it may be in another file, so
+    /// whatever points a reader at a line of *this* journey's file leaves
+    /// these out: the journey that said them is walked too, and says them
+    /// where they were written. They stay in `notes` because they count —
+    /// a use whose cast is nobody did not hold, and neither did this — but
+    /// as seen from on top ([`beneath`]): written wrong down there is not
+    /// written wrong here.
+    ///
+    /// Sent to the browser for that reason: the panel works out a journey's
+    /// verdict itself, and without this it took a line of the journey below
+    /// for one of this journey's own and told its author to fix it.
+    #[serde(default)]
+    pub carried: Vec<Outcome>,
 }
 
 impl Walk {
@@ -282,15 +356,57 @@ impl Walk {
         self.ground.iter().find(|ground| ground.kept)
     }
 
+    /// How the journey came out: the worst of its steps, its own notes, and
+    /// what it stands on as seen from on top of it ([`beneath`]).
+    ///
+    /// What a journey below it said on its own lines ([`Walk::carried`]) is
+    /// seen from on top too. It is already in that journey's ground verdict;
+    /// counting it as one of this journey's lines would make this journey's
+    /// author the one told to fix it.
     #[must_use]
     pub fn verdict(&self) -> Verdict {
         worst(
             self.steps
                 .iter()
                 .map(Walked::verdict)
-                .chain(self.notes.iter().map(|note| note.verdict))
-                .chain(self.ground.iter().map(|standing| standing.verdict)),
+                .chain(self.own_notes().map(|note| note.verdict))
+                .chain(self.carried.iter().map(|note| beneath(note.verdict)))
+                .chain(self.ground.iter().map(|standing| beneath(standing.verdict))),
         )
+    }
+
+    /// The notes this journey said on its own lines.
+    ///
+    /// [`Walk::notes`] also holds what a journey it stands on said, on *that*
+    /// journey's lines — another file's, maybe, where the same number is
+    /// another line. Those are [`Walk::carried`], taken out one for one: a note
+    /// said twice, once here and once below, is still said here once.
+    pub fn own_notes(&self) -> impl Iterator<Item = &Outcome> {
+        let mut carried: Vec<&Outcome> = self.carried.iter().collect();
+        self.notes.iter().filter(move |note| match carried.iter().position(|said| said == note) {
+            Some(at) => {
+                carried.swap_remove(at);
+                false
+            }
+            None => true,
+        })
+    }
+}
+
+/// What a verdict below a journey makes of the journey standing on it.
+///
+/// Everything carries up as it is but **miswritten**, which becomes
+/// **undecided**. The fault is in another journey's file, so the one on top
+/// has nothing to fix and must not be told it has — no ✎, no error, no
+/// failing `--report`. Nor does it hold: its steps were answered in a world
+/// its ground's author did not mean, and whether the spec supports it is not
+/// known until that file is fixed. Undecided says exactly that. The journey
+/// written wrong still fails every run it is walked in, under its own name.
+#[must_use]
+pub fn beneath(verdict: Verdict) -> Verdict {
+    match verdict {
+        Verdict::Miswritten => Verdict::Undecided,
+        other => other,
     }
 }
 
@@ -319,12 +435,26 @@ pub fn notes_outside_steps(journey: &Journey, notes: &[check::Note]) -> Vec<Outc
 /// What a journey line outside the steps is about, for reporting.
 ///
 /// The check reports a line and a message; a reader needs to know which part
-/// of the journey the line *was*. Cast and `given` — the journey's own or its
-/// file's world — are the only places a note can land outside a step, so those
-/// are the ones it names.
+/// of the journey the line *was*. A `uses:` line, cast and `given` — the
+/// journey's own or its file's world — are the places a note can land outside
+/// a step, so those are the ones it names.
 fn describes(journey: &Journey, line: usize) -> String {
     if let Some(member) = journey.cast.iter().find(|member| member.line == line) {
         return format!("cast {}: {}", member.name, member.type_expr);
+    }
+    // As the text report names a use, so a refused hand-over is quoted the
+    // same way wherever it is read.
+    if let Some(used) = journey.uses.iter().find(|used| used.line == line) {
+        let Some(renames) = &used.renames else {
+            return format!("after {}", used.journey);
+        };
+        let handed: Vec<String> =
+            renames.iter().map(|rename| format!("{} as {}", rename.from, rename.to)).collect();
+        return if handed.is_empty() {
+            format!("uses {}", used.journey)
+        } else {
+            format!("uses {} with {}", used.journey, handed.join(", "))
+        };
     }
     // The file's world too: the checker reads a word the world writes, and a
     // note about one is a note about a `given` line like any other.
@@ -354,15 +484,28 @@ pub(crate) enum Settled {
 }
 
 /// The worst of several, in the order a reader cares about them.
+///
+/// **Miswritten first.** Every other verdict is an answer about the spec, and
+/// a journey written wrong has had its other lines answered against a journey
+/// that is not the one its author meant — a refusal beside a `uses:` line that
+/// handed over nobody is not yet a conclusion about the spec. It is also the
+/// one fix that has to come first, and the one `--report` does not excuse, so
+/// a lesser-looking verdict must not stand in front of it.
+///
+/// Then what the spec forbids, what it lacks and what it hides — the three
+/// that fail a strict run — and only then **undecided**, which does not. It
+/// used to rank above unexposed, which let one undecided line hide an
+/// unexposed one from the strict gate, and disagreed with the browser.
 pub(crate) fn worst(verdicts: impl Iterator<Item = Verdict>) -> Verdict {
     fn rank(verdict: Verdict) -> u8 {
         match verdict {
             Verdict::Specified => 0,
             Verdict::Remark => 1,
-            Verdict::Unexposed => 2,
-            Verdict::Undecided => 3,
+            Verdict::Undecided => 2,
+            Verdict::Unexposed => 3,
             Verdict::Unspecified => 4,
             Verdict::Refused => 5,
+            Verdict::Miswritten => 6,
         }
     }
     verdicts.max_by_key(|verdict| rank(*verdict)).unwrap_or(Verdict::Specified)

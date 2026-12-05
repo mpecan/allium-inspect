@@ -34,7 +34,11 @@ allium-journey guide skill > .claude/skills/journeys/SKILL.md
 A journey may only name constructs the spec declares — actors, triggers,
 surfaces, entities. Writing one from memory produces a file where every step is
 `unspecified` for the boring reason that you guessed the names wrong, and that
-buries the `unspecified` steps that mean something.
+buries the `unspecified` steps that mean something. (Some guesses come back
+`miswritten` instead: an actor you never cast, which only the journey file can
+fix, and a cast type the spec has never declared, which presumes a kind of thing
+the spec does not have — fix the cast line, or declare the type if the spec
+really should have it.)
 
 ```sh
 allium-inspect --print-graph specs/ | jq -r '
@@ -69,8 +73,16 @@ sentence is hard to write, the journey is not clear enough to be worth walking.
 allium-journey check specs/ journeys/ --text
 ```
 
-The first run will be mostly `unspecified`. Read every line and sort it into two
-piles:
+The first run will be mostly `unspecified`, with some `miswritten`. Fix every
+`miswritten` line first: it is the journey that is wrong. A name nobody cast, a
+`uses:` line refused or naming no journey, journeys standing on each other in a
+circle — no change to the spec would make any of those hold. A cast type the
+spec does not have is different: the spec *could* gain it, but a cast presumes
+a kind of thing rather than demanding one, so as written the journey cannot be
+set up at all. `--report` does not excuse any of them. A journey that only
+stands on a miswritten one comes out `undecided`: it has nothing of its own to
+fix, and is not told it has. Then read every
+`unspecified` line and sort it into two piles:
 
 - **you guessed a name wrong** — fix it against step 1;
 - **the spec does not have this yet** — leave it. That is the whole point. A

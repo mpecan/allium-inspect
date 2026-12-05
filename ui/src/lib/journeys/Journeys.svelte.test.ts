@@ -59,13 +59,13 @@ function walk(
         line: 4,
       },
     ],
-    goal: ["she borrows a copy and brings it back"],
+    goal: ["they borrow a copy and bring it back"],
     ends: ["the copy is back on the shelf"],
     line: 6,
     steps: [
       {
         number: 1,
-        title: "she borrows it",
+        title: "they borrow it",
         line: 8,
         outcomes,
         asides,
@@ -78,6 +78,7 @@ function walk(
     inherited,
     ground: [],
     notes: [],
+    carried: [],
   };
 }
 
@@ -93,7 +94,7 @@ function report(
         path: "specs/journeys/lending.journey",
         name: "lending.journey",
         error,
-        text: "journey ACopyGoesOut {\n    cast:\n        ada: Member\n\n    1. she borrows it\n}\n",
+        text: "journey ACopyGoesOut {\n    cast:\n        ada: Member\n\n    1. they borrow it\n}\n",
         walks,
       },
     ],
@@ -151,7 +152,7 @@ describe("Journeys", () => {
       failure: null,
     });
     expect(
-      screen.getByText(/she borrows a copy and brings it back/),
+      screen.getByText(/they borrow a copy and bring it back/),
     ).toBeTruthy();
     expect(screen.getByText(/the copy is back on the shelf/)).toBeTruthy();
   });
@@ -271,25 +272,25 @@ describe("Journeys", () => {
     expect(heads).toEqual(["Set by TightLimit", "Set by LooseLimit"]);
   });
 
-  // A column of `SheReadsWhatArrivedAndHeIsToldSheDid` is work nobody should
-  // be doing. The identifier is what an evidence marker spells and what
-  // everything keys on, so it stays one hover away rather than going.
+  // A column of `TheReaderReadsWhatArrivedAndTheSenderIsToldTheyDid` is work
+  // nobody should be doing. The identifier is what an evidence marker spells
+  // and what everything keys on, so it stays one hover away rather than going.
   it("heads a journey with its words apart, and keeps the name to hand", () => {
     const one = walk("A", [line("specified", "then x = 1")]);
     render(Journeys, {
       report: report([
         {
           ...one,
-          name: "SheReadsWhatArrived",
-          title: "She Reads What Arrived",
+          name: "TheReaderReadsWhatArrived",
+          title: "The Reader Reads What Arrived",
         },
       ]),
       failure: null,
     });
     const heading = screen.getByRole("heading", {
-      name: "She Reads What Arrived",
+      name: "The Reader Reads What Arrived",
     });
-    expect(heading.getAttribute("title")).toBe("SheReadsWhatArrived");
+    expect(heading.getAttribute("title")).toBe("TheReaderReadsWhatArrived");
   });
 
   // A list of lines cannot be given for the end state of another journey — it
@@ -387,6 +388,135 @@ describe("Journeys", () => {
     });
     expect(screen.getByText(/does not hold/)).toBeTruthy();
     expect(container.querySelector(".ground.unsound")).toBeTruthy();
+  });
+
+  // A ground that holds only because of where its `given:` put it reads just
+  // like one the spec supports, unless the position travels with it (#65).
+  it("says what each journey it stands on started from", async () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const use = (to: string, given: Walk["ground"][number]["given"]) => ({
+      journey: "SignsUp",
+      title: "Signs Up",
+      verdict: "specified" as Verdict,
+      held: 1,
+      of: 1,
+      line: 3,
+      kept: false,
+      handed: [{ from: "user", to }],
+      asked: [{ from: "user", to }],
+      refused: [],
+      given,
+    });
+    const { container } = render(Journeys, {
+      report: report([
+        {
+          ...one,
+          ground: [
+            use("ines", [
+              { said: 'user.name = "Ines"', through: null },
+              { said: "card.status = active", through: "Issues (as card)" },
+              { said: "shelf.status = available", through: "Issues (as card)", from_the_file: true },
+              { said: "desk.open = true", through: null, from_the_file: true },
+            ]),
+            use("omar", undefined),
+          ],
+        },
+      ]),
+      failure: null,
+    });
+    const rows = [...container.querySelectorAll(".ground > ul > li")];
+    expect(rows).toHaveLength(2);
+    // Quiet until asked for: one line saying how many, under the row it is about.
+    const started = rows[0]?.querySelector("details.started");
+    expect(started?.hasAttribute("open")).toBe(false);
+    expect(started?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "started from 4 given values",
+    );
+    await fireEvent.click(started!.querySelector("summary")!);
+    const lines = [...(started?.querySelectorAll("li") ?? [])].map((li) =>
+      li.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    // Where each came from ends where the line begins, in words a screen
+    // reader says, not only in a gap on the screen.
+    expect(lines).toEqual([
+      'user.name = "Ines"',
+      "through Issues (as card): card.status = active",
+      "through Issues (as card), from the file: shelf.status = available",
+      "from the file: desk.open = true",
+    ]);
+    // A use that was given nothing says nothing about it.
+    expect(rows[1]?.querySelector("details.started")).toBeNull();
+    // And the sentence above does not say the specification supports where
+    // a given position began without saying it was given.
+    const prose = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ");
+    // Not that the specification supports where this one begins: only that
+    // it does from those values.
+    expect(prose).not.toContain("begins somewhere the specification supports");
+    expect(prose).toContain(
+      "Each holds end to end, but 1 of them from values given rather than reached, listed under it",
+    );
+    expect(prose).toContain("the specification supports where this one begins only from those values");
+  });
+
+  it("says every journey it stands on started from given values when each did", () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const use = (journey: string) => ({
+      journey,
+      title: journey,
+      verdict: "specified" as Verdict,
+      held: 1,
+      of: 1,
+      line: 3,
+      kept: false,
+      handed: [],
+      asked: [],
+      refused: [],
+      given: [{ said: "copy.status = available", through: null }],
+    });
+    const { container } = render(Journeys, {
+      report: report([{ ...one, ground: [use("B"), use("C")] }]),
+      failure: null,
+    });
+    const prose = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ");
+    expect(prose).toContain(
+      "Each holds end to end, but each from values given to it rather than reached, listed under each",
+    );
+  });
+
+  it("says a single journey it stands on started from one given value", () => {
+    const one = walk("A", [line("specified", "then x = 1")]);
+    const { container } = render(Journeys, {
+      report: report([
+        {
+          ...one,
+          ground: [
+            {
+              journey: "ACopyIsShelved",
+              title: "A Copy Is Shelved",
+              verdict: "specified",
+              held: 1,
+              of: 1,
+              line: 2,
+              kept: true,
+              handed: [],
+              asked: [],
+              refused: [],
+              given: [{ said: "copy.status = available", through: null }],
+            },
+          ],
+        },
+      ]),
+      failure: null,
+    });
+    expect(container.querySelector("details.started summary")?.textContent?.trim()).toBe(
+      "started from 1 given value",
+    );
+    const prose = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ");
+    expect(prose).not.toContain("begins somewhere the specification supports");
+    expect(prose).toContain(
+      "That one holds end to end, but from values given to it rather than reached, listed under it",
+    );
+    expect(prose).toContain("the specification supports where this one begins only from those values");
   });
 
   it("says nothing about ground when a journey stands on none", () => {
@@ -583,12 +713,12 @@ describe("Journeys cast panel", () => {
 
     const picture = {
       step: "ACopyGoesOut.1",
-      image: "01-she-borrows-it.png",
-      caption: "the copy in her hands",
+      image: "01-they-borrow-it.png",
+      caption: "the copy in their hands",
       passed: true,
       taken_at: "2026-08-24T09:00:00Z",
       source: null,
-      said: "1. she borrows it",
+      said: "1. they borrow it",
       tags: {},
     };
 
@@ -602,9 +732,9 @@ describe("Journeys cast panel", () => {
         failure: null,
       });
 
-      const shot = screen.getByRole("img", { name: "the copy in her hands" });
+      const shot = screen.getByRole("img", { name: "the copy in their hands" });
       expect(shot.getAttribute("src")).toBe(
-        "/api/evidence/01-she-borrows-it.png",
+        "/api/evidence/01-they-borrow-it.png",
       );
     });
 
@@ -633,15 +763,15 @@ describe("Journeys cast panel", () => {
           [walk("ACopyGoesOut", [line("specified", "ada does Borrow")])],
           null,
           standing("stale", {
-            frames: [{ ...picture, said: "1. she takes one off the shelf" }],
-            says_now: "1. she borrows it",
+            frames: [{ ...picture, said: "1. they take one off the shelf" }],
+            says_now: "1. they borrow it",
           }),
         ),
         failure: null,
       });
 
-      expect(screen.getByText("1. she takes one off the shelf")).toBeTruthy();
-      expect(screen.getByText("1. she borrows it")).toBeTruthy();
+      expect(screen.getByText("1. they take one off the shelf")).toBeTruthy();
+      expect(screen.getByText("1. they borrow it")).toBeTruthy();
       expect(screen.getByText(/reworded after this was taken/)).toBeTruthy();
     });
 
@@ -683,7 +813,7 @@ describe("Journeys cast panel", () => {
       });
 
       const button = screen.getByRole("button", {
-        name: "the copy in her hands",
+        name: "the copy in their hands",
       });
       expect(button.getAttribute("aria-pressed")).toBe("false");
 
@@ -717,7 +847,7 @@ describe("Journeys cast panel", () => {
       it("shows every picture of a step until the reader narrows", () => {
         render(Journeys, { report: tagged(), failure: null });
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(2);
       });
 
@@ -753,7 +883,7 @@ describe("Journeys cast panel", () => {
         );
 
         const shown = screen.getAllByRole("img", {
-          name: "the copy in her hands",
+          name: "the copy in their hands",
         });
         expect(shown).toHaveLength(1);
         expect(shown[0]?.getAttribute("src")).toBe(
@@ -767,12 +897,12 @@ describe("Journeys cast panel", () => {
 
         await fireEvent.change(control, { target: { value: "dark" } });
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(1);
 
         await fireEvent.change(control, { target: { value: "" } });
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(2);
       });
 
@@ -967,7 +1097,7 @@ describe("Journeys cast panel", () => {
         });
 
         expect(
-          screen.getAllByRole("img", { name: "the copy in her hands" }),
+          screen.getAllByRole("img", { name: "the copy in their hands" }),
         ).toHaveLength(1);
 
         await fireEvent.change(
@@ -978,7 +1108,7 @@ describe("Journeys cast panel", () => {
         );
 
         expect(
-          screen.queryByRole("img", { name: "the copy in her hands" }),
+          screen.queryByRole("img", { name: "the copy in their hands" }),
         ).toBeNull();
         expect(
           screen.getByText(/not the way you have asked to see it/),
@@ -1057,6 +1187,120 @@ describe("Journeys · how they join, and where they go in the spec", () => {
     expect(screen.getByRole("button", { name: "Only the 2 in a chain" })).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Steps" }));
     expect(screen.queryByText(/stands on another/)).toBeNull();
+  });
+
+  // The verdict carries up a chain; where it went wrong has to be findable
+  // from the top too, or the reader opens one journey after another to find it.
+  it("shows what a journey it stands on stood on, every level down, on asking", async () => {
+    const step = [line("specified", "ada does Something")];
+    type Standing = Walk["ground"][number];
+    const under = (name: string, verdict: Verdict = "specified", held = 1, of = 1, ...below: Standing[]) => ({
+      ...ground(name),
+      verdict,
+      held,
+      of,
+      ...(below.length > 0 ? { under: below } : {}),
+    });
+    // Floor twice and the same both times: under Bottom, and named by Middle
+    // itself — a diamond.
+    const floor = () => under("Floor", "specified", 1, 1, under("Deep"));
+    const middle = under("Middle", "refused", 1, 2, under("Bottom", "refused", 0, 2, floor()), floor());
+    const top = { ...walk("Top", step), ground: [middle, under("Alone")] };
+    // Middle walked alone held: the fold says how it came out under Top.
+    const { container } = render(Journeys, {
+      report: report([top, walk("Middle", step), walk("Bottom", step), walk("Floor", step), walk("Alone", step)]),
+      failure: null,
+    });
+    const rows = [...container.querySelectorAll(".ground > ul > li")];
+    expect(rows).toHaveLength(2);
+    // A row that stands on nothing says nothing about it.
+    expect(rows[1]?.querySelector("details.below")).toBeNull();
+    const fold = rows[0]?.querySelector("details.below");
+    expect(fold?.hasAttribute("open")).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "stands on 3 more, 1 of which does not hold",
+    );
+    await fireEvent.click(fold!.querySelector("summary")!);
+    const listed = [...(fold?.querySelectorAll("li") ?? [])].map((li) =>
+      li.querySelector(":scope > .use")?.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(listed).toEqual([
+      "Bottom 0 of 2 steps held",
+      "Floor 1 of 1 step held",
+      "Deep 1 of 1 step held",
+      "Floor 1 of 1 step held listed above",
+    ]);
+    // Indented a level for each: Floor under Bottom, Deep under that.
+    expect(fold?.querySelectorAll(":scope > ul > li")).toHaveLength(2);
+    expect(fold?.querySelectorAll(":scope > ul > li > ul > li")).toHaveLength(1);
+    expect(fold?.querySelectorAll(":scope > ul > li > ul > li > ul > li")).toHaveLength(1);
+    // With the mark the journey's own row would have.
+    expect(fold?.querySelector("li .verdict")?.getAttribute("aria-label")).toBe(
+      "the spec does something else",
+    );
+    // And each name is a way there, with the way back.
+    await fireEvent.click(screen.getAllByTitle("Read Floor")[0]!);
+    expect(screen.getByRole("heading", { level: 2, name: "Floor" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /Back to/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Top" })).toBeTruthy();
+  });
+
+  // A refused hand-over further down is said where it was written, and said
+  // aloud: a line through the names is all a sighted reader gets otherwise.
+  it("says why a line further down was refused, and that it was", async () => {
+    const step = [line("specified", "ada does Something")];
+    const asked = [{ from: "member", to: "ines" }];
+    const refused = { ...ground("Base"), asked, refused: ["`Base` binds no `member` to hand over"] };
+    const top = {
+      ...walk("Top", step),
+      ground: [{ ...ground("Mid"), verdict: "undecided" as const, under: [refused] }],
+    };
+    const { container } = render(Journeys, { report: report([top]), failure: null });
+    const fold = container.querySelector(".ground details.below");
+    // Written wrong is the journey file's to fix, not the spec's to support.
+    expect(fold?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "stands on 1 more, 1 written wrong",
+    );
+    await fireEvent.click(fold!.querySelector("summary")!);
+    expect(fold?.querySelector("li .verdict")?.getAttribute("aria-label")).toBe(
+      "fix this in the journey, not the spec",
+    );
+    expect(fold?.querySelector("li .refusal")?.textContent).toBe("`Base` binds no `member` to hand over");
+    expect(fold?.querySelector("li .journey-link")?.getAttribute("aria-label")).toBe(
+      "Base, asked for member as ines, refused, 1 of 1 step held",
+    );
+  });
+
+  // Two journeys standing on each other: the walker refuses the circle rather
+  // than walking it, so there is nothing under the row to fold.
+  it("folds nothing under a row whose journey stood on nothing it could walk", () => {
+    const step = [line("specified", "ada does Something")];
+    const one = { ...walk("One", step), ground: [{ ...ground("Two"), verdict: "miswritten" as const }] };
+    const { container } = render(Journeys, { report: report([one, walk("Two", step)]), failure: null });
+    expect(container.querySelector(".ground details.below")).toBeNull();
+  });
+
+  // A dash is a convention nobody guesses; the caption says what each line
+  // means, and only for the kinds the map has.
+  it("says which line is after: and which is uses:, for the kinds the map draws", async () => {
+    const lends = {
+      ...walk("Lends", [line("specified", "ines does Lend")]),
+      ground: [{ ...ground("SignsUp"), kept: false, asked: [{ from: "user", to: "ines" }] }],
+    };
+    const { container, unmount } = render(Journeys, { report: report([signsUp, buys]), failure: null });
+    await fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    const said = () =>
+      [...container.querySelectorAll(".key li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(said()).toEqual(["after:"]);
+    unmount();
+    const both = render(Journeys, { report: report([signsUp, buys, lends]), failure: null });
+    await fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(
+      [...both.container.querySelectorAll(".key li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim()),
+    ).toEqual(["after:", "uses:"]);
+    // Each line drawn as the arrows are: the dashed one dashed.
+    const lines = [...both.container.querySelectorAll(".key li line")];
+    expect(lines.map((l) => l.getAttribute("stroke-dasharray"))).toEqual([null, "5 4"]);
   });
 
   it("says how to join journeys when none are joined yet", async () => {
@@ -1164,7 +1408,7 @@ describe("Journeys · what a use says when it did not go to plan", () => {
   const wrongName = {
     ...walk("WrongName", [line("specified", "then x = 1")]),
     ground: [use({ handed: [], asked: [{ from: "member", to: "ines" }], refused: [refusal] })],
-    notes: [{ line: 3, verdict: "unspecified" as const, about: "line 3", detail: refusal }],
+    notes: [{ line: 3, verdict: "miswritten" as const, about: "uses SignsUp with member as ines", detail: refusal }],
   };
 
   // The Rust side has always counted it; the list, the heading and the map
@@ -1190,6 +1434,76 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     };
     expect(tallied([use()])).toEqual(["✗ 1 the spec does something else"]);
     expect(tallied([use({ verdict: "unspecified" })])).toEqual(["✗ 1 the spec does something else"]);
+  });
+
+  // Issue #64. A refused `uses:` line is the journey file's to fix: the
+  // heading, the list and the tally say so in their own words, and the count
+  // of what the spec lacks does not include it.
+  it("says a journey written wrong is the journey's to fix, not the spec's", () => {
+    const { container } = render(Journeys, { report: report([wrongName]), failure: null });
+    const heading = container.querySelector("header .title [role=img]");
+    expect(heading?.getAttribute("aria-label")).toBe("fix this in the journey, not the spec");
+    const listed = container.querySelector(`[data-journey="WrongName"] [role=img]`);
+    expect(listed?.getAttribute("aria-label")).toBe("fix this in the journey, not the spec");
+    const tally = [...container.querySelectorAll(".tally li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(tally).toEqual(["✎ 1 fix this in the journey, not the spec", "✓ 1 the spec does this"]);
+    expect(container.textContent).not.toMatch(/the spec does not have this yet/);
+  });
+
+  it("does not blame the spec for standing on a journey written wrong", () => {
+    const onTop = { ...walk("OnTop", [line("specified", "then x = 1")]), ground: [use({ verdict: "miswritten", held: 0, kept: true, asked: [], handed: [] })] };
+    const { container } = render(Journeys, { report: report([onTop]), failure: null });
+    const ground = container.querySelector(".ground")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(ground).not.toMatch(/does not fully support/);
+    expect(ground).toMatch(/written wrong/);
+  });
+
+  // A line of the journey below, written wrong, comes up into this walk as a
+  // note. It is that journey's to fix: this one, whose own lines are fine,
+  // could not be decided, and is not told to fix itself.
+  it("does not tell a journey on one written wrong to fix itself", () => {
+    const below = { line: 6, verdict: "miswritten" as const, about: "line 6", detail: "`bob` is nobody in this journey" };
+    const onTop = {
+      ...walk("OnTop", [line("specified", "then x = 1")]),
+      ground: [use({ verdict: "miswritten", held: 0, kept: true, asked: [], handed: [] })],
+      notes: [below],
+      carried: [below],
+    };
+    const { container } = render(Journeys, { report: report([onTop]), failure: null });
+    const heading = container.querySelector("header .title [role=img]");
+    expect(heading?.getAttribute("aria-label")).toBe("this tool could not tell");
+    const listed = container.querySelector(`[data-journey="OnTop"] [role=img]`);
+    expect(listed?.getAttribute("aria-label")).toBe("this tool could not tell");
+    const tally = [...container.querySelectorAll(".tally li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(tally.some((entry) => entry?.startsWith("✎"))).toBe(false);
+    // Nor listed among its own lines: the line is the journey below's.
+    const notes = container.querySelector(".notes")?.textContent ?? "";
+    expect(notes).not.toMatch(/✎/);
+    expect(notes).not.toMatch(/line 6/);
+  });
+
+  // Undecided only because a journey two floors down is written wrong: still
+  // a journey file's to fix, not somewhere the spec does not support.
+  it("does not blame the spec for a ground undecided by a journey written wrong under it", () => {
+    const setup = use({ journey: "Setup", title: "Setup", verdict: "miswritten", held: 0, of: 0, kept: true, asked: [], handed: [] });
+    const middle = use({
+      journey: "Middle",
+      title: "Middle",
+      verdict: "undecided",
+      held: 0,
+      of: 0,
+      kept: true,
+      asked: [],
+      handed: [],
+      under: [setup],
+    });
+    const onTop = { ...walk("Consumer", [line("specified", "then x = 1")]), ground: [middle] };
+    const { container } = render(Journeys, { report: report([onTop]), failure: null });
+    const ground = container.querySelector(".ground .prose")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(ground).not.toMatch(/does not (fully support|hold)/);
+    expect(ground).toMatch(/under that one is written wrong/);
+    const summary = container.querySelector(".ground .below summary")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(summary).not.toMatch(/does not hold/);
   });
 
   it("strikes out only the names a refused line did not hand over", () => {
@@ -1256,7 +1570,7 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     expect(container.querySelector(".notes")?.textContent).not.toContain(refusal);
     // And the row is marked by its own refusal, not by the other note.
     expect(container.querySelector(".ground li [role=img]")?.getAttribute("aria-label")).toBe(
-      "the spec does not have this yet",
+      "fix this in the journey, not the spec",
     );
   });
 
@@ -1313,6 +1627,18 @@ describe("Journeys · what a use says when it did not go to plan", () => {
     await fireEvent.click(screen.getByRole("button", { name: /Back to OnTop/ }));
     expect(screen.getByRole("heading", { level: 2, name: "OnTop" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull();
+  });
+
+  // Not the first in the list: going back to the first one says nothing about
+  // whether "back" went anywhere, because that is also where nothing lands.
+  it("goes back to a journey that is not the first in the list", async () => {
+    const onTop = { ...walk("OnTop", [line("specified", "then x = 1")]), ground: [use()] };
+    render(Journeys, { report: report([signsUp, onTop]), failure: null });
+    await fireEvent.click(screen.getByTitle("OnTop"));
+    await fireEvent.click(screen.getByTitle("Read Signs Up"));
+    expect(screen.getByRole("heading", { level: 2, name: "SignsUp" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /Back to OnTop/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "OnTop" })).toBeTruthy();
   });
 
   // Picked on the map is somewhere new, the same as picked from the list: a

@@ -4,7 +4,7 @@
 -- whatever became true happened.
 
 journey ACopyNobodyCanFind {
-    goal: Ada loses a copy she borrowed, and the catalogue writes it off
+    goal: Ada loses a copy they borrowed, and the catalogue writes it off
           without anybody telling it to.
 
     cast:
@@ -15,7 +15,7 @@ journey ACopyNobodyCanFind {
         ada.is_at_limit = false
         copy.status = available
 
-    1. she borrows it and then loses it
+    1. they borrow it and then lose it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
         ada does MemberReportsLoss(loan) on MemberShelf

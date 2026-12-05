@@ -114,7 +114,7 @@ journey Closed {
     given:
         bob.is_admin = false
         bob.flag = false
-    1. he tries a surface that does not face him
+    1. they try a surface that does not face them
         bob does Flip(bob) on AdminPanel
         then Flip does not fire
 }
@@ -124,7 +124,7 @@ journey Unsettled {
         bob: User
     given:
         bob.flag = false
-    1. he tries one nobody can say faces him
+    1. they try one nobody can say faces them
         bob cannot do Lock(bob) on AdminPanel
         then Lock does not fire
 }
@@ -159,7 +159,7 @@ fn an_act_an_unsettled_surface_undid_is_undecided_not_fired() {
 #[test]
 fn a_rule_the_spec_refuses_is_named_as_refused_not_left_out() {
     let source = "\
-journey SheIsAtHerLimit {
+journey AMemberIsAtTheirLimit {
     cast:
         ada:  Member
         copy: catalogue/Copy
@@ -168,7 +168,7 @@ journey SheIsAtHerLimit {
         ada.is_at_limit = true
         copy.status = available
 
-    1. she cannot borrow it
+    1. they cannot borrow it
         ada cannot do MemberBorrows(ada, copy) on MemberShelf
 }
 ";

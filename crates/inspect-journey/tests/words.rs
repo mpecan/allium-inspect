@@ -30,7 +30,7 @@ fn journey(given: &str, steps: &str) -> String {
     given:
         ada.is_at_limit = false
 {given}
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
 {steps}
 }}"
@@ -171,7 +171,7 @@ fn a_misspelt_state_in_the_world_is_reported() {
 }}
 
 journey J {{
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
 }}"
     );
@@ -521,7 +521,7 @@ journey J {
 }";
     let notes = checked(source);
     let note = about(&notes, "ada");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     assert!(
         note.message.contains("is cast by this journey, and the file's world is laid out before"),
         "{}",
@@ -547,7 +547,7 @@ fn a_given_the_walk_could_not_write_is_said_even_where_the_checker_was_silent() 
     given:
         ada.is_at_limit = false
         copy.status = lost
-    1. she tries
+    1. they try
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
 }
 

@@ -54,8 +54,8 @@ pub struct Journey {
     ///
     /// `None` when the file declares none, and when the journey said `world:
     /// none` — a journey about somebody who has no identity yet cannot start
-    /// from a world where she has one, and belongs in the file with the others
-    /// about her.
+    /// from a world where they have one, and belongs in the file with the
+    /// others about them.
     pub inherits: Option<Shared>,
     /// The journeys this one stands on, in the order they are walked.
     ///
@@ -341,7 +341,7 @@ impl Clause {
 pub enum Assertion {
     /// `loan.status = open`, `intent.targets.count > 0`
     Compare { left: Path, operator: Comparison, right: Term },
-    /// `his_phone in entry.awaiting`
+    /// `bruno_phone in entry.awaiting`
     Within { needle: Term, haystack: Path },
     /// `BorrowCopy fires`, `BorrowCopy does not fire`
     Fires { rule: String, negated: bool },
@@ -384,7 +384,7 @@ impl Comparison {
 pub enum Subject {
     /// `ada.is_at_limit = false`
     Path(Path),
-    /// `may_invite(chat, she) = true`
+    /// `may_invite(chat, ines) = true`
     Call { name: String, arguments: Vec<Term> },
 }
 

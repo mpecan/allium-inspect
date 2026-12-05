@@ -330,7 +330,7 @@ enum Block {
     Steps,
 }
 
-/// `3. two hours later she takes it back`
+/// `3. two hours later they take it back`
 fn step_header(text: &str) -> Option<(u32, String)> {
     let (number, rest) = text.split_once('.')?;
     let number = number.trim().parse::<u32>().ok()?;

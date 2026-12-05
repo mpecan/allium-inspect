@@ -1,22 +1,23 @@
 //! A journey's name, made readable.
 //!
-//! `SheReadsWhatArrivedAndHeIsToldSheDid` is an identifier and has to be: an
-//! evidence marker says `// journey: SheReadsWhatArrivedAndHeIsToldSheDid.3`,
-//! and the panel finds a walk by name alone. It is also a sentence, written in
-//! the one style a name can be written in, and reading a column of them is
-//! work nobody should be doing.
+//! `TheReaderReadsWhatArrivedAndTheSenderIsToldTheyDid` is an identifier and
+//! has to be: an evidence marker says
+//! `// journey: TheReaderReadsWhatArrivedAndTheSenderIsToldTheyDid.3`, and the
+//! panel finds a walk by name alone. It is also a sentence, written in the one
+//! style a name can be written in, and reading a column of them is work
+//! nobody should be doing.
 //!
 //! So the name stays the name and this is what a heading shows.
 //!
 //! **Spaces only. Nothing is re-cased**, and that is a decision rather than an
-//! omission. Sentence case reads better — "she reads what arrived and he is
-//! told she did" — right up until a journey is about Ada, and lowercasing it
-//! would need this to know that `Ada` is a person and `And` is a word. It
-//! cannot know, the specification never said, and inventing an answer for the
-//! cases it gets wrong is not worth the cases it gets right. A capital the
-//! author typed is a capital the author meant.
+//! omission. Sentence case reads better — "the reader reads what arrived and
+//! the sender is told they did" — right up until a journey is about Ada, and
+//! lowercasing it would need this to know that `Ada` is a person and `And` is
+//! a word. It cannot know, the specification never said, and inventing an
+//! answer for the cases it gets wrong is not worth the cases it gets right. A
+//! capital the author typed is a capital the author meant.
 
-/// `SheStandsUpAPiAndPointsARoomAtIt` → `She Stands Up A Pi And Points A Room At It`.
+/// `SomeoneStandsUpAPiAndPointsARoomAtIt` → `Someone Stands Up A Pi And Points A Room At It`.
 #[must_use]
 pub fn readable(name: &str) -> String {
     let letters: Vec<char> = name.chars().collect();
@@ -59,8 +60,8 @@ mod tests {
     #[test]
     fn a_name_becomes_the_sentence_it_was_written_as() {
         assert_eq!(
-            readable("SheReadsWhatArrivedAndHeIsToldSheDid"),
-            "She Reads What Arrived And He Is Told She Did"
+            readable("TheReaderReadsWhatArrivedAndTheSenderIsToldTheyDid"),
+            "The Reader Reads What Arrived And The Sender Is Told They Did"
         );
         assert_eq!(readable("OnePersonTwoMachines"), "One Person Two Machines");
     }
@@ -70,8 +71,8 @@ mod tests {
     #[test]
     fn a_single_letter_word_is_a_word() {
         assert_eq!(
-            readable("SheStandsUpAPiAndPointsARoomAtIt"),
-            "She Stands Up A Pi And Points A Room At It"
+            readable("SomeoneStandsUpAPiAndPointsARoomAtIt"),
+            "Someone Stands Up A Pi And Points A Room At It"
         );
     }
 
@@ -80,7 +81,7 @@ mod tests {
     #[test]
     fn a_run_of_capitals_stays_together() {
         assert_eq!(readable("APIKeyRotates"), "API Key Rotates");
-        assert_eq!(readable("SheReadsTheURL"), "She Reads The URL");
+        assert_eq!(readable("SomeoneReadsTheURL"), "Someone Reads The URL");
         assert_eq!(readable("URLIsShown"), "URL Is Shown");
     }
 
@@ -106,6 +107,6 @@ mod tests {
     /// A name already carrying spaces is left as it is rather than doubled.
     #[test]
     fn a_space_the_author_wrote_is_not_joined_by_another() {
-        assert_eq!(readable("She Reads"), "She Reads");
+        assert_eq!(readable("Someone Reads"), "Someone Reads");
     }
 }

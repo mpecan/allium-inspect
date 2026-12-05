@@ -21,7 +21,7 @@ use crate::value::Value;
 /// overrules its definition.
 ///
 /// Matched on argument *values*: the rule writes `may_invite(group, issuer)`
-/// and the journey writes `may_invite(chat, she)`, which are the same call
+/// and the journey writes `may_invite(chat, ines)`, which are the same call
 /// about the same two things. An argument nothing settled matches nothing,
 /// because a stipulation about a value nobody knows is not about anything.
 pub(super) fn answered(

@@ -72,9 +72,9 @@ fn a_step_keeps_its_number_and_its_sentence() {
     assert_eq!(
         headers,
         [
-            (1, "she borrows it"),
+            (1, "they borrow it"),
             (2, "a fortnight passes and nothing falls due"),
-            (3, "she brings it back"),
+            (3, "they bring it back"),
         ]
     );
 }
@@ -165,7 +165,7 @@ fn seeing_names_one_value_on_one_surface() {
 /// colon, and a place above the steps rather than under one.
 #[test]
 fn a_journey_can_say_which_journey_it_continues_from() {
-    let journeys = parse("journey B {\n    after: A\n    1. she acts\n        then x = 1\n}\n")
+    let journeys = parse("journey B {\n    after: A\n    1. they act\n        then x = 1\n}\n")
         .expect("parses");
     assert_eq!(journeys[0].after().map(|ground| ground.journey.as_str()), Some("A"));
 }
@@ -302,14 +302,14 @@ world {
         copy.status = available
 }
 
-journey SheBorrows {
-    1. she borrows it
+journey AMemberBorrows {
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
 }
 
-journey SheHasNothing {
+journey AMemberHasNothing {
     world: none
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
 }
 ";
@@ -323,8 +323,8 @@ fn every_journey_in_the_file_takes_its_world() {
 }
 
 /// The opt-out, which the design needs: a journey about somebody who has no
-/// identity yet cannot start from a world where she has one, and belongs in
-/// the file with the others about her.
+/// identity yet cannot start from a world where they have one, and belongs in
+/// the file with the others about them.
 #[test]
 fn a_journey_can_decline_it() {
     let journeys = parse(WITH_A_WORLD).expect("parses");
@@ -336,13 +336,13 @@ fn a_journey_can_decline_it() {
 #[test]
 fn a_file_with_no_world_leaves_every_journey_with_none() {
     let journeys =
-        parse("journey J {\n    1. she acts\n        ada does A() on S\n}\n").expect("parses");
+        parse("journey J {\n    1. they act\n        ada does A() on S\n}\n").expect("parses");
     assert!(journeys[0].inherits.is_none());
 }
 
 #[test]
 fn a_world_says_nothing_but_who_is_there_and_how_things_stand() {
-    let error = parse("world {\n    1. she acts\n}\n").expect_err("no steps in a world");
+    let error = parse("world {\n    1. they act\n}\n").expect_err("no steps in a world");
     assert!(error.message.contains("`cast:` and `given:`"), "{error:?}");
 }
 
@@ -359,7 +359,7 @@ fn a_file_lays_out_one_world() {
 /// there is here.
 #[test]
 fn a_world_comes_before_the_journeys_that_take_it() {
-    let error = parse("journey J {\n    1. she acts\n        ada does A() on S\n}\nworld {\n}\n")
+    let error = parse("journey J {\n    1. they act\n        ada does A() on S\n}\nworld {\n}\n")
         .expect_err("too late");
     assert!(error.message.contains("already has one above"), "{error:?}");
 }
@@ -375,7 +375,7 @@ fn a_journey_takes_the_world_or_declines_it_and_nothing_else() {
 #[test]
 fn an_act_can_be_written_as_one_that_cannot_happen() {
     let journeys = parse(
-        "journey J {\n    1. he cannot ask again\n        bruno cannot do \
+        "journey J {\n    1. they cannot ask again\n        bruno cannot do \
          MemberAsksToChat(bruno, ada) on GroupMembers\n}\n",
     )
     .expect("parses");
@@ -399,7 +399,7 @@ fn an_ordinary_act_is_not_negated() {
 #[test]
 fn an_act_that_cannot_happen_cannot_catch_anything() {
     let error = parse(
-        "journey J {\n    1. he cannot\n        bruno cannot do Ask(bruno) on S creating \
+        "journey J {\n    1. they cannot\n        bruno cannot do Ask(bruno) on S creating \
          it: Thing\n}\n",
     )
     .expect_err("creates nothing");
@@ -407,12 +407,12 @@ fn an_act_that_cannot_happen_cannot_catch_anything() {
 }
 
 /// `bruno sees proposal.decision on GroupMembers in room` — which instance of
-/// the surface's context he is at. Split off the *tail*, because `in` is a
+/// the surface's context they are at. Split off the *tail*, because `in` is a
 /// word a subject may contain and a surface name is one word.
 #[test]
 fn seeing_can_say_which_one_it_is_looking_at() {
     let journeys = parse(
-        "journey J {\n    1. he opens the room he was invited to\n        bruno sees \
+        "journey J {\n    1. they open the room they were invited to\n        bruno sees \
          proposal.decision on GroupMembers in room\n}\n",
     )
     .expect("parses");
@@ -429,7 +429,7 @@ fn seeing_can_say_which_one_it_is_looking_at() {
 #[test]
 fn seeing_can_name_several_contexts() {
     let journeys = parse(
-        "journey J {\n    1. she looks at a link\n        ada sees link.label on \
+        "journey J {\n    1. they look at a link\n        ada sees link.label on \
          DeviceManagement in ada, link\n}\n",
     )
     .expect("parses");
@@ -443,7 +443,7 @@ fn seeing_can_name_several_contexts() {
 #[test]
 fn naming_several_and_leaving_one_empty_is_refused() {
     let error = parse(
-        "journey J {\n    1. she looks\n        ada sees l.label on DeviceManagement in ada, \n}\n",
+        "journey J {\n    1. they look\n        ada sees l.label on DeviceManagement in ada, \n}\n",
     )
     .expect_err("one names nothing");
     assert!(error.message.contains("names nothing"), "{error:?}");
@@ -462,7 +462,7 @@ fn seeing_without_one_names_no_context() {
 #[test]
 fn saying_which_one_and_naming_nothing_is_refused() {
     let error = parse(
-        "journey J {\n    1. he looks\n        bruno sees p.decision on GroupMembers in \n}\n",
+        "journey J {\n    1. they look\n        bruno sees p.decision on GroupMembers in \n}\n",
     )
     .expect_err("names nothing");
     assert!(error.message.contains("names nothing"), "{error:?}");
@@ -475,7 +475,7 @@ fn saying_which_one_and_naming_nothing_is_refused() {
 #[test]
 fn an_act_that_says_in_is_told_what_in_is_for() {
     let error = parse(
-        "journey J {\n    1. he proposes\n        bruno does MemberProposes(room) on \
+        "journey J {\n    1. they propose\n        bruno does MemberProposes(room) on \
          GroupMembers in room\n}\n",
     )
     .expect_err("an act does not take a context");
@@ -511,7 +511,7 @@ fn a_journey_that_is_never_closed_says_which_one() {
 fn a_step_without_a_number_is_not_a_step() {
     // Which makes it a clause, and there is no clause there — so the error is
     // about the line somebody actually wrote rather than about a missing one.
-    let error = refuse("journey J {\n    she borrows it\n}\n");
+    let error = refuse("journey J {\n    they borrow it\n}\n");
     assert!(error.contains("line 2"), "{error}");
 }
 
@@ -520,7 +520,7 @@ fn an_act_with_no_surface_says_so() {
     // An act happens somewhere. A trigger fired at no boundary is a system
     // event, and the whole point of a journey is that a person did it.
     let error =
-        refuse("journey J {\n    1. she borrows it\n        ada does MemberBorrows(ada)\n}\n");
+        refuse("journey J {\n    1. they borrow it\n        ada does MemberBorrows(ada)\n}\n");
     assert!(error.contains("line 3"), "{error}");
     assert!(error.contains("on <Surface>"), "{error}");
 }
@@ -678,11 +678,11 @@ fn a_malformed_clause_under_the_goal_is_read_as_prose() {
 
 #[test]
 fn prose_that_merely_reads_like_a_clause_is_still_prose() {
-    // "she sees" and "he does" are how anybody writes a goal, and only the
+    // "they see" and "they do" are how anybody writes a goal, and only the
     // three words that open a clause and nothing else are refused.
     let journeys =
-        parse("journey J {\n    goal: she sees it and he does too\n}\n").expect("this is prose");
-    assert_eq!(journeys[0].goal, ["she sees it and he does too"]);
+        parse("journey J {\n    goal: they see it and they do too\n}\n").expect("this is prose");
+    assert_eq!(journeys[0].goal, ["they see it and they do too"]);
 }
 
 #[test]
@@ -845,15 +845,15 @@ fn one_dash_is_not_a_comment() {
     // it as the start of a comment silently truncates the title at the word —
     // the step still walks, and its heading has quietly lost half of itself.
     let journeys =
-        parse("journey J {\n    1. she re-shelves it\n        after 1.day\n}").expect("parses");
-    assert_eq!(journeys[0].steps[0].title, "she re-shelves it");
+        parse("journey J {\n    1. they re-shelve it\n        after 1.day\n}").expect("parses");
+    assert_eq!(journeys[0].steps[0].title, "they re-shelve it");
 }
 
 #[test]
 fn a_real_comment_after_a_string_still_ends_the_line() {
     // The other direction, so the fix above cannot be "never cut at all".
     let journeys = parse(
-        "journey J {\n    given:\n        book: catalogue/Book { title: \"Ada\" }  -- her life\n}",
+        "journey J {\n    given:\n        book: catalogue/Book { title: \"Ada\" }  -- their life\n}",
     )
     .expect("parses");
 
@@ -1058,7 +1058,7 @@ fn a_comparison_spelled_the_way_a_programmer_types_it_is_refused() {
     // path against something spelled `= open`, which is not what anybody wrote
     // and would quietly answer no forever.
     for text in ["then loan.status == open", "then a == b"] {
-        let message = refuse(&format!("journey J {{\n    1. she looks\n        {text}\n}}"));
+        let message = refuse(&format!("journey J {{\n    1. they look\n        {text}\n}}"));
         assert!(message.contains("asserts nothing"), "{text}: {message}");
     }
 }
@@ -1086,7 +1086,7 @@ mod shows {
 
     fn one(body: &str) -> Result<Vec<inspect_journey::Journey>, inspect_journey::ParseError> {
         parse(&format!(
-            "journey Reading {{\n    goal: something\n{body}\n    1. she looks\n        then a.b = c\n}}\n"
+            "journey Reading {{\n    goal: something\n{body}\n    1. they look\n        then a.b = c\n}}\n"
         ))
     }
 
@@ -1160,7 +1160,7 @@ mod shows {
     #[test]
     fn the_block_ends_where_the_next_one_begins() {
         let journeys = parse(
-            "journey Reading {\n    shows:\n        theme: dark, light\n\n    cast:\n        ada: Member\n\n    1. she looks\n        then a.b = c\n}\n",
+            "journey Reading {\n    shows:\n        theme: dark, light\n\n    cast:\n        ada: Member\n\n    1. they look\n        then a.b = c\n}\n",
         )
         .expect("it parses");
 
@@ -1261,7 +1261,7 @@ mod clock {
     }
 }
 
-/// `stipulate may_invite(chat, she) = true` — the grammar half.
+/// `stipulate may_invite(chat, ines) = true` — the grammar half.
 mod stipulating_a_call {
     use inspect_journey::{Clause, Subject, Term, parse};
 
@@ -1275,7 +1275,7 @@ mod stipulating_a_call {
 
     #[test]
     fn a_call_is_read_as_a_call() {
-        let Clause::Stipulate { subject, .. } = clause("may_invite(chat, she) = true") else {
+        let Clause::Stipulate { subject, .. } = clause("may_invite(chat, ines) = true") else {
             panic!("not a stipulation");
         };
         let Subject::Call { name, arguments } = subject else { panic!("{subject:?}") };
@@ -1331,10 +1331,10 @@ mod stipulating_a_call {
 
     #[test]
     fn the_written_form_reads_back_as_it_was_written() {
-        let Clause::Stipulate { subject, .. } = clause("may_invite(chat, she) = true") else {
+        let Clause::Stipulate { subject, .. } = clause("may_invite(chat, ines) = true") else {
             panic!("not a stipulation");
         };
-        assert_eq!(subject.as_written(), "may_invite(chat, she)");
+        assert_eq!(subject.as_written(), "may_invite(chat, ines)");
     }
 }
 
@@ -1343,7 +1343,7 @@ mod stipulating_a_call {
 #[test]
 fn an_act_can_say_what_a_call_answers_for_what_it_makes() {
     let journeys = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          creating issue: Issue\n            where audience(issue) = {}\n            \
          where muted(issue, repo) = false\n}\n",
     )
@@ -1375,7 +1375,7 @@ fn an_act_without_where_answers_nothing() {
 #[test]
 fn where_without_creating_is_refused_and_says_where_it_belongs() {
     let error = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          where audience(repo) = {}\n}\n",
     )
     .expect_err("nothing to wait for");
@@ -1387,7 +1387,7 @@ fn where_without_creating_is_refused_and_says_where_it_belongs() {
 #[test]
 fn where_about_a_field_is_refused() {
     let error = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          creating issue: Issue\n            where issue.notified = true\n}\n",
     )
     .expect_err("a field");
@@ -1399,7 +1399,7 @@ fn where_about_a_field_is_refused() {
 #[test]
 fn where_about_something_else_is_refused() {
     let error = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          creating issue: Issue\n            where audience(repo) = {}\n}\n",
     )
     .expect_err("not about the issue");
@@ -1411,7 +1411,7 @@ fn where_about_something_else_is_refused() {
 #[test]
 fn where_without_an_answer_is_refused() {
     let error = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          creating issue: Issue\n            where audience(issue)\n}\n",
     )
     .expect_err("no answer");
@@ -1423,7 +1423,7 @@ fn where_without_an_answer_is_refused() {
 #[test]
 fn where_level_with_the_act_says_it_belongs_under_creating() {
     let error = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          creating issue: Issue\n        where audience(issue) = {}\n}\n",
     )
     .expect_err("a where on its own");
@@ -1435,7 +1435,7 @@ fn where_level_with_the_act_says_it_belongs_under_creating() {
 #[test]
 fn a_where_whose_answer_quotes_where_parses() {
     let journeys = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          creating issue: Issue\n            where label(issue) = \"x where y\"\n}\n",
     )
     .expect("parses");
@@ -1451,7 +1451,7 @@ fn a_where_whose_answer_quotes_where_parses() {
 #[test]
 fn a_where_after_a_quoted_answer_is_split_where_it_begins() {
     let journeys = parse(
-        "journey J {\n    1. she opens one\n        repo does Open(repo) on Tracker\n            \
+        "journey J {\n    1. they open one\n        repo does Open(repo) on Tracker\n            \
          creating issue: Issue\n            where label(issue) = \"a \u{e9}\"\n            \
          where tag(issue) = \"b\"\n}\n",
     )

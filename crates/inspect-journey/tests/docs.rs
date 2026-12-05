@@ -89,7 +89,7 @@ const STANDING_CAST: &str = "\
 
 /// A step that puts a `loan` in scope, for the clauses that assert about one.
 const A_LOAN: &str = "\
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
 ";
@@ -210,7 +210,12 @@ fn every_journey_example_names_only_what_the_fixture_spec_declares() {
             for journey in &journeys {
                 let missing: Vec<String> = check(journey, &journeys, &graph, &program)
                     .into_iter()
-                    .filter(|note| note.verdict == Verdict::Unspecified)
+                    // Miswritten as well: a cast type the fixture set does
+                    // not have, or an actor the example never cast, is a
+                    // reader copying an example that cannot run.
+                    .filter(|note| {
+                        matches!(note.verdict, Verdict::Unspecified | Verdict::Miswritten)
+                    })
                     .map(|note| note.message)
                     .collect();
 

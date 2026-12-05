@@ -12,7 +12,7 @@ use crate::{
     check,
     journey::{Cast, Journey, Rename, Use},
     parse::{ParseError, fail},
-    run::{CastMember, Ground, Handed, Origin, Walked, Walker},
+    run::{CastMember, Ground, Handed, Origin, Started, Walked, Walker},
 };
 
 /// The shape a reader is pointed at when a line is not it.
@@ -144,30 +144,45 @@ impl Walker<'_> {
     /// an `after:` and a `uses:` is still a circle.
     pub(crate) fn walk_use(&mut self, used: &Use, everything: &[Journey], chain: &mut Vec<String>) {
         let named = &used.journey;
-        // `after X` where `after:` has always said it, on no line, so a report
-        // that has never used `uses:` reads as it always did.
-        let (about, line, circle) = match used.renames {
-            None => (format!("after {named}"), 0, "continue from each other"),
-            Some(_) => (format!("uses {named}"), used.line, "stand on each other"),
+        // On the line that named it, `after:` as much as `uses:`: a fault in
+        // either is the author's to go to, and the line is where it was written.
+        // Miswritten, both: a journey nobody wrote and a circle are the
+        // journey files', and no spec could make either hold.
+        let (about, circle) = match used.renames {
+            None => (format!("after {named}"), "continue from each other"),
+            Some(_) => (format!("uses {named}"), "stand on each other"),
         };
+        let line = used.line;
+        // A line of the journey being walked is the checker's to say, and it
+        // does — `check` reads no walk — so saying it here as well would be
+        // one fault counted twice. Deeper down the line is another journey's,
+        // and said here so the journey standing on it is told why.
+        let own_line = chain.len() == 1;
         if chain.iter().any(|earlier| earlier == named) {
             chain.push(named.clone());
-            self.notes.push(crate::Outcome {
-                line,
-                verdict: check::Verdict::Unspecified,
-                about,
-                detail: Some(format!("these journeys {circle} in a circle: {}", chain.join(" → "))),
-            });
+            if !own_line {
+                self.notes.push(crate::Outcome {
+                    line,
+                    verdict: check::Verdict::Miswritten,
+                    about,
+                    detail: Some(format!(
+                        "these journeys {circle} in a circle: {}",
+                        chain.join(" → ")
+                    )),
+                });
+            }
             chain.pop();
             return;
         }
         let Some(earlier) = everything.iter().find(|candidate| candidate.name == *named) else {
-            self.notes.push(crate::Outcome {
-                line,
-                verdict: check::Verdict::Unspecified,
-                about,
-                detail: Some(format!("no journey called `{named}` was read")),
-            });
+            if !own_line {
+                self.notes.push(crate::Outcome {
+                    line,
+                    verdict: check::Verdict::Miswritten,
+                    about,
+                    detail: Some(format!("no journey called `{named}` was read")),
+                });
+            }
             return;
         };
 
@@ -203,7 +218,7 @@ impl Walker<'_> {
         for before in &earlier.uses {
             self.walk_use(before, everything, chain);
         }
-        let below = std::mem::replace(&mut self.ground, mine);
+        let mut below = std::mem::replace(&mut self.ground, mine);
         chain.pop();
 
         // `after:` names itself only once its own ground has run, as it always
@@ -215,7 +230,13 @@ impl Walker<'_> {
         // Handed in now rather than on the way in: laying out its own ground
         // above would have taken them.
         self.handing = handing;
-        self.lay_out(earlier);
+        let mut own = self.lay_out(earlier);
+        // The file's world, when the journey being walked takes the same one,
+        // is already in its own ledger, `from the file`: not said twice.
+        let top = everything.iter().find(|journey| Some(&journey.name) == chain.first());
+        if top.is_some_and(|top| top.inherits.is_some() && top.inherits == earlier.inherits) {
+            own.retain(|line| !line.from_the_file);
+        }
         let checked = check::check(earlier, everything, self.spec, self.program);
         let steps: Vec<Walked> =
             earlier.steps.iter().map(|step| self.walk_step(step, &checked)).collect();
@@ -234,8 +255,14 @@ impl Walker<'_> {
         // says nothing more — and cannot be keyed by what it says.
         let said: Vec<crate::Outcome> = self.notes.split_off(mark);
         let notes: Vec<check::Verdict> = said.iter().map(|note| note.verdict).collect();
+        // Only the journey being walked is at the bottom of the chain: what
+        // reaches it from here was said on another journey's lines.
+        let carried = chain.len() == 1;
         for note in said {
             if used.renames.is_none() || !self.notes.contains(&note) {
+                if carried {
+                    self.carried.push(note.clone());
+                }
                 self.notes.push(note);
             }
         }
@@ -246,13 +273,21 @@ impl Walker<'_> {
         // over a name its journey never binds. Walked alone it would say so;
         // standing under another, that is the only place it can.
         let off_the_steps = crate::run::notes_outside_steps(earlier, &checked);
+        // The journey that wrote the lines under it is this one: its notes are
+        // the only ones that can say why one of them was refused.
+        refused_on(&mut below, &off_the_steps);
+        // Its own lines as they are; what was said below it, and on lines of
+        // journeys below it, as seen from on top — a journey standing on one
+        // written wrong is not itself written wrong. The walk's own notes on
+        // its lines (a journey nobody wrote, a circle) are the checker's too,
+        // so they reach it through `off_the_steps` whatever is done to `notes`.
         let verdict = crate::run::worst(
             steps
                 .iter()
                 .map(Walked::verdict)
-                .chain(below.iter().map(|ground| ground.verdict))
+                .chain(below.iter().map(|ground| crate::run::beneath(ground.verdict)))
                 .chain(off_the_steps.iter().map(|note| note.verdict))
-                .chain(notes),
+                .chain(notes.into_iter().map(crate::run::beneath)),
         );
         self.ground.push(Ground {
             journey: named.clone(),
@@ -272,6 +307,8 @@ impl Walker<'_> {
             // Said by whoever walks the journey that wrote the line: only it
             // has that line's notes.
             refused: Vec::new(),
+            given: started(&below, own),
+            under: below,
         });
     }
 
@@ -336,6 +373,44 @@ impl Walker<'_> {
         }
         handed
     }
+}
+
+/// What a ground started from: what the journeys under it started from, each
+/// marked with the way it came, and then its own `given` — the order they ran.
+fn started(below: &[Ground], own: Vec<Started>) -> Vec<Started> {
+    let under = below.iter().flat_map(|ground| {
+        // Named as the stipulations name the same use: what the line asked
+        // for, which a refused rename does not change.
+        let asked: Vec<&str> = ground.asked.iter().map(|asked| asked.to.as_str()).collect();
+        let label = if asked.is_empty() {
+            ground.journey.clone()
+        } else {
+            format!("{} (as {})", ground.journey, asked.join(", "))
+        };
+        ground.given.iter().map(move |line| Started {
+            said: line.said.clone(),
+            through: Some(match &line.through {
+                Some(deeper) => format!("{label} → {deeper}"),
+                None => label.clone(),
+            }),
+            from_the_file: line.from_the_file,
+        })
+    });
+    let mut started: Vec<Started> = Vec::new();
+    // Once: a journey used twice under a ground starts from the same line
+    // twice, and a file's world is laid out once however many journeys in
+    // the chain take it.
+    for line in under.chain(own) {
+        let again = started.iter().any(|seen| {
+            seen.said == line.said
+                && seen.from_the_file == line.from_the_file
+                && (line.from_the_file || seen.through == line.through)
+        });
+        if !again {
+            started.push(line);
+        }
+    }
+    started
 }
 
 /// A refusal of a `uses:` line, on the row of the use it refused.

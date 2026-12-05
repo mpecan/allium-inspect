@@ -89,7 +89,7 @@ fn a_step_catches_what_the_rule_created_and_later_steps_use_it() {
     let result = walk(&journeys[0], &journeys, &graph, &program, &sources);
 
     let returned = &result.steps[2];
-    assert_eq!(returned.title, "she brings it back");
+    assert_eq!(returned.title, "they bring it back");
     for outcome in &returned.outcomes {
         assert_eq!(outcome.verdict, Verdict::Specified, "{outcome:?}");
     }
@@ -171,7 +171,7 @@ fn a_rule_somebody_fires_is_reported_as_run_or_not_run_without_hedging() {
     given:
         ada.is_at_limit = false
         copy.status = available
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
         then BorrowCopy fires
         then ReturnCopy does not fire
@@ -194,7 +194,7 @@ fn an_assertion_the_spec_does_not_bear_out_is_refused() {
     given:
         ada.is_at_limit = false
         copy.status = available
-    1. she borrows it and it does not go out
+    1. they borrow it and it does not go out
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         then copy.status = available
 }",
@@ -218,7 +218,7 @@ fn a_precondition_the_world_does_not_meet_is_refused_in_the_specs_own_words() {
     given:
         ada.is_at_limit = false
         copy.status = lost
-    1. she tries to borrow a copy nobody can find
+    1. they try to borrow a copy nobody can find
         ada does MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -243,7 +243,7 @@ fn a_field_nobody_stated_leaves_the_step_undecided() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she borrows it, and nobody knows whether she may
+    1. they borrow it, and nobody knows whether they may
         ada does MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -272,7 +272,7 @@ fn a_value_the_spec_computes_is_computed() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she has nothing out
+    1. they have nothing out
         then ada.open_loan_count = 0
         then ada.is_at_limit = false
     2. and borrows one
@@ -300,10 +300,10 @@ fn a_computed_value_reflects_what_the_world_holds() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she is already at the cap
+    1. they are already at the cap
         stipulate ada.open_loan_count = 5
         then ada.is_at_limit = true
-    2. so she cannot take another
+    2. so they cannot take another
         ada does MemberBorrows(ada, copy) on MemberShelf
         then BorrowCopy does not fire
 }",
@@ -331,7 +331,7 @@ fn a_stipulation_gets_past_it_and_is_reported() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it, and we take her limit on trust
+    1. they borrow it, and we take their limit on trust
         stipulate ada.is_at_limit = false
         ada does MemberBorrows(ada, copy) on MemberShelf
 }",
@@ -352,7 +352,7 @@ fn a_journey_reports_the_worst_of_what_happened() {
     given:
         ada.is_at_limit = false
         copy.status = available
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         then loan.status = open
     2. and something that is not true
@@ -372,7 +372,7 @@ fn a_line_the_spec_cannot_support_is_not_run() {
         "journey J {
     cast:
         ada: Member
-    1. she acts at a screen nobody built
+    1. they act at a screen nobody built
         ada does MemberBorrows(ada) on ReadingRoom
 }",
     );
@@ -386,7 +386,7 @@ fn seeing_a_value_the_surface_shows_this_actor_holds() {
     // The `exposes` clause is walked now, not merely matched: `MemberShelf`
     // exposes `Member.open_loan_count` and the loans on this member's shelf,
     // and Ada is the member. This was the honest half-answer for a while —
-    // undecided, because whether the filter admitted *her* was unread — and a
+    // undecided, because whether the filter admitted *them* was unread — and a
     // half-answer is what it stopped being.
     let result = walked(
         "journey J {
@@ -395,7 +395,7 @@ fn seeing_a_value_the_surface_shows_this_actor_holds() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it and looks at her shelf
+    1. they borrow it and look at their shelf
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         ada sees ada.open_loan_count on MemberShelf
 }",
@@ -414,7 +414,7 @@ fn seeing_a_value_the_surface_shows_this_actor_holds() {
 /// ```
 ///
 /// — so it shows a member the loans on *their* shelf and nobody else's. Ada
-/// can see her own; the same clause is what stops her seeing Bob's.
+/// can see their own; the same clause is what stops them seeing Bob's.
 #[test]
 fn a_scoped_surface_shows_a_reader_their_own_row() {
     let result = walked(
@@ -424,7 +424,7 @@ fn a_scoped_surface_shows_a_reader_their_own_row() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it and looks at her shelf
+    1. they borrow it and look at their shelf
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         ada sees loan.status on MyLoans
 }",
@@ -443,7 +443,7 @@ fn a_scoped_surface_shows_the_reader_their_own_field() {
     cast:
         ada: Member
         bob: Member
-    1. she looks at her own shelf
+    1. they look at their own shelf
         ada sees ada.name on MyLoans
         ada cannot see bob.name on MyLoans
 }",
@@ -468,7 +468,7 @@ fn a_scoped_surface_does_not_show_a_reader_somebody_else_s_row() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. bob borrows it and ada looks at her own shelf
+    1. bob borrows it and ada looks at their own shelf
         bob does MemberBorrows(bob, copy) on MemberShelf creating loan: Loan
         ada cannot see loan.status on MyLoans
 }",
@@ -476,7 +476,7 @@ fn a_scoped_surface_does_not_show_a_reader_somebody_else_s_row() {
     let seen = &result.steps[0].outcomes[1];
     assert_eq!(seen.verdict, Verdict::Specified, "{seen:?}");
     // And it says so about *ada* — the surface carries loans, and this walk
-    // does not reach one from where she stands.
+    // does not reach one from where they stand.
     assert!(
         seen.detail
             .as_deref()
@@ -553,7 +553,7 @@ fn a_field_typed_by_a_named_enum_is_set_to_the_state_the_rule_names() {
         book: catalogue/Book
     given:
         book.status = listed
-    1. she reserves it
+    1. they reserve it
         ada does MemberReserves(ada, book) on MemberShelf creating held: Reservation
         then held.wanted_as = print
         then held.status = waiting
@@ -580,7 +580,7 @@ fn a_state_no_enumeration_declares_is_still_unknown() {
         book: catalogue/Book
     given:
         book.status = listed
-    1. she reserves it, and it is not a state anything declares
+    1. they reserve it, and it is not a state anything declares
         ada does MemberReserves(ada, book) on MemberShelf creating held: Reservation
         then held.wanted_as = papyrus
 }",
@@ -604,7 +604,7 @@ journey SomeoneBorrowsACopy {
     given:
         copy.status = available
 
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         then loan.status = open
 }
@@ -612,7 +612,7 @@ journey SomeoneBorrowsACopy {
 journey AndBringsItBack {
     after: SomeoneBorrowsACopy
 
-    1. she brings it back, without saying again that she had it
+    1. they bring it back, without saying again that they had it
         ada does MemberReturns(loan) on MemberShelf
         then loan.status = returned
         then copy.status = available
@@ -669,7 +669,7 @@ journey TheGroundGivesWay {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she borrows a copy nobody described
+    1. they borrow a copy nobody described
         ada does MemberBorrows(ada, copy) on MemberShelf
 }
 
@@ -698,23 +698,23 @@ journey WhatStandsOnIt {
 fn what_an_earlier_journey_was_told_is_reported_here_too() {
     let result = walked_nth(
         "\
-journey SheIsWithinHerLimit {
+journey AMemberIsWithinTheirLimit {
     cast:
         ada: Member
-    1. she is not at her limit
+    1. they are not at their limit
         stipulate ada.is_at_limit = false
         then ada.is_at_limit = false
 }
 
-journey AndSoSheBorrows {
-    after: SheIsWithinHerLimit
+journey AndSoTheyBorrow {
+    after: AMemberIsWithinTheirLimit
     1. it is still true, and this journey never said it
         then ada.is_at_limit = false
 }
 ",
         1,
     );
-    assert_eq!(told(&result), ["through SheIsWithinHerLimit  ada.is_at_limit = false"]);
+    assert_eq!(told(&result), ["through AMemberIsWithinTheirLimit  ada.is_at_limit = false"]);
 }
 
 /// A chain that comes back to where it started would run until the stack gave
@@ -728,13 +728,13 @@ journey RoundAndRound {
     after: BackAgain
     cast:
         ada: Member
-    1. she acts
+    1. they act
         then ada.name = ada.name
 }
 
 journey BackAgain {
     after: RoundAndRound
-    1. she acts
+    1. they act
         then ada.name = ada.name
 }
 ",
@@ -745,7 +745,7 @@ journey BackAgain {
         .iter()
         .find(|note| note.detail.as_deref().is_some_and(|why| why.contains("in a circle")))
         .expect("the circle is reported");
-    assert_eq!(circle.verdict, Verdict::Unspecified);
+    assert_eq!(circle.verdict, Verdict::Miswritten);
     assert!(
         circle.detail.as_deref().is_some_and(|why| why.contains("RoundAndRound → BackAgain")),
         "{circle:?}"
@@ -755,7 +755,7 @@ journey BackAgain {
 #[test]
 fn following_a_journey_nobody_wrote_says_so() {
     let result = walked_nth(
-        "journey Nowhere {\n    after: AJourneyNobodyWrote\n    1. she acts\n        then \
+        "journey Nowhere {\n    after: AJourneyNobodyWrote\n    1. they act\n        then \
          BorrowCopy does not fire\n}\n",
         0,
     );
@@ -782,8 +782,8 @@ world {
         copy.status = available
 }
 
-journey SheBorrowsIt {
-    1. she borrows it
+journey AMemberBorrowsIt {
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
         then BorrowCopy fires
 }
@@ -791,16 +791,16 @@ journey SheBorrowsIt {
 journey TheCopyIsAlreadyGone {
     given:
         copy.status = lost
-    1. she cannot borrow it
+    1. they cannot borrow it
         ada cannot do MemberBorrows(ada, copy) on MemberShelf
 }
 
-journey SheStartsFromNothing {
+journey AMemberStartsFromNothing {
     world: none
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she borrows a copy nobody described
+    1. they borrow a copy nobody described
         ada does MemberBorrows(ada, copy) on MemberShelf
 }
 ";
@@ -864,10 +864,10 @@ world {
         ada.name = \"Ada\"
 }
 
-journey SheBorrowsSomethingGone {
+journey AMemberBorrowsSomethingGone {
     given:
         copy.status = lost
-    1. she cannot borrow it
+    1. they cannot borrow it
         ada cannot do MemberBorrows(ada, copy) on MemberShelf
 }
 ",
@@ -908,7 +908,7 @@ fn a_journey_with_no_world_to_inherit_reports_none() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -931,7 +931,7 @@ fn an_act_the_journey_says_cannot_happen_is_satisfied_when_it_does_not() {
         copy: catalogue/Copy
     given:
         copy.status = lost
-    1. she cannot borrow what is already gone
+    1. they cannot borrow what is already gone
         ada cannot do MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -955,7 +955,7 @@ fn an_act_the_journey_says_cannot_happen_and_does_is_refused() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she cannot borrow a copy that is sitting right there
+    1. they cannot borrow a copy that is sitting right there
         ada cannot do MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -975,7 +975,7 @@ fn an_act_nobody_could_decide_is_not_a_refusal_that_held() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she cannot borrow a copy nobody has described
+    1. they cannot borrow a copy nobody has described
         ada cannot do MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -994,7 +994,7 @@ fn a_refusal_reads_back_the_way_it_was_written() {
         copy: catalogue/Copy
     given:
         copy.status = lost
-    1. she cannot
+    1. they cannot
         ada cannot do MemberBorrows(ada, copy) on MemberShelf
 }",
     );
@@ -1021,9 +1021,9 @@ fn a_rules_own_let_is_bound_before_its_preconditions_read_it() {
         book: catalogue/Book
     given:
         book.status = listed
-    1. she reserves it
+    1. they reserve it
         ada does MemberReserves(ada, book) on MemberShelf creating held: Reservation
-    2. and changes her mind
+    2. and changes their mind
         ada does MemberWithdrawsReservation(ada, book) on MemberShelf
         then WithdrawReservation fires
         then held.status = cancelled
@@ -1046,7 +1046,7 @@ fn a_let_that_could_not_be_settled_says_what_defeated_it() {
     cast:
         ada:  Member
         book: catalogue/Book
-    1. she withdraws a reservation over a book nobody described
+    1. they withdraw a reservation over a book nobody described
         ada does MemberWithdrawsReservation(ada, book) on MemberShelf
 }",
     );
@@ -1072,7 +1072,7 @@ fn an_act_runs_the_rules_its_emissions_wake() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it, and the desk is told
+    1. they borrow it, and the desk is told
         ada does MemberBorrows(ada, copy) on MemberShelf
         then BorrowCopy fires
         then NoteTheBorrowing fires
@@ -1098,7 +1098,7 @@ fn what_a_chained_rule_creates_can_be_caught_and_read() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it and the notice is raised
+    1. they borrow it and the notice is raised
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating notice: Notice
         then notice exists
@@ -1124,7 +1124,7 @@ fn a_woken_rule_gets_the_arguments_the_emission_carried() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it, and the notice names the loan she took
+    1. they borrow it, and the notice names the loan they took
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating notice: Notice
         then notice.loan exists
@@ -1156,7 +1156,7 @@ fn an_exposure_that_walks_further_than_one_hop_is_still_this_walk() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it and looks for it on her shelf
+    1. they borrow it and look for it on their shelf
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         ada sees copy.shelfmark on MyLoans
 }",
@@ -1178,7 +1178,7 @@ fn a_longer_walk_still_only_reaches_what_this_readers_shelf_holds() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. bob borrows it and ada looks for it on her own shelf
+    1. bob borrows it and ada looks for it on their own shelf
         bob does MemberBorrows(bob, copy) on MemberShelf creating loan: Loan
         ada cannot see copy.shelfmark on MyLoans
         bob sees copy.shelfmark on MyLoans
@@ -1204,7 +1204,7 @@ fn a_walk_that_ends_the_same_way_off_something_else_is_not_this_walk() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she looks for a shelfmark on the loan rather than on the copy
+    1. they look for a shelfmark on the loan rather than on the copy
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         ada cannot see loan.shelfmark on MyLoans
 }",
@@ -1218,8 +1218,8 @@ fn a_walk_that_ends_the_same_way_off_something_else_is_not_this_walk() {
 /// scoped to a `Group` and faces a person, and a person is in several groups —
 /// so which one they have open is a fact about them that only the journey has.
 ///
-/// Bea looks at Ada's loans rather than her own: without `in`, the context is
-/// bound from whoever is looking. She is a `Member`, because `MyLoans` faces a
+/// Bea looks at Ada's loans rather than their own: without `in`, the context is
+/// bound from whoever is looking. Bea is a `Member`, because `MyLoans` faces a
 /// `Reader` and the loan that used to look here is nobody the surface faces.
 #[test]
 fn a_journey_can_say_which_one_it_is_looking_at() {
@@ -1249,7 +1249,7 @@ fn naming_something_that_is_not_the_context_says_which_it_is() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she looks at a shelf scoped to a copy
+    1. they look at a shelf scoped to a copy
         ada sees ada.name on MyLoans in copy
 }",
     );
@@ -1293,12 +1293,12 @@ fn naming_a_context_the_journey_never_bound_is_reported_as_missing() {
         "journey J {
     cast:
         ada: Member
-    1. she looks at somewhere nobody named
+    1. they look at somewhere nobody named
         ada sees ada.name on MyLoans in elsewhere
 }",
     );
     let seen = &result.steps[0].outcomes[0];
-    assert_eq!(seen.verdict, Verdict::Unspecified, "{seen:?}");
+    assert_eq!(seen.verdict, Verdict::Miswritten, "{seen:?}");
     assert!(
         seen.detail.as_deref().is_some_and(|why| why.contains("`elsewhere` is nothing")),
         "{seen:?}"
@@ -1330,7 +1330,7 @@ fn an_exposure_over_a_type_shows_every_instance_of_it() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. bob borrows it and ada looks at her own shelf
+    1. bob borrows it and ada looks at their own shelf
         bob does MemberBorrows(bob, copy) on MemberShelf creating loan: Loan
         ada cannot see loan.status on MemberShelf
 }",
@@ -1372,7 +1372,7 @@ fn a_false_with_nothing_undecided_before_it_stays_a_refusal() {
     given:
         ada.is_at_limit = false
         copy.status = available
-    1. she borrows it and it does not go out
+    1. they borrow it and it does not go out
         ada does MemberBorrows(ada, copy) on MemberShelf
         then copy.status = available
 }",
@@ -1481,7 +1481,7 @@ fn a_line_that_holds_says_nothing_more_and_one_that_does_not_says_what_it_found(
     // that went wrong. Every holding line carrying "and here is what I found"
     // buries them.
     // Assertions only. A sight reports what the actor saw either way, because
-    // "she can see it, and it is empty" is a different fact from "she can see
+    // "they can see it, and it is empty" is a different fact from "they can see
     // it" and a reader chasing a gap in the spec wants both.
     for (verdict, about, detail) in
         forms().into_iter().filter(|(_, about, _)| about.starts_with("then "))
@@ -1528,7 +1528,7 @@ fn a_negated_sight_holds_because_the_boundary_does_not_carry_it() {
 #[test]
 fn a_privacy_claim_about_an_exposed_field_is_refused() {
     // The one that matters. `MemberShelf` exposes `Member.open_loan_count` and
-    // Ada is the member, so she can see it and the claim that she cannot is
+    // Ada is the member, so they can see it and the claim that they cannot is
     // the specification saying otherwise.
     //
     // This has been three answers. It *held* once, because the walker read the
@@ -1540,7 +1540,7 @@ fn a_privacy_claim_about_an_exposed_field_is_refused() {
         "journey J {
     cast:
         ada: Member
-    1. she claims not to see it
+    1. they claim not to see it
         after 1.day
         ada cannot see ada.open_loan_count on MemberShelf
 }",
@@ -1559,7 +1559,7 @@ fn a_privacy_claim_about_an_exposed_field_is_refused() {
 }
 
 const REACHING_PAST: &str = r#"
-journey SheReachesPastTheDesk {
+journey AMemberReachesPastTheDesk {
     goal: One line the spec cannot support, beside one it can.
 
     cast:
@@ -1569,7 +1569,7 @@ journey SheReachesPastTheDesk {
     given:
         copy.status = available
 
-    1. she looks, then reaches past the desk
+    1. they look, then reach past the desk
         then copy.status = available
         ada does MemberBorrows(ada, copy) on CatalogueDesk
 
@@ -1615,7 +1615,7 @@ fn every_fault_on_one_line_is_reported_at_once() {
         "journey J {
     cast:
         ada: Member
-    1. she reaches past a desk that is not there
+    1. they reach past a desk that is not there
         nobody does NoSuchTrigger(ada) on NoSuchSurface
 }",
     );
@@ -1647,10 +1647,10 @@ fn a_cast_naming_a_type_the_spec_does_not_have_is_not_satisfied() {
     // computed and thrown away. The unit test that guarded it asserted at the
     // `check()` level, which is exactly why it never noticed.
     let walk = walked(
-        "journey SheIsNobody {
+        "journey SomeoneIsNobody {
     cast:
         ada: Archivist
-    1. she waits
+    1. they wait
         after 1.day
 }",
     );
@@ -1661,7 +1661,7 @@ fn a_cast_naming_a_type_the_spec_does_not_have_is_not_satisfied() {
         "a journey whose cast the spec cannot supply is not satisfied: {walk:#?}"
     );
     let note = walk.notes.first().expect("the cast is reported");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     assert!(note.about.contains("ada"), "the note names the member: {note:?}");
     assert!(
         note.detail.as_deref().is_some_and(|detail| detail.contains("Archivist")),
@@ -1681,7 +1681,7 @@ fn a_note_already_shown_on_its_step_is_not_repeated_outside_it() {
         "journey J {
     cast:
         ada: Archivist
-    1. she reaches past the desk
+    1. they reach past the desk
         ada does MemberBorrows(ada, ada) on NoSuchSurface
 }",
     );
@@ -1707,7 +1707,7 @@ fn a_cast_note_names_the_member_it_is_about() {
     cast:
         ada:      Member
         archivist: Archivist
-    1. she waits
+    1. they wait
         after 1.day
 }",
     );
@@ -1728,7 +1728,7 @@ fn a_given_that_wrote_nothing_is_reported_too() {
         ada: Member
     given:
         nobody.name = \"Ada\"
-    1. she waits
+    1. they wait
         after 1.day
 }",
     );
@@ -1757,7 +1757,7 @@ fn a_given_instance_of_a_type_the_spec_does_not_have_is_reported() {
         ada: Member
     given:
         ghost: Phantom { name: \"nobody\" }
-    1. she waits
+    1. they wait
         after 1.day
 }",
     );
@@ -1768,7 +1768,7 @@ fn a_given_instance_of_a_type_the_spec_does_not_have_is_reported() {
         .iter()
         .find(|note| note.about.contains("ghost"))
         .expect("the given instance is reported");
-    assert_eq!(note.verdict, Verdict::Unspecified);
+    assert_eq!(note.verdict, Verdict::Miswritten);
     assert!(note.about.contains("Phantom"), "names the type nobody declared: {note:?}");
     assert!(!note.about.contains("ada"), "and not the cast member above it: {note:?}");
 }
@@ -1788,10 +1788,10 @@ fn a_stipulation_reaches_through_a_reference_to_the_field_it_names() {
     given:
         ada.is_at_limit = false
         copy.status = available
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
-    2. somebody corrects her name
+    2. somebody corrects their name
         stipulate loan.member.name = \"Ada Lovelace\"
         then ada.name = \"Ada Lovelace\"
 }",
@@ -1829,7 +1829,7 @@ fn a_stipulation_that_wrote_nothing_says_so_instead_of_printing_itself() {
         "journey J {
     cast:
         ada: Member
-    1. she waits
+    1. they wait
         after 1.day
         stipulate nobody.status = open
 }",
@@ -1867,7 +1867,7 @@ fn a_stipulation_writes_the_field_it_names_and_not_the_first_one() {
     given:
         ada.is_at_limit = false
         copy.status = available
-    1. she borrows it
+    1. they borrow it
         ada does MemberBorrows(ada, copy) on MemberShelf
             creating loan: Loan
     2. somebody asserts a due date
@@ -1936,7 +1936,7 @@ fn a_rule_that_holds_for_two_instances_runs_for_both() {
     // nothing else in the walk would notice.
     let walk = walked(RESERVATIONS);
     assert_eq!(walk.verdict(), Verdict::Specified, "{:#?}", outcomes(&walk));
-    for who in ["hers.status = cancelled", "his.status = cancelled"] {
+    for who in ["adas.status = cancelled", "bobs.status = cancelled"] {
         let (verdict, _, _) = outcomes(&walk)
             .into_iter()
             .find(|(_, about, _)| about.contains(who))
@@ -2056,7 +2056,7 @@ journey NothingIsCaught {
     cast:
         ada: Member
 
-    1. she does something that creates nothing
+    1. they do something that creates nothing
         ada does MemberReturns(ada) on MemberShelf
             creating ghost: Reservation
 }
@@ -2211,7 +2211,7 @@ fn a_creating_that_caught_nothing_says_why() {
     cast:
         ada:  Member
         copy: catalogue/Copy
-    1. she borrows a copy nobody has described
+    1. they borrow a copy nobody has described
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
 }",
     );
@@ -2237,7 +2237,7 @@ fn an_optional_argument_nobody_passed_is_null() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she borrows it and then loses it
+    1. they borrow it and then lose it
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         ada does MemberReportsLoss(loan) on MemberShelf
         then ReportCopyLost fires
@@ -2262,7 +2262,7 @@ fn an_optional_argument_that_was_passed_is_what_was_passed() {
         copy: catalogue/Copy
     given:
         copy.status = available
-    1. she loses it and says so
+    1. they lose it and say so
         ada does MemberBorrows(ada, copy) on MemberShelf creating loan: Loan
         ada does MemberReportsLoss(loan, "left on a train") on MemberShelf
         then ReportCopyLost fires
@@ -2290,7 +2290,7 @@ fn a_call_the_spec_never_defines_can_be_answered_by_the_journey() {
     cast:
         ada:  Member
         book: catalogue/Book
-    1. she reserves it, and the policy says she may
+    1. they reserve it, and the policy says they may
         stipulate may_reserve(ada, book) = true
         ada does MemberReservesQuietly(ada, book) on MemberShelf
         then ReserveQuietly fires
@@ -2314,7 +2314,7 @@ fn a_call_answered_false_refuses_the_rule() {
     cast:
         ada:  Member
         book: catalogue/Book
-    1. she reserves it, and the policy says she may not
+    1. they reserve it, and the policy says they may not
         stipulate may_reserve(ada, book) = false
         ada does MemberReservesQuietly(ada, book) on MemberShelf
         then ReserveQuietly does not fire
@@ -2334,7 +2334,7 @@ fn a_call_nobody_answered_is_still_undecided() {
     cast:
         ada:  Member
         book: catalogue/Book
-    1. she reserves it
+    1. they reserve it
         ada does MemberReservesQuietly(ada, book) on MemberShelf
 }",
     );
@@ -2349,7 +2349,7 @@ fn a_call_nobody_answered_is_still_undecided() {
 }
 
 /// An answer is about *these* arguments. Answering `may_reserve(ada, book)`
-/// says nothing about Bob, and matching it to him would be the tool inventing
+/// says nothing about Bob, and matching it to them would be the tool inventing
 /// a policy nobody stated.
 #[test]
 fn an_answer_is_about_the_arguments_it_names() {
@@ -2402,7 +2402,7 @@ fn a_call_a_surface_exposes_is_matched_by_name_and_by_who() {
         "journey J {
     cast:
         ada: Member
-    1. she looks at her own standing
+    1. they look at their own standing
         ada sees in_good_standing(ada) on MemberShelf
 }",
     );
@@ -2421,7 +2421,7 @@ fn a_call_a_surface_exposes_is_about_who_it_names() {
     cast:
         ada: Member
         bob: Member
-    1. she looks for his standing
+    1. they look for bob's standing
         ada cannot see in_good_standing(bob) on MemberShelf
 }",
     );
@@ -2438,7 +2438,7 @@ fn a_call_a_surface_does_not_expose_is_unexposed() {
         "journey J {
     cast:
         ada: Member
-    1. she looks for something nobody shows
+    1. they look for something nobody shows
         ada sees credit_rating(ada) on MemberShelf
 }",
     );
@@ -2461,7 +2461,7 @@ fn a_call_with_the_wrong_number_of_arguments_is_not_the_one_exposed() {
     cast:
         ada: Member
         bob: Member
-    1. she asks a question the surface does not answer
+    1. they ask a question the surface does not answer
         ada sees in_good_standing(ada, bob) on MemberShelf
 }",
     );
@@ -2508,7 +2508,7 @@ fn a_listing_the_clock_read_does_not_answer_for_a_later_act() {
     let walk = walked(
         "journey ALossAfterAQuietDay {\n    cast:\n        ada: Member\n        copy: Copy\n    \
          given:\n        ada.is_at_limit = false\n        copy.status = available\n    1. a quiet \
-         day\n        after 1.day\n    2. she borrows it and loses it\n        ada does \
+         day\n        after 1.day\n    2. they borrow it and lose it\n        ada does \
          MemberBorrows(ada, copy) on MemberShelf\n            creating loan: Loan\n        ada \
          does MemberReportsLoss(loan) on MemberShelf\n        then copy.status = lost\n        \
          then ReportLostCopy does not fire\n}\n",

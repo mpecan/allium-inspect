@@ -1,7 +1,7 @@
 /// Walking `SomebodyMeetsASpecTheyDidNotWrite` on the running tool.
 ///
-/// The journey says what Ines sets out to do; the walk photographs her doing
-/// it against the specification of the tool she is doing it with. That is as
+/// The journey says what Ines sets out to do; the walk photographs them doing
+/// it against the specification of the tool they are doing it with. That is as
 /// self-referential as it sounds and it is the point: the pictures under the
 /// Journeys view are of this repository's own UI, taken by this repository's
 /// own test run, filed under the steps of its own journey.
@@ -44,7 +44,7 @@ test.afterEach(({}, info) => {
 });
 
 // journey: SomebodyMeetsASpecTheyDidNotWrite.3
-test("she opens it in a browser", async ({ page }) => {
+test("they open it in a browser", async ({ page }) => {
   await page.goto("/");
 
   // The Domain view is what a session opens on, which is the step's own claim:
@@ -60,7 +60,7 @@ test("she opens it in a browser", async ({ page }) => {
 });
 
 // journey: SomebodyMeetsASpecTheyDidNotWrite.4
-test("she picks something that looks load-bearing", async ({ page }) => {
+test("they pick something that looks load-bearing", async ({ page }) => {
   await page.goto("/");
 
   const node = page.locator(".svelte-flow__node").first();

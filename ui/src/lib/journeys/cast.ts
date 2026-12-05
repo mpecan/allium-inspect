@@ -98,7 +98,7 @@ export interface Parameter {
  *
  * Shown beside the cast because it is the other half of why a step came out the
  * way it did: `loan_limit` decides whether Ada may borrow at all, and a panel
- * that showed her fields but not the limit would leave the deciding value
+ * that showed their fields but not the limit would leave the deciding value
  * invisible.
  */
 export function configOf(world: World | null): Parameter[] {

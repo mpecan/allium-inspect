@@ -57,7 +57,7 @@ pub enum Effect {
     /// A trigger was emitted, for another rule to consume.
     ///
     /// With the arguments it carries, because the consumer needs them: a
-    /// journey saying "he writes into the room" means everything that set off,
+    /// journey saying "they write into the room" means everything that set off,
     /// and `QueueOnSend` cannot fill the outbox without knowing which message.
     /// The simulator still stops here and offers the trigger to the reader —
     /// one step is one step — but a walk has already said the act happened.

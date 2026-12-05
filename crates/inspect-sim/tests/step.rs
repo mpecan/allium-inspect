@@ -289,7 +289,7 @@ fn a_precondition_over_a_value_the_spec_computes_is_decided() {
 }
 
 /// And it reflects the world rather than always answering empty: five open
-/// loans put her at the cap, computed from the loans themselves.
+/// loans put them at the cap, computed from the loans themselves.
 #[test]
 fn a_computed_value_counts_what_is_actually_there() {
     let (graph, program, sources) = library_spec();

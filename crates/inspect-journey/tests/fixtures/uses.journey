@@ -51,13 +51,13 @@ journey SomeoneBorrowsACopy {
 }
 
 -- Ines is handed *in* to each borrowing: its `user` is them, not a second
--- member, so both loans are hers.
+-- member, so both loans are theirs.
 journey InesBorrowsTwice {
     uses: SomeoneJoins with user as ines
     uses: SomeoneBorrowsACopy with user as ines, loan as first
     uses: SomeoneBorrowsACopy with user as ines, loan as second
 
-    1. both loans are hers
+    1. both loans are theirs
         then first.member = ines
         then second.member = ines
         then ines.open_loan_count = 2

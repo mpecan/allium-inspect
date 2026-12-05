@@ -949,7 +949,7 @@ else
 journey Reading {
     goal: somebody reads a specification
 
-    1. she points at it
+    1. they point at it
         then set.status = reading
 }
 JOURNEY
@@ -992,7 +992,7 @@ JOURNEY
 journey Browsing {
     goal: somebody looks at a graph
 
-    1. she opens it
+    1. they open it
         then session.stale = false
 }
 JOURNEY
@@ -1010,7 +1010,7 @@ journey Reading {
     shows:
         theme: dark, light
 
-    1. she points at it
+    1. they point at it
         then set.status = reading
 }
 JOURNEY

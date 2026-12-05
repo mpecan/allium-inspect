@@ -2,63 +2,66 @@
 
 > "Before this gets built, tell me where it is wrong."
 
-Tomas is asked to review a spec set before the team commits to it. He has done
-this for other teams and does not know this domain, which is the point: he is
-looking for the defects that are visible in the structure rather than in the
-business logic. Rules that can both fire on the same entity. A transition
+Tomas is asked to review a spec set before the team commits to it. They have
+done this for other teams and do not know this domain, which is the point:
+they are looking for the defects that are visible in the structure rather than
+in the business logic. Rules that can both fire on the same entity. A transition
 nothing witnesses. A module that reaches into another one thirty times. A
 reference that does not resolve.
 
-He has a few hours, not a few days. He will use the tool, and he will also pipe
-`--print-graph` into `jq`, because a claim he can count is one he can put in a
-review and defend.
+They have a few hours, not a few days. They will use the tool, and they will
+also pipe `--print-graph` into `jq`, because a claim they can count is one they
+can put in a review and defend.
 
-## What he comes for
+## What they come for
 
 1. **The analyser's findings, first.** `allium analyse` reports reachability,
    deadlock, conflict and data-flow problems. This spec set has five conflicts —
    pairs of rules that can both fire on one entity. That is the single highest
-   value thing in the tool for him, and it is the first thing he looks for.
+   value thing in the tool for them, and it is the first thing they look for.
 2. **The shape of the whole.** Five modules, several hundred constructs, and a
-   good fraction of the edges crossing a module boundary. He wants the coupling,
-   and he wants to be able to switch a module off and see what is left standing.
+   good fraction of the edges crossing a module boundary. They want the
+   coupling, and they want to be able to switch a module off and see what is
+   left standing.
 3. **What did not resolve.** A reference the linker could not place is either a
    typo or a missing dependency, and both belong in the review.
-4. **Numbers he can quote.** "Seventeen rules have no `requires` at all" is a
+4. **Numbers they can quote.** "Seventeen rules have no `requires` at all" is a
    review comment. "It felt under-constrained" is not.
 
-## What he knows, and what he does not
+## What they know, and what they do not
 
-He knows Allium and he knows what a specification review is for. He has strong
-opinions about coupling and about specs that describe a happy path only.
+They know Allium and they know what a specification review is for. They have
+strong opinions about coupling and about specs that describe a happy path only.
 
-He does not know this domain, so he cannot tell a wrong rule from a right one.
-Everything he finds has to be structural, which means the tool showing him
-structure honestly is the whole of his experience.
+They do not know this domain, so they cannot tell a wrong rule from a right one.
+Everything they find has to be structural, which means the tool showing them
+structure honestly is the whole of their experience.
 
-He does not trust a tool he cannot check. Anything the tool derived, he wants to
-be able to derive himself from the JSON, or he will leave it out of the review.
+They do not trust a tool they cannot check. Anything the tool derived, they want
+to be able to derive themselves from the JSON, or they will leave it out of the
+review.
 
 ## What good looks like
 
-- The findings are a place he can go, not a number he is told.
-- Every count in the interface is a count he can reproduce from `--print-graph`.
+- The findings are a place they can go, not a number they are told.
+- Every count in the interface is a count they can reproduce from
+  `--print-graph`.
 - Cross-module edges are visible as such, rather than being the same grey as
   everything else.
-- He can leave with a list, and each item on it names a construct and a file.
+- They can leave with a list, and each item on it names a construct and a file.
 
-## What would make him stop
+## What would make them stop
 
 - **The analyser's output is a footnote.** If the tool ingests `analyse` and
-  then shows him a count, it has buried its most valuable input, and he will run
-  the CLI himself and not come back.
+  then shows them a count, it has buried its most valuable input, and they will
+  run the CLI themselves and not come back.
 - **It presents derived structure as specified structure.** A journey trace is a
-  reconstruction; if it is drawn identically to a declared relationship, he
+  reconstruction; if it is drawn identically to a declared relationship, they
   cannot review either.
-- **He cannot get a construct's location.** A finding he cannot turn into
-  `file:line` is a finding he cannot file.
+- **They cannot get a construct's location.** A finding they cannot turn into
+  `file:line` is a finding they cannot file.
 
-## The checks he settles
+## The checks they settle
 
 - From a cold start, how do you get to the five analysis findings? Count the
   gestures. Is the count in the rail a control?

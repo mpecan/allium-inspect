@@ -116,11 +116,11 @@ impl Walker<'_> {
             return Facing::Undecided(format!("`{who}` is not in this world"));
         };
         // Cast as the actor itself — `ines: Reader` — which is the journey
-        // saying she is one, in the one place a reader looks to see who is who.
-        // Asking her fields whether she meets the condition would be asking an
-        // instance that has none, about a claim the cast already made. Only
-        // when no entity shares the actor's name: instances carry bare names,
-        // and one of those would be a different somebody.
+        // saying they are one, in the one place a reader looks to see who is
+        // who. Asking their fields whether they meet the condition would be
+        // asking an instance that has none, about a claim the cast already
+        // made. Only when no entity shares the actor's name: instances carry
+        // bare names, and one of those would be a different somebody.
         if instance.entity == actor
             && !self.spec.nodes_of(NodeKind::Entity).any(|node| node.name == actor)
         {
@@ -316,13 +316,13 @@ impl Walker<'_> {
     /// An act, at a surface that may or may not face whoever does it.
     ///
     /// Faced, and it fires. Closed, and nothing fires: a surface closed to Bob
-    /// is not one he can act on, so the world is the one he walked up to, and
+    /// is not one Bob can act on, so the world is the one Bob walked up to, and
     /// `cannot do` holds with the condition that closed it — the sentence the
     /// block is made of.
     ///
     /// Unsettled, and the rules are still asked, because an act goes through
-    /// only if the surface faces him *and* its rule lets him. A rule that
-    /// refuses him decides it — `cannot do` holds, `does` is refused — and
+    /// only if the surface faces them *and* its rule lets them. A rule that
+    /// refuses them decides it — `cannot do` holds, `does` is refused — and
     /// only an act that would otherwise have gone through, or that is itself
     /// undecided, is undecided: the world put back, and every rule it would
     /// have woken recorded as undecided, so a `then … does not fire` after it

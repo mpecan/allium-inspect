@@ -280,9 +280,9 @@ mod tests {
 
     fn steps() -> BTreeMap<StepId, String> {
         BTreeMap::from([
-            (StepId::new("R", 1), "1. she points at it".to_owned()),
+            (StepId::new("R", 1), "1. they point at it".to_owned()),
             (StepId::new("R", 2), "2. and it answers".to_owned()),
-            (StepId::new("R", 3), "3. she reads it".to_owned()),
+            (StepId::new("R", 3), "3. they read it".to_owned()),
         ])
     }
 
@@ -313,14 +313,14 @@ mod tests {
 
     #[test]
     fn a_fresh_picture_from_a_passing_run_is_shown() {
-        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. she points at it", true)]);
+        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. they point at it", true)]);
         let resolution = resolve(&steps(), &BTreeMap::new(), Some(&sealed), &[]);
         assert_eq!(standing(&resolution, StepId::new("R", 1)), Some(Standing::Shown));
     }
 
     #[test]
     fn a_picture_of_what_the_step_used_to_say_is_stale() {
-        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. she points at the shelf", true)]);
+        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. they point at the shelf", true)]);
         let resolution = resolve(&steps(), &BTreeMap::new(), Some(&sealed), &[]);
         assert_eq!(standing(&resolution, StepId::new("R", 1)), Some(Standing::Stale));
     }
@@ -329,20 +329,20 @@ mod tests {
     /// text is stored rather than hashed.
     #[test]
     fn a_stale_step_carries_what_it_says_now() {
-        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. she points at the shelf", true)]);
+        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. they point at the shelf", true)]);
         let resolution = resolve(&steps(), &BTreeMap::new(), Some(&sealed), &[]);
         let evidence = resolution.at(&StepId::new("R", 1)).expect("step 1 resolved");
 
-        assert_eq!(evidence.says_now.as_deref(), Some("1. she points at it"));
+        assert_eq!(evidence.says_now.as_deref(), Some("1. they point at it"));
         assert_eq!(
             evidence.frames.first().map(|frame| frame.said.as_str()),
-            Some("1. she points at the shelf")
+            Some("1. they point at the shelf")
         );
     }
 
     #[test]
     fn a_fresh_step_does_not_carry_a_second_copy_of_itself() {
-        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. she points at it", true)]);
+        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. they point at it", true)]);
         let resolution = resolve(&steps(), &BTreeMap::new(), Some(&sealed), &[]);
         assert_eq!(resolution.at(&StepId::new("R", 1)).and_then(|e| e.says_now.clone()), None);
     }
@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn a_picture_outranks_a_marker_for_the_same_step() {
-        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. she points at it", true)]);
+        let sealed = manifest(vec![frame(StepId::new("R", 1), "1. they point at it", true)]);
         let resolution =
             resolve(&steps(), &BTreeMap::new(), Some(&sealed), &[claim(StepId::new("R", 1))]);
 
@@ -379,8 +379,8 @@ mod tests {
     #[test]
     fn one_stale_picture_makes_the_step_stale_however_many_are_fresh() {
         let sealed = manifest(vec![
-            frame(StepId::new("R", 1), "1. she points at it", true),
-            frame(StepId::new("R", 1), "1. she points at the shelf", true),
+            frame(StepId::new("R", 1), "1. they point at it", true),
+            frame(StepId::new("R", 1), "1. they point at the shelf", true),
         ]);
         let resolution = resolve(&steps(), &BTreeMap::new(), Some(&sealed), &[]);
         assert_eq!(standing(&resolution, StepId::new("R", 1)), Some(Standing::Stale));
@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn stale_outranks_failing() {
         let sealed =
-            manifest(vec![frame(StepId::new("R", 1), "1. she points at the shelf", false)]);
+            manifest(vec![frame(StepId::new("R", 1), "1. they point at the shelf", false)]);
         let resolution = resolve(&steps(), &BTreeMap::new(), Some(&sealed), &[]);
         assert_eq!(standing(&resolution, StepId::new("R", 1)), Some(Standing::Stale));
     }
@@ -446,7 +446,7 @@ mod tests {
         use super::*;
 
         fn tagged(step: StepId, key: &str, value: &str) -> Frame {
-            let mut frame = frame(step, "1. she points at it", true);
+            let mut frame = frame(step, "1. they point at it", true);
             frame.image = format!("{key}-{value}.png");
             frame.tags = BTreeMap::from([(key.to_owned(), value.to_owned())]);
             frame

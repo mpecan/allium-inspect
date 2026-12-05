@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn a_marker_may_carry_a_note_after_it() {
         assert_eq!(
-            one("// journey: Reading.3 — her empty chat list"),
+            one("// journey: Reading.3 — their empty chat list"),
             Some(StepId::new("Reading", 3))
         );
     }

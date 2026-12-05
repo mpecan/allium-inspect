@@ -15,6 +15,7 @@ import type { Ground } from "../api/Ground";
 import type { OutlineNode } from "../api/OutlineNode";
 import type { Verdict } from "../api/Verdict";
 import type { Walk } from "../api/Walk";
+import { edgeKey } from "../graph/paint";
 import { isJourneyNode, JOURNEY } from "../graph/views";
 import type { Trace } from "../graph/trace";
 import { BRIEF } from "./verdicts";
@@ -46,11 +47,16 @@ export interface Placed {
  * stands for and every name they handed over, and the Steps view has each use
  * on its own line.
  *
+ * An arrow that stands only for `uses:` lines is drawn dashed, named in
+ * `dashed`; one with an `after:` among it is solid. The label says which as
+ * well, but a label is 9px on a map zoomed out to fit, and a stroke is still
+ * a stroke at any size.
+ *
  * A journey whose ground is not among `walks` gets no arrow from it: its own
  * report already says the journey it names does not exist, and an arrow into
  * empty space would say less than that.
  */
-export function journeyMap(walks: Placed[]): { nodes: OutlineNode[]; edges: Edge[] } {
+export function journeyMap(walks: Placed[]): Drawn {
   const named = new Set(walks.map((entry) => entry.walk.name));
   const nodes: OutlineNode[] = walks.map(({ walk, file, verdict }) => {
     const held = walk.steps.filter((step) =>
@@ -73,32 +79,56 @@ export function journeyMap(walks: Placed[]): { nodes: OutlineNode[]; edges: Edge
       },
     };
   });
+  const dashed = new Set<string>();
   const edges: Edge[] = walks
     .flatMap(({ walk }) => {
       const pairs = new Map<string, Ground[]>();
       for (const ground of drawnGround(walk, named)) {
-        pairs.set(ground.journey, [...(pairs.get(ground.journey) ?? []), ground]);
+        pairs.set(ground.journey, [
+          ...(pairs.get(ground.journey) ?? []),
+          ground,
+        ]);
       }
-      return [...pairs].map(([from, grounds]) => ({
-        from: journeyId(from),
-        to: journeyId(walk.name),
-        kind: "triggers" as const,
-        label: label(grounds),
-        span: null,
-      }));
+      return [...pairs].map(([from, grounds]) => {
+        const edge = {
+          from: journeyId(from),
+          to: journeyId(walk.name),
+          kind: "triggers" as const,
+          label: label(grounds),
+          span: null,
+        };
+        if (grounds.every((ground) => !ground.kept)) {
+          dashed.add(edgeKey(edge));
+        }
+        return edge;
+      });
     })
     .sort((a, b) => {
       const left = `${a.from} ${a.to} ${a.label}`;
       const right = `${b.from} ${b.to} ${b.label}`;
       return left < right ? -1 : left > right ? 1 : 0;
     });
-  return { nodes, edges };
+  return { nodes, edges, dashed };
+}
+
+/** The map as drawn: the boxes, the arrows, and which arrows are dashed. */
+export interface Drawn {
+  nodes: OutlineNode[];
+  edges: Edge[];
+  /** The arrows standing only for `uses:` lines, by `edgeKey`. */
+  dashed: Set<string>;
 }
 
 /**
  * What an arrow says: `then` for `after:`, the names its uses asked for, or
  * `uses` for one that asked for none — with how many uses when it is more than
  * one, and `refused` when any of their lines was.
+ *
+ * A name is spelled `user→ines`, the used journey's name and the one it became
+ * here: `as ines` alone left a reader to open the journey to learn which of its
+ * people Ines is. A name handed over as itself is spelled the same way,
+ * `copy→copy`: a bare `copy` beside `then` would not say it came from a
+ * `uses:` line, and on a dashed arrow would have no verb at all.
  */
 function label(grounds: Ground[]): string {
   const parts: string[] = [];
@@ -109,10 +139,14 @@ function label(grounds: Ground[]): string {
     parts.push("then");
   }
   const names = [
-    ...new Set(grounds.flatMap((ground) => ground.asked.map((handed) => handed.to))),
+    ...new Set(
+      grounds.flatMap((ground) =>
+        ground.asked.map(({ from, to }) => `${from}→${to}`),
+      ),
+    ),
   ];
   if (names.length > 0) {
-    parts.push(`as ${names.join(", ")}`);
+    parts.push(names.join(", "));
   } else if (grounds.some((ground) => !ground.kept)) {
     parts.push("uses");
   }
@@ -177,12 +211,21 @@ export function standing(walks: Placed[]): number {
  * journeys is a tangle of arrows; the reader's question is which of them are
  * this journey's, and the answer should not cost them the rest of the picture.
  */
-export function around(drawn: { nodes: OutlineNode[]; edges: Edge[] }, name: string): Trace | null {
+export function around(
+  drawn: { nodes: OutlineNode[]; edges: Edge[] },
+  name: string,
+): Trace | null {
   const id = journeyId(name);
-  const edges = new Set(drawn.edges.filter((edge) => edge.from === id || edge.to === id));
+  const edges = new Set(
+    drawn.edges.filter((edge) => edge.from === id || edge.to === id),
+  );
   // None to light: a trace of nothing would dim every arrow for no reason.
   if (edges.size === 0) {
     return null;
   }
-  return { nodes: new Set(drawn.nodes.map((node) => node.id)), edges, depth: 1 };
+  return {
+    nodes: new Set(drawn.nodes.map((node) => node.id)),
+    edges,
+    depth: 1,
+  };
 }
