@@ -30,7 +30,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use inspect_model::{ProcessRunner, discover};
+use inspect_model::{ChosenRunner, discover};
 use inspect_server::{AppState, Evidence, Inspection};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 
@@ -149,7 +149,7 @@ fn follow(
 /// searched at startup could not be watched.
 pub fn watch(
     inputs: Inputs,
-    allium: PathBuf,
+    allium: Option<PathBuf>,
     state: AppState,
 ) -> Result<std::thread::JoinHandle<()>, String> {
     let (sender, receiver) = mpsc::channel::<()>();
@@ -177,7 +177,7 @@ pub fn watch(
         // stops delivery, and a watcher that has quietly stopped is worse than
         // one that was never started.
         let mut watcher = watcher;
-        let runner = ProcessRunner::new(&allium);
+        let runner = ChosenRunner::new(allium.as_deref());
 
         while receiver.recv().is_ok() {
             // Drain the rest of the burst. One save is several events, and

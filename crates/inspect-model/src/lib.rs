@@ -1,6 +1,6 @@
-//! Ingestion of the `allium` CLI's JSON output into a single linked graph.
+//! Ingestion of allium's four JSON documents into a single linked graph.
 //!
-//! The `allium` CLI answers four different questions about a specification and
+//! Allium answers four different questions about a specification and
 //! none of them alone is enough to draw it:
 //!
 //! | command   | carries                                                    |
@@ -28,6 +28,7 @@ pub mod diagnostic;
 pub mod discover;
 pub mod graph;
 pub mod ingest;
+pub mod library;
 pub mod listening;
 pub mod program;
 pub mod runner;
@@ -43,6 +44,7 @@ pub use graph::{
 pub use ingest::{
     FileReader, IngestError, Ingestion, MemoryReader, SourceReader, ingest, module_name,
 };
+pub use library::{ALLIUM_PARSER_VERSION, ChosenRunner, LibraryRunner};
 pub use program::{
     Boundary, Context, Derivations, Function, Party, PerMember, Program, RuleAst, derived_key,
 };

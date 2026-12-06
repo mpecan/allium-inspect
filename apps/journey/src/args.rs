@@ -188,11 +188,11 @@ pub struct Run {
     #[arg(long)]
     pub text: bool,
 
-    /// The allium binary to run for `model` and `plan`.
+    /// An allium binary to run for `model` and `plan`, instead of the parser
+    /// library built in.
     ///
-    /// Those two are built in allium's binary crate, which declares no library
-    /// target; `parse` and `analyse` are called directly and need nothing on
-    /// PATH.
-    #[arg(long, default_value = "allium", value_name = "PATH")]
-    pub allium: PathBuf,
+    /// Nothing needs to be installed without it. With it, the documents come
+    /// from that CLI, to see what the version a reader runs would say.
+    #[arg(long, value_name = "PATH")]
+    pub allium: Option<PathBuf>,
 }

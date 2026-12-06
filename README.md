@@ -74,19 +74,19 @@ stale JavaScript and nothing on screen says so — it looks exactly like the
 change not working. `just install` builds the frontend, installs both binaries,
 and prints what landed where.
 
-You also need the **`allium` CLI** on `PATH`:
+Nothing else needs installing. The four documents this reads — `model`,
+`parse`, `plan` and `analyse` — are calls into `allium-parser`, allium's own
+library crate, pinned to the version the recorded fixtures were made from. So
+this never reimplements allium's parser, and an upstream change to the AST is a
+compile error here rather than a fixture that silently misparses.
+
+To see what an installed `allium` CLI says instead, name it with `--allium`, or
+with `allium` in `.allium-inspect.toml`. It then answers `model` and `plan`:
 
 ```sh
 brew install juxt/allium/allium
+allium-inspect --allium allium specs/
 ```
-
-Two of the four documents this reads come from that binary. The other two —
-`parse` and `analyse` — are calls into `allium-parser`, allium's own library
-crate, pinned to the version the recorded fixtures were made from. So this never
-reimplements allium's parser, and an upstream change to the AST is a compile
-error here rather than a fixture that silently misparses. `model` and `plan`
-still need the process, because allium builds those in a crate with no library
-target.
 
 ## Why
 
@@ -271,7 +271,7 @@ allium-inspect [PATHS]...
   --strict               implies --check: fail on what the spec cannot support
   --json                 implies --check: print the report as JSON
   --print-graph          print the whole graph as JSON and exit
-  --allium <PATH>        the allium binary to run
+  --allium <PATH>        run this allium binary for model and plan, not the library
   --config <PATH>        read this configuration file instead of looking
   --no-config            ignore any .allium-inspect.toml
 ```
@@ -349,9 +349,9 @@ number generator. `inspect-sim` walks `allium_parser::ast::Expr` directly and
 touches no JSON at all, so an expression form the language gains stops the build
 here rather than reporting itself as `unknown` at run time.
 
-The two commands that still need the process are reached through a trait, so
-ingestion and simulation are tested against recorded real output with no binary
-installed.
+`model` and `plan` are reached through a trait, so ingestion and simulation are
+tested against recorded real output, and the same seam runs an installed binary
+when `--allium` names one.
 
 Four documents are read per spec file, not one: `model` describes entities but
 carries no spans, `parse` is the only source of rules, surfaces and positions,

@@ -29,7 +29,10 @@ inspect-server = { path = "crates/inspect-server", version = "0.1.9", package = 
 # to the version whose CLI the fixtures were recorded from — the two have to
 # agree. From crates.io rather than the git tag it used to come from, because a
 # crate with a git dependency cannot be published.
-allium-parser = "=3.7.2"
+# UNTIL A RELEASE: `model` and `plan` as library calls come from the branch of
+# juxt/allium-tools#146. Back to `allium-parser = "=X.Y.Z"` once a release
+# carries them; `just deny` refuses this git source until then.
+allium-parser = { git = "https://github.com/mpecan/allium-tools", rev = "4ec36e4d132f027e4aafe33dec2bfd759db98173" }
 
 # --- serialisation ---
 # The whole tool is a pipeline of JSON documents: four `allium` subcommand

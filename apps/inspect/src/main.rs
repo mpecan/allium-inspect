@@ -18,7 +18,7 @@ use std::{net::SocketAddr, path::PathBuf, process::ExitCode};
 use args::Args;
 use clap::Parser;
 use config::Settings;
-use inspect_model::ProcessRunner;
+use inspect_model::ChosenRunner;
 use inspect_server::{AppState, Evidence, Inspection, serve};
 use tokio::net::TcpListener;
 
@@ -100,7 +100,7 @@ async fn run(args: Args) -> Result<(), String> {
         None => Vec::new(),
     };
 
-    let runner = ProcessRunner::new(&settings.allium);
+    let runner = ChosenRunner::new(settings.allium.as_deref());
     let evidence = Evidence::read(settings.evidence.as_deref(), &settings.code);
     let inspection = Inspection::build(&runner, &paths, &journeys, &evidence)
         .map_err(|error| error.to_string())?;
