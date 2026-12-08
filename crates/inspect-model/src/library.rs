@@ -33,7 +33,7 @@ use crate::{
 /// `Cargo.toml`. The crate does not export its own version, so
 /// `scripts/allium-upgrade.sh` moves this with the pin, and a test compares it
 /// with `Cargo.lock`.
-pub const ALLIUM_PARSER_VERSION: &str = "3.7.2";
+pub const ALLIUM_PARSER_VERSION: &str = "3.10.0";
 
 /// Answers `model` and `plan` in process, reading spec text through `R`.
 #[derive(Debug, Clone, Default)]

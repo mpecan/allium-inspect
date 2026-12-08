@@ -1,7 +1,7 @@
 //! Finding the expression `allium plan` names in the text the author wrote.
 //!
 //! The CLI's `expression` is the author's text most of the time — 143 of the
-//! 153 in the recordings are a verbatim slice of the obligation's span — and
+//! 156 in the recordings are a verbatim slice of the obligation's span — and
 //! not always. A constructor call written across lines comes back collapsed
 //! onto one (`Loan.created( copy: copy, … )`), and several statements come back
 //! joined with `\n` and their indentation dropped. Stipulation 3 says show what
@@ -12,7 +12,9 @@
 //!    with runs of whitespace treated as one space, each found at or after the
 //!    end of the one before, so a line the CLI repeats is found twice in order;
 //! 3. and if any line cannot be found, **nowhere**: no parts, and the CLI's
-//!    words kept for the panel to show as the CLI's.
+//!    words kept for the panel to show as the CLI's. A surface guarantee's
+//!    always lands here: its expression is the prose under `@guarantee Name`
+//!    and its span is that one line.
 //!
 //! Every offset is a byte offset into the file (stipulation 4), and every
 //! slice is taken with `str::get`, so a span that does not fall on a character
