@@ -47,6 +47,7 @@
   import type { Span } from "./lib/api/Span";
   import { move, standing, type Trouble } from "./lib/reload";
   import { stillAsked, type AskedSpan } from "./lib/panels/source";
+  import { isPublished, publishedFetcher, shippedEngine } from "./lib/published";
   import {
     fieldLinks,
     positionOf,
@@ -55,7 +56,11 @@
     worstByNode,
   } from "./lib/spec";
 
-  const client = new InspectClient();
+  // A page written by `--export` has no server; the same client then reads the
+  // files beside it and asks the engine for what they cannot hold.
+  const client = isPublished()
+    ? new InspectClient(publishedFetcher(document.baseURI, shippedEngine(document.baseURI)))
+    : new InspectClient();
 
   /** How often to ask the server whether anything changed, in milliseconds. */
   const EVERY = 1000;

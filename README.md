@@ -271,6 +271,7 @@ allium-inspect [PATHS]...
   --strict               implies --check: fail on what the spec cannot support
   --json                 implies --check: print the report as JSON
   --print-graph          print the whole graph as JSON and exit
+  --export <DIR>         write a page a static host can serve, and exit
   --allium <PATH>        run this allium binary for model and plan, not the library
   --config <PATH>        read this configuration file instead of looking
   --no-config            ignore any .allium-inspect.toml
@@ -320,6 +321,89 @@ attribute to anything they typed.
 ```sh
 allium-inspect --print-graph specs/ | jq '[.edges[] | select((.from|split("::")[0]) != (.to|split("::")[0]))]'
 ```
+
+## Publishing a page
+
+`allium-inspect --export site` writes the tool into a directory as a static
+page: the views, the journeys, the search and the simulator, for anybody with
+the link and nobody's machine running anything.
+
+```sh
+allium-inspect --export site      # with a .allium-inspect.toml beside the specs
+allium-inspect --export site specs/ --journeys specs/journeys
+```
+
+Everything that is fixed for a spec — the outline, each module's detail and
+source, the journeys and their verdicts — is written as JSON under `site/data/`.
+The two answers that depend on what the reader does, a simulator step and a
+search through the text, come from the same Rust the local tool runs, compiled
+to WebAssembly and shipped beside the page (about 560 KB compressed). It
+re-reads the spec files from the page's own copy, so the answers are the ones
+`allium-inspect` would give, not an approximation of them.
+
+What it refuses, on purpose:
+
+- **A path outside the project.** Every path in the page is written relative to
+  the directory of `.allium-inspect.toml`, or the working directory without
+  one, so nothing published says where the project lives on the machine that
+  built it. A spec outside that directory has no such path, and is refused.
+- **`--allium`.** The page simulates with the parser built into it, so the
+  outline has to come from the same parser.
+- **A directory with other files in it**, unless it is an earlier export.
+
+### On GitHub Pages
+
+For a repository with a `.allium-inspect.toml` at its root, the whole
+workflow is:
+
+```yaml
+name: pages
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cargo-bins/cargo-binstall@main
+      - run: cargo binstall --no-confirm allium-inspect
+      - run: allium-inspect --export _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+Then, once, set *Settings → Pages → Source* to **GitHub Actions**. The page
+works under the project path (`https://<owner>.github.io/<repo>/`) as it does
+at a root, and writes `.nojekyll` so GitHub serves it as written.
+
+#### A page for every pull request
+
+That workflow publishes main. Pages serves one deployment per site, so to give
+each pull request a page of its own as well — the spec the change proposes,
+readable before it lands — publish to a `gh-pages` branch instead, main at its
+root and each pull request in a directory beside it. This repository does
+exactly that, in [`.github/workflows/pages.yml`](.github/workflows/pages.yml),
+with [pr-preview-action](https://github.com/rossjrw/pr-preview-action): a pull
+request's page is at `pr-preview/pr-<number>/`, linked from a comment on it,
+and removed when it closes. *Settings → Pages → Source* is then **Deploy from
+a branch**, `gh-pages`, `/ (root)`. Pull requests from forks get none, since
+their token cannot write to the repository.
 
 ## Building
 

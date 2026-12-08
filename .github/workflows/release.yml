@@ -53,8 +53,10 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
+      # The engine first: the bundle carries it, so a published page built
+      # with this binary can simulate and search.
       - name: Build the browser interface
-        run: cd ui && npm ci && npm run build
+        run: bash scripts/engine-build.sh && cd ui && npm ci && npm run build
 
       # In dependency order, one at a time: cargo waits for each to reach the
       # index before the next, which needs it, is verified against it.
@@ -78,7 +80,7 @@ jobs:
             exit 1
           fi
           for CRATE in allium-inspect-model allium-inspect-sim allium-inspect-journey \
-                       allium-inspect-server allium-inspect allium-journey; do
+                       allium-inspect-engine allium-inspect-server allium-inspect allium-journey; do
             STATUS=$(curl -s -o /dev/null -w '%{http_code}' \
               -A "allium-inspect release (github.com/mpecan/allium-inspect)" \
               "https://crates.io/api/v1/crates/${CRATE}/${VERSION}")
@@ -130,8 +132,10 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
+      # The engine first: the bundle carries it, so a published page built
+      # with this binary can simulate and search.
       - name: Build the browser interface
-        run: cd ui && npm ci && npm run build
+        run: bash scripts/engine-build.sh && cd ui && npm ci && npm run build
 
       - name: Build both binaries
         run: cargo build --release --locked --target ${{ matrix.target }} -p allium-inspect -p allium-journey

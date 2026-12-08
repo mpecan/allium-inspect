@@ -11,14 +11,14 @@ use axum::{
     Json, Router,
     extract::{Path, State},
     http::{StatusCode, Uri, header},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::get,
 };
 use rust_embed::RustEmbed;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::state::AppState;
+use crate::state::{AppState, Inspection};
 
 /// Whether an asset's name carries a content hash.
 ///
@@ -44,7 +44,7 @@ fn is_fingerprinted(path: &str) -> bool {
 #[derive(RustEmbed)]
 #[folder = "assets/"]
 #[allow_missing = true]
-struct Assets;
+pub(crate) struct Assets;
 
 /// What `/api/health` answers.
 #[derive(Serialize, TS)]
@@ -115,20 +115,31 @@ pub async fn serve(listener: tokio::net::TcpListener, state: AppState) -> std::i
 }
 
 async fn health(State(state): State<AppState>) -> Json<Health> {
-    let inspection = state.get();
-    let count =
-        |severity| inspection.graph.diagnostics.iter().filter(|d| d.severity == severity).count();
-    let errors = count(inspect_model::Severity::Error);
-    Json(Health {
-        ok: state.error().is_none() && errors == 0,
-        revision: state.revision(),
-        digest: inspection.digest.clone(),
-        allium_version: inspection.graph.allium_version.clone(),
-        modules: inspection.modules().map(ToOwned::to_owned).collect(),
-        error: state.error(),
-        errors,
-        warnings: count(inspect_model::Severity::Warning),
-    })
+    Json(Health::of(&state.get(), state.error(), state.revision()))
+}
+
+impl Health {
+    /// What `/api/health` says about `inspection`, given the last reload's
+    /// `error` and how many reloads there have been.
+    ///
+    /// A published page has had no reloads and no failed one: it is
+    /// `Health::of(inspection, None, 0)`, written once.
+    pub(crate) fn of(inspection: &Inspection, error: Option<String>, revision: u64) -> Self {
+        let count = |severity| {
+            inspection.graph.diagnostics.iter().filter(|d| d.severity == severity).count()
+        };
+        let errors = count(inspect_model::Severity::Error);
+        Self {
+            ok: error.is_none() && errors == 0,
+            revision,
+            digest: inspection.digest.clone(),
+            allium_version: inspection.graph.allium_version.clone(),
+            modules: inspection.modules().map(ToOwned::to_owned).collect(),
+            error,
+            errors,
+            warnings: count(inspect_model::Severity::Warning),
+        }
+    }
 }
 
 /// The whole graph, for `curl | jq` and scripts.
@@ -192,16 +203,20 @@ fn picture_type(image: &str) -> &'static str {
     }
 }
 
-/// Serve the embedded UI, falling back to `index.html`.
+/// Serve the embedded UI; a path that names no file goes to the root.
 ///
-/// The fallback is what makes a link to a construct work: the UI keeps the
-/// selection in the path, so a reload of `/entity/Book` has to reach the app
-/// rather than 404 on a file that was never going to exist.
+/// The UI keeps nothing in the path, and its bundle names its files relative
+/// to the page (`base` in `ui/vite.config.ts`, so a published copy works under
+/// `/<repo>/`). Served at `/entity/Book`, the page would look for
+/// `/entity/assets/…`, so it is only ever served at `/`.
 async fn assets(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
+    if path != "index.html" && Assets::get(path).is_none() && Assets::get("index.html").is_some() {
+        return Redirect::to("/").into_response();
+    }
 
-    match Assets::get(path).or_else(|| Assets::get("index.html")) {
+    match Assets::get(path) {
         Some(file) => {
             let mime = file.metadata.mimetype();
             // Vite fingerprints every asset it emits, so those may be cached
@@ -602,12 +617,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_unknown_path_falls_through_to_the_app() {
-        // The UI keeps the selection in the path, so reloading a link to a
-        // construct has to reach the app rather than 404 on a file that was
-        // never going to exist.
-        let (status, _, _) = get_with_header(server(), "/entity/Book", "cache-control").await;
+    async fn an_unknown_path_is_sent_to_the_root_where_the_bundle_resolves() {
+        // The bundle's paths are relative, so the page only works at `/`. With
+        // no bundle built there is no page to send anybody to, and the root's
+        // own answer — how to build it — is given in place.
+        let (status, _, location) = get_with_header(server(), "/entity/Book", "location").await;
         let (root, _, _) = get_with_header(server(), "/", "cache-control").await;
-        assert_eq!(status, root, "a deep link is served exactly as the root is");
+        if root == StatusCode::OK {
+            assert_eq!(status, StatusCode::SEE_OTHER);
+            assert_eq!(location, "/");
+        } else {
+            assert_eq!(status, root, "with no bundle, the same answer as the root");
+        }
     }
 }

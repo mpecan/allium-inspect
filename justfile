@@ -213,8 +213,13 @@ ui-test:
     cd ui && npm run test
 
 # Build the frontend into the assets the binary embeds.
-ui-build:
+ui-build: engine-build
     cd ui && npm run build
+
+# The browser engine a published page runs, compiled to WebAssembly into
+# ui/public/engine, which the UI build then copies into the bundle.
+engine-build:
+    bash scripts/engine-build.sh
 
 # Vite dev server with hot reload, against a running backend.
 ui-dev:

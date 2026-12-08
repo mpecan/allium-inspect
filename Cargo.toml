@@ -5,6 +5,7 @@ members = [
   "crates/inspect-sim",
   "crates/inspect-journey",
   "crates/inspect-server",
+  "crates/inspect-engine",
   "apps/inspect",
   "apps/journey",
 ]
@@ -25,6 +26,7 @@ inspect-model = { path = "crates/inspect-model", version = "0.1.10", package = "
 inspect-sim = { path = "crates/inspect-sim", version = "0.1.10", package = "allium-inspect-sim" }
 inspect-journey = { path = "crates/inspect-journey", version = "0.1.10", package = "allium-inspect-journey" }
 inspect-server = { path = "crates/inspect-server", version = "0.1.10", package = "allium-inspect-server" }
+inspect-engine = { path = "crates/inspect-engine", version = "0.1.10", package = "allium-inspect-engine" }
 # allium-parser: allium's own parser and analyser, as a library. Pinned exactly
 # to the version whose CLI the fixtures were recorded from — the two have to
 # agree. From crates.io rather than the git tag it used to come from, because a
@@ -91,3 +93,10 @@ insta = { version = "1", features = ["json", "redactions"] }
 # percent of throughput on a graph of a few hundred nodes.
 lto = "thin"
 strip = true
+
+# The browser engine a published page downloads. Size is what the reader waits
+# on, and wasm-bindgen reads a section `strip` would remove to learn which
+# WebAssembly features the module uses.
+[profile.release.package.allium-inspect-engine]
+opt-level = "s"
+strip = false

@@ -17,6 +17,7 @@ import type { Frame } from "../api/Frame";
 import type { Resolution } from "../api/Resolution";
 import type { Standing } from "../api/Standing";
 import type { StepEvidence } from "../api/StepEvidence";
+import { isPublished, publishedPicture } from "../published";
 
 /**
  * What each standing means, in the reader's terms.
@@ -44,7 +45,9 @@ export const WORD = {
 
 /** Whether this standing is one a reader has to do something about. */
 export function needsAttention(standing: Standing): boolean {
-  return standing === "failing" || standing === "stale" || standing === "claimed";
+  return (
+    standing === "failing" || standing === "stale" || standing === "claimed"
+  );
 }
 
 /**
@@ -55,7 +58,9 @@ export function needsAttention(standing: Standing): boolean {
  * while carrying no information. Silence is the honest rendering of "nobody
  * has shown this"; the count at the top is where it is accounted for.
  */
-export function worthShowing(evidence: StepEvidence | undefined): evidence is StepEvidence {
+export function worthShowing(
+  evidence: StepEvidence | undefined,
+): evidence is StepEvidence {
   return evidence !== undefined && evidence.standing !== "unclaimed";
 }
 
@@ -75,8 +80,14 @@ export function at(
  * route will answer to. Encoded because a name is a path segment and a harness
  * is free to put a space in a caption-derived file name.
  */
-export function pictureUrl(frame: Frame): string {
-  return `/api/evidence/${encodeURIComponent(frame.image)}`;
+export function pictureUrl(
+  frame: Frame,
+  published: boolean = isPublished(),
+): string {
+  // A published page keeps its pictures beside it, under the same names.
+  return published
+    ? publishedPicture(frame.image)
+    : `/api/evidence/${encodeURIComponent(frame.image)}`;
 }
 
 /**
@@ -115,7 +126,10 @@ export interface Axis {
  * that asked it, and a set where one journey cares about `platform` should not
  * offer that control on the ones that do not.
  */
-export function axes(resolution: Resolution | undefined, journey: string): Axis[] {
+export function axes(
+  resolution: Resolution | undefined,
+  journey: string,
+): Axis[] {
   const declared = resolution?.axes[journey] ?? [];
   if (declared.length > 0) {
     return declared.map((axis) => ({
@@ -130,7 +144,10 @@ export function axes(resolution: Resolution | undefined, journey: string): Axis[
 }
 
 /** The axes a journey's pictures happen to carry, for one that declared none. */
-function discovered(resolution: Resolution | undefined, journey: string): Axis[] {
+function discovered(
+  resolution: Resolution | undefined,
+  journey: string,
+): Axis[] {
   const found = new Map<string, Set<string>>();
 
   for (const [id, step] of Object.entries(resolution?.steps ?? {})) {
@@ -161,7 +178,9 @@ export function undeclaredIn(
   resolution: Resolution | undefined,
   journey: string,
 ): Resolution["undeclared"] {
-  return (resolution?.undeclared ?? []).filter((odd) => odd.step.startsWith(`${journey}.`));
+  return (resolution?.undeclared ?? []).filter((odd) =>
+    odd.step.startsWith(`${journey}.`),
+  );
 }
 
 /** What the reader has narrowed to: an axis key to one of its values. */
@@ -187,7 +206,10 @@ export function narrow(evidence: StepEvidence, narrowing: Narrowing): Frame[] {
 }
 
 /** How many steps have been shown, out of how many there are. */
-export function tally(resolution: Resolution | undefined): { shown: number; total: number } {
+export function tally(resolution: Resolution | undefined): {
+  shown: number;
+  total: number;
+} {
   const steps = Object.values(resolution?.steps ?? {});
   return {
     shown: steps.filter((step) => step.standing === "shown").length,

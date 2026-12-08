@@ -16,8 +16,14 @@ additional_cargo_test_args = ["--profile", "mutants"]
 # a path is relative to — and every one of those is exactly the kind of thing
 # a test can look at without noticing. `args.rs` comes with it for the one
 # function in it that is not a `clap` attribute.
+#
+# `crates/inspect-engine/src/wasm.rs` compiles only for wasm32, so no native
+# test can see it, and every mutant in it would survive for that reason alone.
+# It is kept to one `map_err` per method; what it calls is `text.rs`, which is
+# mutated and tested like the rest.
 exclude_globs = [
     "apps/inspect/src/main.rs",
+    "crates/inspect-engine/src/wasm.rs",
     "apps/inspect/src/watch.rs",
     "crates/inspect-server/**",
 ]
