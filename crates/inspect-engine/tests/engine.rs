@@ -104,3 +104,70 @@ fn the_fixtures_path_is_where_this_test_expects() {
     // this would otherwise read as an engine bug.
     assert!(Path::new(FIXTURES).is_dir());
 }
+
+mod as_text {
+    //! What the page actually calls: JSON text in, the route's JSON text out.
+
+    use inspect_engine::text;
+    use serde_json::{Value, json};
+
+    use super::{bundle_of, engine, fixture_paths};
+
+    fn parsed(text: &str) -> Value {
+        serde_json::from_str(text).expect("the answer is JSON")
+    }
+
+    #[test]
+    fn a_bundle_read_as_text_is_the_bundle_read_as_values() {
+        let bundle = bundle_of(&fixture_paths());
+        let as_text = serde_json::to_string(&bundle).expect("a bundle is JSON");
+        let read = text::read(&as_text).expect("the bundle reads");
+        assert_eq!(read.graph(), engine().graph());
+    }
+
+    #[test]
+    fn text_that_is_not_a_bundle_is_refused_as_such() {
+        let refused = text::read("{}").expect_err("no digest, no files");
+        assert!(refused.starts_with("the page's engine.json is not a bundle"), "{refused}");
+    }
+
+    #[test]
+    fn setup_is_the_route_s_answer_as_text() {
+        let engine = engine();
+        let answered = parsed(&text::setup(&engine).expect("setup"));
+        assert_eq!(answered, serde_json::to_value(engine.setup()).expect("JSON"));
+        assert!(answered["triggers"].as_array().is_some_and(|triggers| !triggers.is_empty()));
+    }
+
+    #[test]
+    fn a_step_is_read_from_the_body_the_browser_posts() {
+        let engine = engine();
+        let setup = serde_json::to_value(engine.setup()).expect("JSON");
+        let event = json!({ "trigger": "MemberBorrows", "module": "lending", "arguments": {} });
+        let body = json!({ "world": setup["world"], "event": event }).to_string();
+        let answered = parsed(&text::step(&engine, &body).expect("a step"));
+        let expected = engine.step(
+            &serde_json::from_value(setup["world"].clone()).expect("a world"),
+            &serde_json::from_value(event).expect("an event"),
+        );
+        assert_eq!(answered, serde_json::to_value(expected).expect("JSON"));
+        assert!(answered["rules"].as_array().is_some_and(|rules| !rules.is_empty()));
+    }
+
+    #[test]
+    fn a_body_that_is_not_a_step_is_refused_as_such() {
+        let refused = text::step(&engine(), r#"{"world":{}}"#).expect_err("no event");
+        assert!(refused.starts_with("a step needs a world and an event"), "{refused}");
+    }
+
+    #[test]
+    fn a_search_answers_as_the_route_does() {
+        let engine = engine();
+        let answered =
+            parsed(&text::symbols(&engine, "Loan", Some("all"), Some(2)).expect("a search"));
+        assert_eq!(answered["digest"], "exported");
+        assert_eq!(answered["symbols"].as_array().map(Vec::len), Some(2));
+        let refused = text::symbols(&engine, "Loan", Some("every"), None).expect_err("a bad scope");
+        assert_eq!(refused, "`scope` must be `all` or `text`, not `every`");
+    }
+}

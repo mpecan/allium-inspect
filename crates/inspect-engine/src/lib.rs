@@ -36,6 +36,7 @@ use inspect_sim::{
 };
 use serde::{Deserialize, Serialize};
 
+pub mod text;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 

@@ -1,76 +1,61 @@
-//! The engine as JavaScript sees it.
-//!
-//! Everything crosses as JSON text, in the shapes the server's routes answer
-//! with, so the browser's static fetcher hands each one back as the body of the
-//! response it stands in for and the rest of the interface cannot tell.
+//! The engine as JavaScript sees it: [`crate::text`], with its errors turned
+//! into JavaScript ones. Nothing else belongs here — this file compiles only
+//! for wasm32, so no native test reaches it, and `.cargo/mutants.toml` leaves
+//! it out for that reason.
 
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
-use crate::{Bundle, Engine};
+use crate::{Engine, text};
 
 /// [`Engine`], held by the page.
 #[wasm_bindgen]
 pub struct PageEngine(Engine);
 
-fn json<T: serde::Serialize>(value: &T) -> Result<String, JsError> {
-    serde_json::to_string(value).map_err(|error| JsError::new(&error.to_string()))
+fn thrown(error: String) -> JsError {
+    JsError::new(&error)
 }
 
 #[wasm_bindgen]
 impl PageEngine {
-    /// Read the bundle a page ships, as JSON text.
+    /// [`text::read`].
     ///
     /// # Errors
     ///
-    /// When the bundle is not JSON of that shape, or the spec in it cannot be
-    /// read.
+    /// As [`text::read`].
     #[wasm_bindgen(constructor)]
     pub fn new(bundle: &str) -> Result<PageEngine, JsError> {
-        let bundle: Bundle =
-            serde_json::from_str(bundle).map_err(|error| JsError::new(&error.to_string()))?;
-        Engine::read(bundle).map(PageEngine).map_err(|error| JsError::new(&error))
+        text::read(bundle).map(PageEngine).map_err(thrown)
     }
 
-    /// `/api/sim/setup`.
+    /// [`text::setup`].
     ///
     /// # Errors
     ///
-    /// Only if the answer cannot be written as JSON.
+    /// As [`text::setup`].
     pub fn setup(&self) -> Result<String, JsError> {
-        json(&self.0.setup())
+        text::setup(&self.0).map_err(thrown)
     }
 
-    /// `/api/sim/step`, from the body the browser would have posted.
+    /// [`text::step`].
     ///
     /// # Errors
     ///
-    /// When the body is not a world and an event.
+    /// As [`text::step`].
     pub fn step(&self, request: &str) -> Result<String, JsError> {
-        #[derive(serde::Deserialize)]
-        struct Request {
-            world: inspect_sim::World,
-            event: inspect_sim::world::Event,
-        }
-        let request: Request =
-            serde_json::from_str(request).map_err(|error| JsError::new(&error.to_string()))?;
-        json(&self.0.step(&request.world, &request.event))
+        text::step(&self.0, request).map_err(thrown)
     }
 
-    /// `/api/symbols`.
+    /// [`text::symbols`].
     ///
     /// # Errors
     ///
-    /// For a scope other than `all` or `text`.
+    /// As [`text::symbols`].
     pub fn symbols(
         &self,
         query: &str,
         scope: Option<String>,
         limit: Option<u32>,
     ) -> Result<String, JsError> {
-        let found = self
-            .0
-            .symbols(query, scope.as_deref(), limit.map(|limit| limit as usize))
-            .map_err(|error| JsError::new(&error))?;
-        json(&found)
+        text::symbols(&self.0, query, scope.as_deref(), limit).map_err(thrown)
     }
 }
