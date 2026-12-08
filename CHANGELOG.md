@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.10](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.9...allium-inspect-v0.1.10) (2026-12-08)
+
+
+### Features
+
+* **model:** answer model and plan from allium's library, the binary on request ([#72](https://github.com/mpecan/allium-inspect/issues/72)) ([0ba609c](https://github.com/mpecan/allium-inspect/commit/0ba609c547d5ee67cbc45ca6966b58003a87997a))
+
+
+### Bug Fixes
+
+* **deps:** update serde_json to 1.0.157 for RUSTSEC-2026-0649 and -0650 ([#73](https://github.com/mpecan/allium-inspect/issues/73)) ([b9ee84f](https://github.com/mpecan/allium-inspect/commit/b9ee84f7f35ef4686822cdcffe7e6c0e15f90c3b))
+
 ## [0.1.9](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.8...allium-inspect-v0.1.9) (2026-12-05)
 
 
