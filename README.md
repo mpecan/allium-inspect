@@ -353,9 +353,8 @@ What it refuses, on purpose:
 
 ### On GitHub Pages
 
-This repository publishes its own specification with
-[`.github/workflows/pages.yml`](.github/workflows/pages.yml). For a repository
-of your own, with a `.allium-inspect.toml` at its root, the whole workflow is:
+For a repository with a `.allium-inspect.toml` at its root, the whole
+workflow is:
 
 ```yaml
 name: pages
@@ -392,6 +391,19 @@ jobs:
 Then, once, set *Settings → Pages → Source* to **GitHub Actions**. The page
 works under the project path (`https://<owner>.github.io/<repo>/`) as it does
 at a root, and writes `.nojekyll` so GitHub serves it as written.
+
+#### A page for every pull request
+
+That workflow publishes main. Pages serves one deployment per site, so to give
+each pull request a page of its own as well — the spec the change proposes,
+readable before it lands — publish to a `gh-pages` branch instead, main at its
+root and each pull request in a directory beside it. This repository does
+exactly that, in [`.github/workflows/pages.yml`](.github/workflows/pages.yml),
+with [pr-preview-action](https://github.com/rossjrw/pr-preview-action): a pull
+request's page is at `pr-preview/pr-<number>/`, linked from a comment on it,
+and removed when it closes. *Settings → Pages → Source* is then **Deploy from
+a branch**, `gh-pages`, `/ (root)`. Pull requests from forks get none, since
+their token cannot write to the repository.
 
 ## Building
 
