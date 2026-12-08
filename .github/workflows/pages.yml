@@ -13,8 +13,10 @@ name: pages
 # Pages serves one deployment per site, so both are commits to the `gh-pages`
 # branch rather than artifact deployments, which would replace each other.
 # That needs Settings → Pages → Source set to "Deploy from a branch",
-# `gh-pages`, `/ (root)`, once. The page works under any path, so a preview
-# needs nothing a root page does not.
+# `gh-pages`, `/ (root)`, once. The site is https://allium-inspect.pecan.si/
+# (Settings → Pages → Custom domain, and a DNS-only CNAME to
+# mpecan.github.io). The page works under any path, so a preview needs
+# nothing a root page does not.
 #
 # A pull request from a fork gets no preview: its token cannot write to this
 # repository, and the way around that — `pull_request_target` — would build a
@@ -106,4 +108,7 @@ jobs:
         with:
           source-dir: _site
           umbrella-dir: pr-preview
+          # The site's custom domain; left to work it out, the action links
+          # to the github.io address, which redirects only once it knows.
+          pages-base-url: allium-inspect.pecan.si
           qr-code: "false"
