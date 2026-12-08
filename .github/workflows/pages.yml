@@ -83,14 +83,19 @@ jobs:
         if: env.BUILD == 'true'
         run: ./target/release/allium-inspect --export _site
 
-      # Main replaces the root and leaves every open preview where it is.
+      # Main replaces the root and leaves every open preview where it is —
+      # and `CNAME`, which is where Pages keeps the site's custom domain when
+      # it serves a branch. Cleared with the rest, the domain would be dropped
+      # on every merge.
       - name: Publish main's page
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: _site
           branch: gh-pages
-          clean-exclude: pr-preview/
+          clean-exclude: |
+            pr-preview/
+            CNAME
 
       # Deploys on open and push, removes on close, and keeps one comment on
       # the pull request with the link. No QR code: it is an image fetched
