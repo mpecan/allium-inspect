@@ -28,6 +28,7 @@ mod per_member;
 mod reads;
 mod removals;
 pub mod seed;
+pub mod setup;
 mod siblings;
 pub mod step;
 pub mod truth;

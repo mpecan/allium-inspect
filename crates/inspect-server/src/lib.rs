@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 mod evidence;
+mod export;
 mod journeys;
 mod outline;
 mod routes;
@@ -21,6 +22,7 @@ mod state;
 mod symbols;
 
 pub use evidence::Evidence;
+pub use export::{Exported, PUBLISHED, export};
 pub use journeys::{JourneyFile, JourneyReport};
 pub use outline::RefusedDetail;
 pub use routes::{router, serve};

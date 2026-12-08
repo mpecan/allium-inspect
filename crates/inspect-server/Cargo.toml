@@ -23,6 +23,8 @@ inspect-model = { workspace = true }
 # inspect-journey: walks the authored journeys the Journeys view reports on.
 inspect-journey = { workspace = true }
 inspect-sim = { workspace = true }
+# inspect-engine: the bundle a published page ships for the browser engine to read.
+inspect-engine = { workspace = true }
 axum = { workspace = true }
 rust-embed = { workspace = true }
 serde = { workspace = true }

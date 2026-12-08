@@ -54,6 +54,20 @@ pub struct Args {
     #[arg(long)]
     pub print_graph: bool,
 
+    /// Write a page any static host can serve — GitHub Pages, say — into DIR,
+    /// and exit.
+    ///
+    /// The page holds every view, the source, the journeys and a simulator
+    /// that runs in the reader's browser. Every path in it is relative to the
+    /// project, and a spec outside the project is refused rather than
+    /// published under the name it has on this machine.
+    #[arg(
+        long,
+        value_name = "DIR",
+        conflicts_with_all = ["print_graph", "check", "strict", "json"]
+    )]
+    pub export: Option<PathBuf>,
+
     /// Journeys to walk against the spec: a `.journey` file, or a directory to
     /// search (recursively) for them.
     ///

@@ -11,6 +11,7 @@
 
 mod args;
 mod config;
+mod publish;
 mod watch;
 
 use std::{net::SocketAddr, path::PathBuf, process::ExitCode};
@@ -43,7 +44,7 @@ async fn main() -> ExitCode {
 }
 
 async fn run(args: Args) -> Result<(), String> {
-    let settings = Settings::resolve(&args, found_config(&args)?);
+    let mut settings = Settings::resolve(&args, found_config(&args)?);
     if let Some(path) = &settings.config {
         // Said rather than assumed. A run behaving unexpectedly should name the
         // file that told it to, and a file found two directories up is exactly
@@ -54,6 +55,12 @@ async fn run(args: Args) -> Result<(), String> {
         // pipeline is a tool whose output has to be filtered before use.
         eprintln!("config {}", path.display());
     }
+
+    // Before the specs are found, so every path found is one fit to publish.
+    let export_to = match &args.export {
+        Some(into) => Some(publish::prepare(&mut settings, into)?),
+        None => None,
+    };
 
     let paths = args::resolve(&settings.paths);
     if paths.is_empty() {
@@ -109,6 +116,18 @@ async fn run(args: Args) -> Result<(), String> {
     // asking for the terminal.
     if args.check || args.strict || args.json {
         return check_journeys(&journeys, &inspection, args.strict, args.json);
+    }
+
+    if let Some(into) = export_to {
+        let exported = inspect_server::export(&inspection, &into)
+            .map_err(|error| format!("could not export to {}: {error}", into.display()))?;
+        println!(
+            "exported {} modules and {} pictures to {}",
+            exported.modules,
+            exported.pictures,
+            into.display()
+        );
+        return Ok(());
     }
 
     if args.print_graph {

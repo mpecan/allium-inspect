@@ -1,3 +1,5 @@
 [toolchain]
 channel = "1.96.0"
 components = ["rustfmt", "clippy", "llvm-tools-preview"]
+# The browser engine a published page runs (scripts/engine-build.sh).
+targets = ["wasm32-unknown-unknown"]

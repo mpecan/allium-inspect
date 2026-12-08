@@ -145,6 +145,14 @@ impl Inspection {
         self
     }
 
+    /// Give an assembled inspection the run behind some pictures, for the
+    /// export tests.
+    #[must_use]
+    pub fn with_evidence(mut self, evidence: Evidence) -> Self {
+        self.evidence = evidence;
+        self
+    }
+
     /// Every authored journey, walked.
     #[must_use]
     pub fn journeys(&self) -> &JourneyReport {

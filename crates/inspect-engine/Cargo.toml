@@ -1,0 +1,31 @@
+[package]
+name = "allium-inspect-engine"
+description = "The simulator and search of allium-inspect over spec text held in memory, for a published page to run in the browser as WebAssembly. Part of allium-inspect, published so the `allium-inspect` and `allium-journey` binaries can be installed from crates.io; not a stable API."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# The Rust name the rest of the workspace imports it by. The package is
+# prefixed because the unprefixed name is too general to claim on crates.io.
+[lib]
+name = "inspect_engine"
+# `cdylib` is what wasm-bindgen turns into the browser module; `rlib` is what
+# the server links to write the bundle the module reads.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+inspect-model = { workspace = true }
+inspect-sim = { workspace = true }
+serde = { workspace = true }
+# The bundle a page ships and every answer the engine gives cross into
+# JavaScript as JSON text, so no second serialisation crate is needed there.
+serde_json = { workspace = true }
+
+# wasm-bindgen: the glue between this crate and the browser. Only for wasm32,
+# so a native build never compiles it. Pinned exactly because the
+# `wasm-bindgen` command that post-processes the module must be the same
+# version; `scripts/engine-build.sh` installs that one.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

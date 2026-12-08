@@ -5,6 +5,8 @@ mutants.out.old/
 node_modules/
 ui/dist/
 crates/inspect-server/assets/
+# Built by scripts/engine-build.sh from crates/inspect-engine.
+ui/public/engine/
 .DS_Store
 .idea/
 ui/coverage/

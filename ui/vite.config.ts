@@ -12,6 +12,11 @@ export default defineConfig({
   // between tests. Its config hook returns early unless VITEST is set, so the
   // shipped bundle is byte-identical with and without it.
   plugins: [svelte(), svelteTesting()],
+  // Relative, so the same bundle works at the root of the local tool's port
+  // and under `/<repo>/` on a page published with `--export`. Vite then
+  // resolves every asset a module imports — the layout worker among them —
+  // against the module's own URL rather than against `/`.
+  base: "./",
   // Do not obscure Rust errors when this runs as part of `just build`.
   clearScreen: false,
   build: {

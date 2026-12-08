@@ -1,0 +1,74 @@
+name: pages
+
+# This repository's own specification, published as a page: the graph, the
+# journeys and the simulator, answered in the reader's browser with no server
+# behind it. Built from this commit's source rather than a released binary, so
+# the page always shows the tool as it stands on main.
+#
+# Needs Settings → Pages → Source set to "GitHub Actions" once, by somebody
+# who may change the repository's settings.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # rust-toolchain.toml pins the version and asks for the wasm32 target.
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      # The engine first: the bundle carries it, and the export copies it out.
+      - name: Build the browser interface
+        run: bash scripts/engine-build.sh && cd ui && npm ci && npm run build
+
+      - name: Build allium-inspect
+        run: cargo build --release --locked -p allium-inspect
+
+      # `.allium-inspect.toml` names the specs, the journeys and the code the
+      # journeys' markers are in. Evidence is whatever `just walk` left, which
+      # on a fresh runner is nothing, and is reported as nobody having shown it.
+      - name: Export the page
+        run: ./target/release/allium-inspect --export _site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
