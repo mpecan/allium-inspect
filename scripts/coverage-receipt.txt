@@ -7,4 +7,4 @@
 # sources, or — when main had moved on before the merge — the commit where the
 # change <delta-id> names landed after <anchor> (see resolve_by_anchor).
 # Receipts without a fingerprint are still read.
-8e80c6a62caf96fcbc9169a6a9349f969bb97c8c 97 2026-12-08T05:46:45Z 419d6d0636b84aa8e436a6c33478c44a73149ac5 ae38dde69b83af33f12d90154ff1add1240813b4 b0f76e7b78593a03d803b9fc28409995ea764971
+96744f054260dcdbf32fee28c3745aab4cd38d34 97 2026-12-08T07:12:27Z 419d6d0636b84aa8e436a6c33478c44a73149ac5 b9ee84f7f35ef4686822cdcffe7e6c0e15f90c3b b0f76e7b78593a03d803b9fc28409995ea764971
