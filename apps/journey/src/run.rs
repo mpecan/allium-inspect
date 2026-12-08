@@ -258,7 +258,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("fixture {} is readable: {error}", path.display()))
     }
 
-    /// The two commands allium still has to be run for, replayed.
+    /// The two commands a runner answers, replayed.
     ///
     /// The whole point of the seam: this drives the command end to end with no
     /// `allium` on PATH, in milliseconds, against the same recordings every
@@ -285,7 +285,7 @@ mod tests {
     }
 
     fn options(report: bool, text: bool) -> Options {
-        Options { paths: Vec::new(), report, text, allium: PathBuf::from("not-on-path") }
+        Options { paths: Vec::new(), report, text, allium: None }
     }
 
     /// Run `command` over one journey file, returning what it printed and the

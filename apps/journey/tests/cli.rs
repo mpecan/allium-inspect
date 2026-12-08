@@ -4,20 +4,25 @@
 //! parse the arguments, resolve the paths, refuse if there is nothing to read —
 //! is exactly the part a caller meets first. So this runs the built binary.
 //!
-//! Only the paths that need nothing installed. Ingestion still runs `allium`
-//! for `model` and `plan`, and the tests that cover *that* replay recorded
-//! output instead; what is asserted here is the contract before any of it is
-//! reached.
+//! Nothing here needs `allium` installed: `model` and `plan` come from the
+//! parser library unless `--allium` names a binary, and one test runs with an
+//! empty `PATH` to hold it to that.
 
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
 use std::process::Command;
 
 fn run(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_allium-journey"))
-        .args(args)
-        .output()
-        .expect("the binary runs");
+    run_with_path(args, None)
+}
+
+fn run_with_path(args: &[&str], path: Option<&str>) -> (i32, String, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_allium-journey"));
+    command.args(args);
+    if let Some(path) = path {
+        command.env("PATH", path);
+    }
+    let output = command.output().expect("the binary runs");
     (
         output.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -67,4 +72,25 @@ fn it_reports_its_version() {
     let (code, out, _) = run(&["--version"]);
     assert_eq!(code, 0);
     assert!(out.contains(env!("CARGO_PKG_VERSION")), "{out}");
+}
+
+const SPECS: &str = "../../crates/inspect-model/tests/fixtures/specs";
+const JOURNEY: &str = "../../crates/inspect-journey/tests/fixtures/lending.journey";
+
+#[test]
+fn a_walk_needs_no_allium_installed() {
+    // An empty PATH: were `model` or `plan` launched as a process, this would
+    // fail on a missing binary before any journey was walked.
+    let (code, out, err) = run_with_path(&["walk", SPECS, JOURNEY], Some(""));
+    assert!(!err.contains("was not found"), "{err}");
+    assert!(code == 0 || code == 1, "a verdict, not a failure to run: {code} {err}");
+    let report: serde_json::Value = serde_json::from_str(&out).expect("a JSON report");
+    assert!(report.is_array() || report.is_object(), "{report}");
+}
+
+#[test]
+fn a_named_binary_is_run_and_missing_is_said_by_name() {
+    let (code, _, err) = run(&["walk", "--allium", "/nowhere/at/all/allium", SPECS, JOURNEY]);
+    assert_ne!(code, 0);
+    assert!(err.contains("`/nowhere/at/all/allium` was not found"), "{err}");
 }

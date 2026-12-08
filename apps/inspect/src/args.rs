@@ -93,7 +93,8 @@ pub struct Args {
     #[arg(long, value_name = "PATH")]
     pub code: Vec<PathBuf>,
 
-    /// The allium binary to run.
+    /// An allium binary to run for `model` and `plan`, instead of the parser
+    /// library built in.
     #[arg(long, value_name = "PATH")]
     pub allium: Option<PathBuf>,
 }
@@ -308,7 +309,7 @@ mod tests {
         let args = Args::try_parse_from(["allium-inspect"]).expect("defaults parse");
         let settings = crate::config::Settings::resolve(&args, None);
         assert_eq!(settings.paths, [PathBuf::from(".")]);
-        assert_eq!(settings.allium, PathBuf::from("allium"));
+        assert_eq!(settings.allium, None, "the library: nothing to install");
         assert!(settings.open && settings.watch);
     }
 }

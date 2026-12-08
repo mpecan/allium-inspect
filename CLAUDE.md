@@ -1,7 +1,7 @@
 # allium-inspect
 
-A local tool that reads a spec set — two commands from the `allium` CLI, two
-calls into its parser library — and serves an explorable graph, a rule simulator
+A local tool that reads a spec set through allium's parser library — the four
+documents its CLI prints — and serves an explorable graph, a rule simulator
 and a journey runner in a browser. See `README.md` for what it does and
 why; this file is about working on it.
 
@@ -99,29 +99,37 @@ in a comment — which is every real spec.
 Any test touching spans must build them from byte offsets
 (`TextEncoder().encode(text.slice(0, at)).length`), not from `indexOf`.
 
-### 5. Allium is a library where it can be, and a process where it must be
+### 5. Allium is a library, and its binary is a second opinion
 
-`parse` and `analyse` are `allium_parser` calls — allium's own crate, MIT,
-pinned exactly in `Cargo.toml` to the version the recordings were made from. `model` and
-`plan` are still process launches, and not by choice: allium builds those in
-`crates/allium`, which declares only a `[[bin]]` target, so they cannot be
-imported at any price.
+All four documents are `allium_parser` calls — allium's own crate, MIT, pinned
+exactly in `Cargo.toml` to the version the recordings were made from. Against a
+library, an upstream shape change is a **compile error**. Nothing needs to be
+installed.
 
-That split is the whole of `Command`. Prefer the library end of it: against a
-library, an upstream shape change is a **compile error**, which is what the rest
-of this stipulation exists to compensate for at the other end.
+`model` and `plan` go through `AlliumRunner`, and that seam is the whole of
+`Command`. `ChosenRunner` answers them from the library, or from a binary when
+`--allium` (or `allium` in `.allium-inspect.toml`) names one: a way to see what
+the CLI a reader has installed would say. Tests replay recordings through
+`MapRunner`.
 
-`AlliumRunner` is still the impure seam for the two commands that need one, and
-ingestion and simulation still run with no `allium` installed. Recordings live
-in `crates/inspect-model/tests/fixtures/cli/` and are stamped with the CLI
-version that produced them; a test fails loudly when the installed version
-differs. Refresh with `just refresh-fixtures` and **read the diff**.
+The library has to print what the binary prints, **byte for byte**. The CLI is
+built without serde_json's `preserve_order`, so it prints every object's keys
+sorted; this workspace turns `preserve_order` on, and the plan pass reads an
+obligation's `detail` in key order. `LibraryRunner` sorts the keys, and
+`tests/library_runner.rs` holds it to the recordings. allium-parser does not
+export its version, so `ALLIUM_PARSER_VERSION` names it, and a test compares it
+with `Cargo.lock`.
 
-All four documents are still recorded, for two different reasons. `model` and
-`plan` are *replayed* by the tests. `parse` and `analyse` are *compared against*
-by `tests/agreement.rs`, which asserts the library we call still says what the
-binary a reader runs says — the two must not drift, or `allium check` and this
-tool would describe the same file differently.
+Recordings live in `crates/inspect-model/tests/fixtures/cli/` and are stamped
+with the CLI version that produced them; a test fails loudly when the installed
+version differs. Refresh with `just refresh-fixtures` and **read the diff**.
+
+All four documents are recorded, for two different reasons. `model` and `plan`
+are *replayed* by the ingestion and journey tests, and `tests/library_runner.rs`
+asserts the library still prints them. `parse` and `analyse` are *compared
+against* by `tests/agreement.rs`. Either way the point is that the library we
+call still says what the binary a reader runs says — the two must not drift, or
+`allium check` and this tool would describe the same file differently.
 
 Hand-built fixtures prove the code does what you believed the CLI emits. Only
 recorded output proves the belief was right. Four wrong beliefs have been caught

@@ -30,7 +30,7 @@ use std::process::ExitCode;
 
 use args::Args;
 use clap::Parser;
-use inspect_model::ProcessRunner;
+use inspect_model::ChosenRunner;
 
 fn main() -> ExitCode {
     let args = Args::parse();
@@ -81,7 +81,7 @@ fn main() -> ExitCode {
         return ExitCode::from(run::UNUSABLE);
     }
 
-    let runner = ProcessRunner::new(&options.allium);
+    let runner = ChosenRunner::new(options.allium.as_deref());
     let mut out = std::io::stdout().lock();
     match run::all(&runner, &args.command, options, &found, &mut out) {
         Ok(code) => ExitCode::from(code),

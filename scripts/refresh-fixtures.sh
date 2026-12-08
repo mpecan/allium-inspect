@@ -5,11 +5,10 @@ set -euo pipefail
 #
 # Four documents, recorded for two different reasons now.
 #
-# `model` and `plan` are *replayed*: allium builds them in a crate with only a
-# `[[bin]]` target, so nothing can import them, and the ingestion tests must not
-# shell out — they would need the CLI installed to run at all, they would take a
-# process launch per case, and a CLI upgrade would change their input underneath
-# them without anything saying so.
+# `model` and `plan` are *replayed* by the ingestion and journey tests, so their
+# input is fixed and an upgrade cannot change it underneath them without
+# anything saying so. tests/library_runner.rs asserts the library still prints
+# these recordings.
 #
 # `parse` and `analyse` are *compared against*. Those are `allium_parser`
 # function calls, pinned exactly in Cargo.toml to the version recorded here, so no test

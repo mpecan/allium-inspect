@@ -1,10 +1,8 @@
 //! Turning four documents per spec file into one linked graph.
 //!
-//! Two of the four are function calls and two are process launches, and which
-//! is which is not a choice: `parse` and `analyse` live in `allium-parser`,
-//! allium's own library crate, so this crate calls them. `model` and `plan` are
-//! built in `crates/allium`, which declares only a `[[bin]]` target, so those
-//! are still run.
+//! All four are `allium-parser` calls. `parse` and `analyse` are called
+//! directly; `model` and `plan` go through an [`AlliumRunner`], so tests replay
+//! recordings and `--allium` can run a binary instead.
 //!
 //! The order of the passes is load-bearing and worth stating once:
 //!

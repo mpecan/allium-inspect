@@ -83,7 +83,7 @@ pub struct Config {
     open: Option<bool>,
     /// Reload when a spec file changes.
     watch: Option<bool>,
-    /// The allium binary to run for `model` and `plan`.
+    /// An allium binary to run for `model` and `plan`, instead of the library.
     allium: Option<PathBuf>,
 }
 
@@ -179,7 +179,8 @@ pub struct Settings {
     pub port: Option<u16>,
     pub open: bool,
     pub watch: bool,
-    pub allium: PathBuf,
+    /// The binary to run for `model` and `plan`; the library when `None`.
+    pub allium: Option<PathBuf>,
     /// The file the defaults came from, when one was read. Printed, so that a
     /// run behaving unexpectedly names the thing that told it to.
     pub config: Option<PathBuf>,
@@ -210,11 +211,7 @@ impl Settings {
             port: args.port.or(config.port),
             open: args.opening().or(config.open).unwrap_or(true),
             watch: args.watching().or(config.watch).unwrap_or(true),
-            allium: args
-                .allium
-                .clone()
-                .or(config.allium)
-                .unwrap_or_else(|| PathBuf::from("allium")),
+            allium: args.allium.clone().or(config.allium),
             config: path,
         }
     }
@@ -275,7 +272,7 @@ mod tests {
         assert_eq!(settings.code, [dir.join("crates"), dir.join("ui/src")]);
         assert_eq!(settings.port, Some(7777));
         assert!(!settings.open && !settings.watch);
-        assert_eq!(settings.allium, PathBuf::from("/opt/allium"));
+        assert_eq!(settings.allium, Some(PathBuf::from("/opt/allium")));
         assert_eq!(settings.config, Some(path));
         let _ = fs::remove_dir_all(dir);
     }
@@ -372,7 +369,7 @@ mod tests {
         assert_eq!(settings.paths, [PathBuf::from("elsewhere/")]);
         assert_eq!(settings.port, Some(8080));
         assert!(!settings.open);
-        assert_eq!(settings.allium, PathBuf::from("/usr/bin/allium"));
+        assert_eq!(settings.allium, Some(PathBuf::from("/usr/bin/allium")));
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -409,7 +406,7 @@ mod tests {
         assert_eq!(settings.journeys, None);
         assert_eq!(settings.port, None);
         assert!(settings.open && settings.watch);
-        assert_eq!(settings.allium, PathBuf::from("allium"));
+        assert_eq!(settings.allium, None, "the library, with nothing installed");
         assert_eq!(settings.config, None);
     }
 

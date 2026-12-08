@@ -1,4 +1,4 @@
-//! Reaching the `allium` CLI, behind a trait so nothing else has to.
+//! `model` and `plan` behind a trait: the library, a binary, or recordings.
 //!
 //! Ingestion needs four JSON documents per spec file. Where they come from is
 //! the only impure thing in this crate, so it is the only thing behind a trait:
@@ -17,12 +17,12 @@ use std::{
 
 use serde_json::Value;
 
-/// The `allium` subcommands this tool still has to launch a process for.
+/// The `allium` subcommands a runner answers.
 ///
-/// Two, not four. `parse` and `analyse` are `allium_parser` function calls —
-/// see [`mod@crate::ingest`] — which leaves the ones allium builds in its binary
-/// crate: `crates/allium` declares only a `[[bin]]` target, so `model` and
-/// `plan` are not importable at any price.
+/// Two, not four. `parse` and `analyse` are always `allium_parser` calls — see
+/// [`mod@crate::ingest`]. `model` and `plan` go through [`AlliumRunner`], so a
+/// test can replay them and `--allium` can name a binary to run instead of the
+/// library ([`crate::ChosenRunner`]).
 ///
 /// `check` is deliberately absent for a different reason: its diagnostics are a
 /// subset of what the others already carry, so running it would be a process
@@ -58,14 +58,18 @@ impl fmt::Display for Command {
 /// Why a command could not be turned into a JSON document.
 #[derive(Debug, thiserror::Error)]
 pub enum RunError {
-    /// The binary is not on `PATH`.
+    /// The named binary does not exist, or is not on `PATH`.
     #[error(
-        "the `allium` CLI was not found on PATH.\n\
-         allium-inspect drives the real CLI rather than reimplementing its parser, so it \
-         needs one installed.\n\
-         Install it from https://github.com/juxt/allium-tools, or pass --allium <path>."
+        "the allium binary `{}` was not found.\n\
+         It was named with --allium or `allium` in .allium-inspect.toml. Without either, \
+         the parser library built in answers instead and nothing needs installing.\n\
+         The CLI is at https://github.com/juxt/allium-tools.",
+        binary.display()
     )]
-    NotFound,
+    NotFound {
+        /// The binary as it was named.
+        binary: PathBuf,
+    },
 
     /// The process could not be spawned or did not run to completion.
     #[error("could not run `{command}` on {}: {source}", path.display())]
@@ -141,7 +145,7 @@ impl AlliumRunner for ProcessRunner {
         let path_arg = path.to_string_lossy().into_owned();
         let output = self.invoke(&[command.as_str(), &path_arg]).map_err(|source| {
             if source.kind() == std::io::ErrorKind::NotFound {
-                RunError::NotFound
+                RunError::NotFound { binary: self.binary.clone() }
             } else {
                 RunError::Spawn { command, path: path.to_path_buf(), source }
             }
@@ -178,7 +182,7 @@ impl AlliumRunner for ProcessRunner {
     fn version(&self) -> Result<String, RunError> {
         let output = self.invoke(&["--version"]).map_err(|source| {
             if source.kind() == std::io::ErrorKind::NotFound {
-                RunError::NotFound
+                RunError::NotFound { binary: self.binary.clone() }
             } else {
                 RunError::Spawn { command: Command::Model, path: self.binary.clone(), source }
             }
@@ -249,8 +253,8 @@ mod tests {
 
     #[test]
     fn every_command_names_its_subcommand() {
-        // Two, not four. `parse` and `analyse` are library calls; these are
-        // the ones allium builds in a crate with no library target.
+        // Two, not four. `parse` and `analyse` are always library calls;
+        // these are the two a runner answers.
         let names: Vec<&str> = Command::ALL.iter().map(|c| c.as_str()).collect();
         assert_eq!(names, ["model", "plan"]);
     }
@@ -314,16 +318,17 @@ mod tests {
         // what to install.
         let runner = ProcessRunner::new("allium-does-not-exist-anywhere");
         let error = runner.run(Command::Model, Path::new("a.allium")).unwrap_err();
-        assert!(matches!(error, RunError::NotFound));
+        assert!(matches!(error, RunError::NotFound { .. }));
         let message = error.to_string();
-        assert!(message.contains("was not found on PATH"), "{message}");
+        assert!(message.contains("`allium-does-not-exist-anywhere` was not found"), "{message}");
+        assert!(message.contains("library built in"), "the message must name the way out");
         assert!(message.contains("allium-tools"), "the message must name where to get it");
     }
 
     #[test]
     fn a_missing_binary_is_not_found_when_asked_for_its_version_too() {
         let runner = ProcessRunner::new("allium-does-not-exist-anywhere");
-        assert!(matches!(runner.version().unwrap_err(), RunError::NotFound));
+        assert!(matches!(runner.version().unwrap_err(), RunError::NotFound { .. }));
     }
 
     #[test]

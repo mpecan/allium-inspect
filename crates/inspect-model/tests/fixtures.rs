@@ -366,11 +366,22 @@ fn the_analysis_findings_survive_into_the_graph() {
 
 #[test]
 fn diagnostics_are_recorded_once_despite_four_documents_reporting_them() {
+    // A report is the same one when everything ingestion compares matches,
+    // location included: allium 3.10 words two `Loans` warnings in `lending`
+    // identically, on lines 220 and 225, and those are two reports.
+    type Report<'a> = (&'a str, &'a str, Option<(&'a str, usize, usize)>);
     let graph = graph();
-    let mut seen: Vec<(&str, &str)> = graph
+    let mut seen: Vec<Report> = graph
         .diagnostics
         .iter()
-        .map(|diagnostic| (diagnostic.module.as_str(), diagnostic.message.as_str()))
+        .map(|diagnostic| {
+            let at = diagnostic.location.as_ref();
+            (
+                diagnostic.module.as_str(),
+                diagnostic.message.as_str(),
+                at.map(|location| (location.file.as_str(), location.line, location.column)),
+            )
+        })
         .collect();
     let total = seen.len();
     seen.sort_unstable();
@@ -709,7 +720,7 @@ fn every_recorded_obligation_survives_into_the_graph() {
             value["obligations"].as_array().map_or(0, Vec::len)
         })
         .sum();
-    assert_eq!(recorded, 805, "the recordings changed; re-read what this test counts");
+    assert_eq!(recorded, 808, "the recordings changed; re-read what this test counts");
     assert_eq!(whole_set().obligations.len(), recorded);
 }
 
@@ -853,7 +864,7 @@ fn the_module_details_together_hold_every_obligation() {
         carried.extend(detail.unattached.iter().map(key));
     }
     let mut expected: Vec<String> = graph.obligations.iter().map(key).collect();
-    assert_eq!(expected.len(), 805, "every recorded obligation is in the graph");
+    assert_eq!(expected.len(), 808, "every recorded obligation is in the graph");
     carried.sort();
     expected.sort();
     assert_eq!(carried.len(), expected.len(), "each obligation is carried exactly once");
@@ -883,9 +894,13 @@ fn only_the_contracts_obligation_attaches_to_no_construct() {
 
 #[test]
 fn every_recorded_expression_is_located() {
-    // The CLI's `expression` is the author's text 143 times in 153; the other
-    // ten are collapsed or re-joined, and each must still be found in the file
-    // rather than shown in the CLI's spelling.
+    // The CLI's `expression` is the author's text 143 times in 156; ten more
+    // are collapsed or re-joined, and each must still be found in the file
+    // rather than shown in the CLI's spelling. The last three are surface
+    // guarantees (allium 3.10): their expression is the `--` prose under
+    // `@guarantee Name`, re-wrapped, and their span is the `@guarantee` line
+    // alone, so it is found nowhere and the panel shows the CLI's words as
+    // the CLI's. Exactly those three, so a fourth is noticed.
     let graph = whole_set();
     let sources: std::collections::BTreeMap<String, String> = graph
         .modules
@@ -897,7 +912,7 @@ fn every_recorded_expression_is_located() {
         .collect();
     let with: Vec<&inspect_model::Obligation> =
         graph.obligations.iter().filter(|obligation| obligation.expression.is_some()).collect();
-    assert_eq!(with.len(), 153, "the recordings changed; re-read what this test counts");
+    assert_eq!(with.len(), 156, "the recordings changed; re-read what this test counts");
     let mut unlocated = Vec::new();
     for obligation in with {
         let Some(expression) = &obligation.expression else { continue };
@@ -911,7 +926,16 @@ fn every_recorded_expression_is_located() {
             assert!(within.start <= part.span.start && part.span.end <= within.end);
         }
     }
-    assert!(unlocated.is_empty(), "not found in the source: {unlocated:#?}");
+    unlocated.sort();
+    assert_eq!(
+        unlocated,
+        [
+            "catalogue: surface-guarantee.CatalogueDesk.AWithdrawnBookTakesNoNewCopies",
+            "lending: surface-guarantee.MemberShelf.ALoanIsVisibleToItsHolderOnly",
+            "lending: surface-guarantee.MyLoans.AShelfShowsItsOwnerTheirOwnLoans",
+        ],
+        "not found in the source"
+    );
 }
 
 /// The browser's name search (`ui/src/lib/search.ts`), restated: every term in

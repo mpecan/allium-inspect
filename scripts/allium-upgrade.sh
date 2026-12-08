@@ -26,6 +26,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 manifest="$here/Cargo.toml"
+library="$here/crates/inspect-model/src/library.rs"
 # crates.io refuses requests with no User-Agent. Generic on purpose.
 agent="allium-inspect-upgrade-check"
 
@@ -77,6 +78,12 @@ apply() {
     sed -i.bak "s/^allium-parser = \"=[0-9][0-9.]*\"$/allium-parser = \"=$version\"/" "$manifest"
     rm -f "$manifest.bak"
     [ "$(pinned)" = "$version" ] || fail "the pin in $manifest did not move to $version"
+    # allium-parser does not export its version, so inspect-model names it;
+    # `the_reported_version_is_the_parser_cargo_resolved` fails if this misses.
+    sed -i.bak "s/^pub const ALLIUM_PARSER_VERSION: &str = \"[0-9][0-9.]*\";$/pub const ALLIUM_PARSER_VERSION: \&str = \"$version\";/" "$library"
+    rm -f "$library.bak"
+    grep -q "^pub const ALLIUM_PARSER_VERSION: &str = \"$version\";$" "$library" ||
+        fail "ALLIUM_PARSER_VERSION in $library did not move to $version"
     (cd "$here" && cargo update -p allium-parser --precise "$version")
     bash "$here/scripts/refresh-fixtures.sh"
 }
