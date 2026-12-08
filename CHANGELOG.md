@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.11](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.10...allium-inspect-v0.1.11) (2026-12-08)
+
+
+### Features
+
+* **app:** publish a spec as a static page with --export, and a page for every PR ([#75](https://github.com/mpecan/allium-inspect/issues/75)) ([8bd527c](https://github.com/mpecan/allium-inspect/commit/8bd527c59a101366785c0e3b7b3dda97b147da73))
+
 ## [0.1.10](https://github.com/mpecan/allium-inspect/compare/allium-inspect-v0.1.9...allium-inspect-v0.1.10) (2026-12-08)
 
 

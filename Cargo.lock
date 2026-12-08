@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "allium-inspect"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "allium-inspect-journey",
  "allium-inspect-model",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "allium-inspect-engine"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "allium-inspect-model",
  "allium-inspect-sim",
@@ -48,7 +48,7 @@ dependencies = [
 
 [[package]]
 name = "allium-inspect-journey"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "allium-inspect-model",
  "allium-inspect-sim",
@@ -60,7 +60,7 @@ dependencies = [
 
 [[package]]
 name = "allium-inspect-model"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "allium-parser",
  "insta",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "allium-inspect-server"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "allium-inspect-engine",
  "allium-inspect-journey",
@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "allium-inspect-sim"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "allium-inspect-model",
  "allium-parser",
@@ -104,7 +104,7 @@ dependencies = [
 
 [[package]]
 name = "allium-journey"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "allium-inspect-journey",
  "allium-inspect-model",
